@@ -48,22 +48,47 @@ function truncate(value, max = 300) {
 }
 
 // Tool-call audit line: tool name, argument summary, outcome and duration.
-// Secrets and base64 payloads are never written verbatim.
+// Secrets and base64 payloads are never written verbatim. Nested values are
+// walked too: MCP clients may pass `requestInfo.headers.authorization` inside
+// the argument object, and that bearer token must not reach stdout/server.log.
+const SENSITIVE_KEY = /token|secret|password|authorization|invite_code/i;
+
+function summarizeValue(value, depth = 0) {
+  if (depth > 4) return '<nested>';
+  if (value === null || value === undefined) return value ?? null;
+  if (typeof value === 'string') {
+    // Rejected token-like content (an application note, a decline reason)
+    // must not be echoed into the log on its way to the 400 response.
+    return looksTokenLike(value) ? '<redacted>' : truncate(value, 120);
+  }
+  if (Array.isArray(value)) {
+    return value.slice(0, 20).map((entry) => summarizeValue(entry, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const out = {};
+    for (const [key, entry] of Object.entries(value)) {
+      // `code` is the one-time pairing/invite secret; `invite_code` is the
+      // same secret on the Phase 5 preview/apply surfaces.
+      if (SENSITIVE_KEY.test(key) || key === 'code') {
+        out[key] = '<redacted>';
+      } else if (key === 'data' && typeof entry === 'string') {
+        out[key] = `<base64 ${entry.length} chars>`;
+      } else {
+        out[key] = summarizeValue(entry, depth + 1);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 function summarizeArgs(args) {
   if (!args || typeof args !== 'object') return '-';
-  const out = {};
-  for (const [key, value] of Object.entries(args)) {
-    if (/token|secret|password|authorization/i.test(key)) {
-      out[key] = '<redacted>';
-    } else if (key === 'data') {
-      out[key] = `<base64 ${String(value ?? '').length} chars>`;
-    } else if (typeof value === 'string') {
-      out[key] = truncate(value, 120);
-    } else {
-      out[key] = value;
-    }
+  try {
+    return truncate(JSON.stringify(summarizeValue(args)), 400);
+  } catch {
+    return '<unserializable>';
   }
-  return truncate(JSON.stringify(out), 400);
 }
 
 function summarizeResult(result) {
@@ -212,9 +237,10 @@ export function registerTools(server, {
           + ` duration_ms=${Date.now() - started} result=error params=${summarizeArgs(args)} error=${truncate(error.message, 160)}`);
         throw error;
       }
-      // Pairing responses contain a one-time secret (the code or the token).
-      // Never echo them into the audit log, even truncated.
-      const resultSummary = (name === 'agent_pair' || name === 'agent_pairing_code')
+      // Pairing and invite responses contain a one-time secret (the code or
+      // the token). Never echo them into the audit log, even truncated.
+      const resultSummary = (name === 'agent_pair' || name === 'agent_pairing_code'
+        || name === 'group_invite_create')
         ? 'credential issued (redacted)'
         : summarizeResult(result);
       console.log(`tool=${name} request_id=${requestId} auth=${auth?.token_kind ?? 'none'}:${auth?.participant ?? 'none'}`

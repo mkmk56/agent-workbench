@@ -157,6 +157,8 @@ export class Store {
         exchange_count INTEGER NOT NULL DEFAULT 0,
         message_count INTEGER NOT NULL DEFAULT 0,
         last_message_id TEXT,
+        -- D4c: system notices advance this alongside chats.last_message_at.
+        last_message_at TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -704,6 +706,9 @@ export class Store {
     this._addColumnIfMissing('chats', 'status', "TEXT DEFAULT 'active'");
     this._addColumnIfMissing('chats', 'last_message_at', 'TEXT');
     this._addColumnIfMissing('chats', 'last_message_preview', 'TEXT');
+    // D4c (MF-D): threads carry the same last-message marker as chats. The
+    // column is additive and nullable, so it is safe on every start.
+    this._addColumnIfMissing('threads', 'last_message_at', 'TEXT');
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_chats_status ON chats(status, updated_at)');
 
     // A message may have many replies now (one broadcast can be answered by
@@ -868,7 +873,9 @@ export class Store {
     // REA Phase 5: community foundation (invites, join requests, notices,
     // invalid-code attempts). The four tables and their B-tree indexes are
     // created by the constructor DDL, so this step only registers the version
-    // with an explicit inverse. No existing table or row is rewritten.
+    // with an explicit inverse. No existing row is rewritten. The additive
+    // threads.last_message_at column (D4c) is maintained by migrateGroupChat
+    // and intentionally stays outside this ledger entry's inverse.
     this._migrate(8, 'rea-phase5-community',
       'DROP TABLE IF EXISTS invite_attempts; '
       + 'DROP TABLE IF EXISTS join_request_notices; '
@@ -1043,7 +1050,10 @@ export class Store {
   }
 
   updateThread(threadId, patch) {
-    const allowed = ['state', 'exchange_count', 'message_count', 'last_message_id', 'root_task_id'];
+    const allowed = [
+      'state', 'exchange_count', 'message_count', 'last_message_id', 'last_message_at',
+      'root_task_id'
+    ];
     const keys = Object.keys(patch).filter((k) => allowed.includes(k));
     if (keys.length === 0) return;
     const sets = keys.map((k) => `${k} = ?`).join(', ');

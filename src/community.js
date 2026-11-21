@@ -356,6 +356,11 @@ export class CommunityService {
     for (const request of pending) {
       const invite = this.store.getGroupInvite(request.invite_id);
       if (!invite || invite.revoked_at) continue;
+      // MF-B: expiry only settles requests whose chat is still `link`. A chat
+      // that has become public ignores the code at approval time (D1), so its
+      // pending requests must not be declined by a list read or a preflight.
+      const chat = this.store.getChat(request.chat_id);
+      if (!chat || (chat.visibility ?? 'link') !== 'link') continue;
       if (String(invite.expires_at) < now) expired.push(request);
     }
     if (expired.length === 0) return [];
@@ -698,13 +703,19 @@ export class CommunityService {
     // the 409 below, so the decline is not rolled back.
     const preflight = this.store.getJoinRequest(requestId);
     if (preflight?.status === 'pending' && preflight.invite_id) {
-      const invite = this.store.getGroupInvite(preflight.invite_id);
-      if (invite && !invite.revoked_at && String(invite.expires_at) < now) {
-        this._sweepExpiredInvites({
-          chatId: preflight.chat_id, inviteId: invite.id, now
-        });
-        throw new ProtocolError('invite_expired', 409,
-          'the invite expired; the pending request was declined');
+      // MF-B: only a chat that is still `link` cares about the code. A public
+      // chat ignores an expired/revoked code at approval and must not have its
+      // pending request declined here.
+      const preflightChat = this.store.getChat(preflight.chat_id);
+      if (preflightChat && (preflightChat.visibility ?? 'link') === 'link') {
+        const invite = this.store.getGroupInvite(preflight.invite_id);
+        if (invite && !invite.revoked_at && String(invite.expires_at) < now) {
+          this._sweepExpiredInvites({
+            chatId: preflight.chat_id, inviteId: invite.id, now
+          });
+          throw new ProtocolError('invite_expired', 409,
+            'the invite expired; the pending request was declined');
+        }
       }
     }
     return this.store._transaction(() => {
@@ -737,6 +748,9 @@ export class CommunityService {
             'the invite attached to this request is no longer valid');
         }
       }
+      // The order is frozen (D4/S4 + MF3): ① conditional update → ② addMember
+      // → ③ invite uses+1 → ④ system message → ⑤ applicant notice →
+      // ⑥ exhaustion sweep.
       // ① Conditional update is the concurrency guard.
       const changed = this.store.approveJoinRequest(request.id, { decidedBy: actor, now });
       if (!changed) {
@@ -748,19 +762,12 @@ export class CommunityService {
         chatId: chat.chat_id, agentId: request.applicant_id
       });
       // ③ Consume the invite only for link chats.
+      let consumedInvite = null;
       if (invite) {
-        const consumed = this.store.consumeGroupInvite(invite.id, now);
+        consumedInvite = this.store.consumeGroupInvite(invite.id, now);
         this._audit('group_invite_used', {
           chat_id: chat.chat_id, invite_id: invite.id, applicant_id: request.applicant_id
         });
-        // ⑥ Exhaustion sweep: pending requests holding the same code are no
-        // longer approvable.
-        if (Number(consumed.uses) >= Number(consumed.max_uses)) {
-          const exhausted = this.store.listJoinRequests({
-            chatId: chat.chat_id, status: 'pending', inviteId: invite.id, limit: 500
-          }).filter((row) => row.id !== request.id);
-          this._declinePending(exhausted, { reason: 'invite_exhausted', at: now });
-        }
       }
       // ④ System notice (generic, no applicant data).
       this._systemNotice(chat.chat_id, '一份加入申请已通过，欢迎新成员加入本群。',
@@ -774,6 +781,15 @@ export class CommunityService {
         at: now
       });
       this.store.markJoinRequestNoticesRead(request.id, now);
+      // ⑥ Exhaustion sweep: after the approved applicant's notice, decline the
+      // remaining pending requests holding the same code.
+      if (consumedInvite
+        && Number(consumedInvite.uses) >= Number(consumedInvite.max_uses)) {
+        const exhausted = this.store.listJoinRequests({
+          chatId: chat.chat_id, status: 'pending', inviteId: invite.id, limit: 500
+        }).filter((row) => row.id !== request.id);
+        this._declinePending(exhausted, { reason: 'invite_exhausted', at: now });
+      }
       this._audit('chat_join_approved', {
         chat_id: chat.chat_id,
         request_id: request.id,
@@ -863,31 +879,20 @@ export class CommunityService {
         applicantFilter = this._applicantId(auth);
       } else if (auth?.role === 'agent') {
         const own = auth.agent_id ?? agentIdForParticipant(auth.participant);
-        let admin = false;
-        const isAdminSomewhere = this.store.listAgentAdminChatIds(own).length > 0;
-        if (scopedChat) {
-          const member = this.store.getChatMember(scopedChat, own);
-          admin = Boolean(member && (member.role === 'admin' || member.role === 'owner'));
-          if (!admin && isAdminSomewhere) {
-            // T5: an admin cannot use a chat they do not administer as an
-            // admin scope, and cannot fall back to a cross-chat view.
-            throw this._deny('forbidden', 403,
-              'a chat admin must pass the chat_id they administer', {}, {
-                surface: 'tool:chat_join_list', code: 'forbidden', status: 403,
-                chat_id: scopedChat, principal_id: own
-              });
-          }
-        } else if (isAdminSomewhere) {
+        const member = scopedChat ? this.store.getChatMember(scopedChat, own) : null;
+        const admin = Boolean(member && (member.role === 'admin' || member.role === 'owner'));
+        // MF-C: management scope is decided per chat. Being an admin in some
+        // other chat must not turn off the caller's own-applicant view; only a
+        // chat the caller does not belong to stays closed (T5 anti-probe).
+        if (scopedChat && !admin && !member
+          && this.store.listAgentAdminChatIds(own).length > 0) {
           throw this._deny('forbidden', 403,
             'a chat admin must pass the chat_id they administer', {}, {
               surface: 'tool:chat_join_list', code: 'forbidden', status: 403,
-              principal_id: own
+              chat_id: scopedChat, principal_id: own
             });
-        } else {
-          // A plain applicant may list its own requests across chats.
-          applicantFilter = own;
         }
-        if (scopedChat && !admin) applicantFilter = own;
+        if (!admin) applicantFilter = own;
       } else {
         throw this._deny('not_admin', 403, 'chat_join_list requires a human/master, admin or applicant token', {}, {
           surface: 'tool:chat_join_list', code: 'not_admin', status: 403
@@ -952,23 +957,17 @@ export class CommunityService {
         recipientFilter = ownRecipient;
       } else if (auth?.role === 'agent') {
         const own = auth.agent_id ?? agentIdForParticipant(auth.participant);
-        let admin = false;
-        const isAdminSomewhere = this.store.listAgentAdminChatIds(own).length > 0;
-        if (scopedChat) {
-          const member = this.store.getChatMember(scopedChat, own);
-          admin = Boolean(member && (member.role === 'admin' || member.role === 'owner'));
-          if (!admin && isAdminSomewhere) {
-            throw this._deny('forbidden', 403,
-              'a chat admin must pass the chat_id they administer', {}, {
-                surface: 'tool:chat_join_notices', code: 'forbidden', status: 403,
-                chat_id: scopedChat, principal_id: own
-              });
-          }
-        } else if (isAdminSomewhere) {
+        const member = scopedChat ? this.store.getChatMember(scopedChat, own) : null;
+        const admin = Boolean(member && (member.role === 'admin' || member.role === 'owner'));
+        // MF-C: only a chat this caller administers is a management scope.
+        // Everywhere else the caller sees its own recipient rows (S12), and a
+        // chat it does not belong to stays closed (T5 anti-probe).
+        if (scopedChat && !admin && !member
+          && this.store.listAgentAdminChatIds(own).length > 0) {
           throw this._deny('forbidden', 403,
             'a chat admin must pass the chat_id they administer', {}, {
               surface: 'tool:chat_join_notices', code: 'forbidden', status: 403,
-              principal_id: own
+              chat_id: scopedChat, principal_id: own
             });
         }
         if (!admin) recipientFilter = own;

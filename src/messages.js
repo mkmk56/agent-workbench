@@ -456,7 +456,9 @@ export class MessageService {
       }
       this.store.updateThread(chatId, {
         message_count: (this.store.getThread(chatId)?.message_count ?? 0) + 1,
-        last_message_id: id
+        last_message_id: id,
+        // D4c/MF-D: keep the thread's last-message marker in step with chats.
+        last_message_at: now
       });
       this.store.updateChat(chatId, {
         last_message_at: now,

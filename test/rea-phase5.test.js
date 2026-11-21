@@ -510,9 +510,11 @@ test('admin can edit content and view requests, but cannot manage membership', a
     ]) {
       assert.equal(fail(await admin.invoke(tool, args)).error, 'not_admin', `${tool} must stay owner-only`);
     }
-    // Admin may list requests/notices but only for a chat they administer.
+    // Admin may list requests/notices for a chat they administer. Omitting
+    // chat_id falls back to the caller's own requests (MF-C), which is empty
+    // here; it is never a cross-chat management view.
     assert.equal(ok(await admin.invoke('chat_join_list', { chat_id: chat.chat_id })).requests.length, 0);
-    assert.equal(fail(await admin.invoke('chat_join_list', {})).error, 'forbidden');
+    assert.equal(ok(await admin.invoke('chat_join_list', {})).requests.length, 0);
     // #11 is also available to the admin of this chat...
     assert.equal((await admin.invoke('chat_join_notices', {
       chat_id: chat.chat_id
@@ -625,6 +627,8 @@ test('system notices: seq/status/to contract, no epoch bump, excluded from limit
     assert.equal(first.status, 'stored');
     assert.equal(first.seq, 1);
     assert.equal(store.chatEpoch(chat.chat_id), epoch, 'system notices do not bump the epoch');
+    // MF-D/D4c: the thread's last-message marker is updated alongside chats.
+    assert.equal(store.getThread(chat.chat_id).last_message_at, first.created_at);
     const duplicate = messages.sendSystemNotice({
       chatId: chat.chat_id, body: 'different body must not win', opKey: 'test:one'
     });
@@ -672,6 +676,313 @@ test('list_public_chats limits a caller and list_agents scopes an agent to share
     const all = ok(await makeToolRunner(services, authMaster).invoke('list_agents', {}));
     assert.ok(all.agents.some((entry) => entry.agent_id === 'agent_muse'));
     assert.ok(all.total >= 3);
+  } finally {
+    cleanup(services.dir, store);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Cross-review fixes (MF-A … MF-E) and their regression coverage
+// ---------------------------------------------------------------------------
+test('MF-A: one-time invite codes never reach the tool-call log', async () => {
+  const services = makeHarness();
+  const { store, agents } = services;
+  const lines = [];
+  const originalConsoleLog = console.log;
+  try {
+    agents.ensureBuiltins();
+    const human = makeToolRunner(services, authMaster);
+    const agent = makeToolRunner(services, authAccessClaude);
+    const chat = createChat(services, { name: 'log redaction', visibility: 'link' });
+
+    console.log = (...entries) => { lines.push(entries.map(String).join(' ')); };
+    const invite = ok(await human.invoke('group_invite_create', { chat_id: chat.chat_id }));
+    ok(await agent.invoke('group_invite_preview', {
+      chat_id: chat.chat_id, invite_code: invite.code
+    }));
+    ok(await agent.invoke('chat_join_request', {
+      chat_id: chat.chat_id, invite_code: invite.code
+    }));
+    // MCP clients may pass request headers inside the argument object; a
+    // nested credential must be redacted too (observed in production logs).
+    const nestedCredential = 'opaque-credential-value';
+    ok(await human.invoke('list_chats', {
+      requestInfo: { requestId: 7, headers: { authorization: nestedCredential } }
+    }));
+    assert.match(invite.code, /^[0-9a-f]{32}$/);
+
+    const joined = lines.join('\n');
+    assert.equal(joined.includes(invite.code), false,
+      'the plaintext code is not written to stdout (and therefore server.log)');
+    assert.match(joined, /result=credential issued \(redacted\)/);
+    assert.match(joined, /"invite_code":"<redacted>"/);
+    assert.equal(joined.includes(nestedCredential), false,
+      'nested authorization headers are not written verbatim');
+    assert.match(joined, /"authorization":"<redacted>"/);
+  } finally {
+    console.log = originalConsoleLog;
+    cleanup(services.dir, store);
+  }
+});
+
+test('MF-B: a public chat ignores an expired code instead of declining the request', async () => {
+  const services = makeHarness();
+  const { store, agents } = services;
+  try {
+    agents.ensureBuiltins();
+    const human = makeToolRunner(services, authMaster);
+    const agent = makeToolRunner(services, authAccessClaude);
+    const chat = createChat(services, { name: 'public ignores code', visibility: 'link' });
+    const invite = ok(await human.invoke('group_invite_create', {
+      chat_id: chat.chat_id, max_uses: 5
+    }));
+    const request = ok(await agent.invoke('chat_join_request', {
+      chat_id: chat.chat_id, invite_code: invite.code
+    }));
+    // link -> public keeps code-bearing pending requests (D1).
+    ok(await human.invoke('chat_set_visibility', {
+      chat_id: chat.chat_id, visibility: 'public'
+    }));
+    store.db.prepare('UPDATE group_invites SET expires_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - 60_000).toISOString(), invite.invite_id);
+
+    // A list read sweeps only link chats; this pending row must survive.
+    ok(await human.invoke('chat_join_list', { chat_id: chat.chat_id }));
+    assert.equal(store.getJoinRequest(request.request_id).status, 'pending');
+
+    // Approval ignores the expired code for a public chat and succeeds.
+    const approved = ok(await human.invoke('chat_join_approve', {
+      request_id: request.request_id
+    }));
+    assert.equal(approved.status, 'approved');
+    assert.ok(store.getChatMember(chat.chat_id, 'agent_claude'));
+    assert.equal(Number(store.getGroupInvite(invite.invite_id).uses), 0,
+      'a public approval does not consume the ignored code');
+    assert.equal(store.getJoinRequest(request.request_id).decision_reason, null);
+  } finally {
+    cleanup(services.dir, store);
+  }
+});
+
+test('MF-C: an admin elsewhere can still read its own requests and notices', async () => {
+  const services = makeHarness();
+  const { store, agents } = services;
+  try {
+    agents.ensureBuiltins();
+    const human = makeToolRunner(services, authMaster);
+    const admin = makeToolRunner(services, authAccessClaude);
+    const administered = createChat(services, { name: 'admin home', visibility: 'link' });
+    addMember(store, administered.chat_id, 'agent_claude', 'admin');
+    const other = createChat(services, { name: 'other public', visibility: 'public' });
+    const request = ok(await admin.invoke('chat_join_request', { chat_id: other.chat_id }));
+
+    // Omitting chat_id is the caller's own path, even for a chat admin.
+    const globalList = ok(await admin.invoke('chat_join_list', {}));
+    assert.ok(globalList.requests.some((row) => row.request_id === request.request_id));
+    assert.ok(globalList.requests.every((row) => row.applicant.id === 'agent_claude'));
+    assert.equal((await admin.invoke('chat_join_notices', {})).isError, undefined);
+
+    // After approval the caller is a member of the other chat, so its scoped
+    // own path is allowed while the management path stays closed.
+    ok(await human.invoke('chat_join_approve', { request_id: request.request_id }));
+    const scopedList = ok(await admin.invoke('chat_join_list', { chat_id: other.chat_id }));
+    assert.ok(scopedList.requests.some((row) => row.request_id === request.request_id));
+    assert.ok(scopedList.requests.every((row) => row.applicant.id === 'agent_claude'));
+    const scopedNotices = ok(await admin.invoke('chat_join_notices', { chat_id: other.chat_id }));
+    assert.ok(scopedNotices.notices.length >= 1);
+    assert.ok(scopedNotices.notices.every((notice) => notice.recipient_id === 'agent_claude'));
+    assert.ok(scopedNotices.notices.some((notice) => notice.notice_type === 'approved'));
+  } finally {
+    cleanup(services.dir, store);
+  }
+});
+
+test('MF-E: approval runs ①→⑤→⑥ and the exhaustion sweep declines siblings last', async () => {
+  const services = makeHarness();
+  const { store, agents, messages } = services;
+  try {
+    agents.ensureBuiltins();
+    const human = makeToolRunner(services, authMaster);
+    const claude = makeToolRunner(services, authAccessClaude);
+    const dsh = makeToolRunner(services, authAccessDsh);
+    const chat = createChat(services, { name: 'exhaustion order', visibility: 'link' });
+    const invite = ok(await human.invoke('group_invite_create', {
+      chat_id: chat.chat_id, max_uses: 1
+    }));
+    const claudeRequest = ok(await claude.invoke('chat_join_request', {
+      chat_id: chat.chat_id, invite_code: invite.code
+    }));
+    const dshRequest = ok(await dsh.invoke('chat_join_request', {
+      chat_id: chat.chat_id, invite_code: invite.code
+    }));
+
+    const calls = [];
+    const restores = [];
+    const spy = (target, method, label) => {
+      const original = target[method];
+      target[method] = function spied(...args) {
+        calls.push(label);
+        return original.apply(this, args);
+      };
+      restores.push(() => { target[method] = original; });
+    };
+    spy(store, 'approveJoinRequest', 'approve');
+    spy(agents, 'addMember', 'addMember');
+    spy(store, 'consumeGroupInvite', 'consume');
+    spy(messages, 'sendSystemNotice', 'system');
+    spy(store, 'insertJoinNotice', 'notice');
+    let approved;
+    try {
+      approved = ok(await human.invoke('chat_join_approve', {
+        request_id: claudeRequest.request_id
+      }));
+    } finally {
+      for (const restore of restores) restore();
+    }
+
+    assert.equal(approved.status, 'approved');
+    assert.deepEqual(calls.slice(0, 5), ['approve', 'addMember', 'consume', 'system', 'notice'],
+      'frozen order: conditional update → addMember → uses+1 → system → applicant notice');
+    assert.equal(calls.length, 6, 'the only remaining write is the exhausted sibling notice');
+    assert.equal(calls[5], 'notice');
+
+    const sibling = store.getJoinRequest(dshRequest.request_id);
+    assert.equal(sibling.status, 'declined');
+    assert.equal(sibling.decision_reason, 'invite_exhausted');
+    assert.ok(store.listJoinNotices({ recipientId: 'agent_dsh' })
+      .some((notice) => notice.request_id === dshRequest.request_id
+        && notice.notice_type === 'declined'));
+  } finally {
+    cleanup(services.dir, store);
+  }
+});
+
+test('approval rejection codes: private is 409 chat_private, archived is 400 chat_archived', async () => {
+  const services = makeHarness();
+  const { store, agents } = services;
+  try {
+    agents.ensureBuiltins();
+    const human = makeToolRunner(services, authMaster);
+    const agent = makeToolRunner(services, authAccessClaude);
+
+    const privateChat = createChat(services, { name: 'approve private', visibility: 'public' });
+    const privateRequest = ok(await agent.invoke('chat_join_request', {
+      chat_id: privateChat.chat_id
+    }));
+    // Bypass chat_set_visibility's auto-decline to exercise the in-transaction
+    // guard directly.
+    store.updateChat(privateChat.chat_id, { visibility: 'private' });
+    const privateResult = fail(await human.invoke('chat_join_approve', {
+      request_id: privateRequest.request_id
+    }));
+    assert.equal(privateResult.error, 'chat_private');
+    assert.equal(privateResult.status, 409);
+    assert.equal(store.getJoinRequest(privateRequest.request_id).status, 'pending');
+
+    const archivedChat = createChat(services, { name: 'approve archived', visibility: 'public' });
+    const archivedRequest = ok(await agent.invoke('chat_join_request', {
+      chat_id: archivedChat.chat_id
+    }));
+    store.updateChat(archivedChat.chat_id, { status: 'archived' });
+    const archivedResult = fail(await human.invoke('chat_join_approve', {
+      request_id: archivedRequest.request_id
+    }));
+    assert.equal(archivedResult.error, 'chat_archived');
+    assert.equal(archivedResult.status, 400);
+    assert.equal(store.getJoinRequest(archivedRequest.request_id).status, 'pending');
+  } finally {
+    cleanup(services.dir, store);
+  }
+});
+
+test('preview abuse is rate limited with 429 invite_rate_limited', async () => {
+  const services = makeHarness({ inviteAttemptsPerHour: 1 });
+  const { store, agents } = services;
+  try {
+    agents.ensureBuiltins();
+    const agent = makeToolRunner(services, authAccessClaude);
+    const chat = createChat(services, { name: 'preview limit', visibility: 'link' });
+    assert.equal(fail(await agent.invoke('group_invite_preview', {
+      chat_id: chat.chat_id, invite_code: 'a'.repeat(32)
+    })).status, 404);
+    const limited = fail(await agent.invoke('group_invite_preview', {
+      chat_id: chat.chat_id, invite_code: 'b'.repeat(32)
+    }));
+    assert.equal(limited.error, 'invite_rate_limited');
+    assert.equal(limited.status, 429);
+    const audit = readFileSync(join(services.dir, 'security-audit.log'), 'utf8');
+    assert.match(audit, /event=invite_rate_limited/);
+  } finally {
+    cleanup(services.dir, store);
+  }
+});
+
+test('token-like text is rejected on application notes, announcements and decline reasons', async () => {
+  const services = makeHarness();
+  const { store, agents } = services;
+  const lines = [];
+  const originalConsoleLog = console.log;
+  try {
+    agents.ensureBuiltins();
+    const human = makeToolRunner(services, authMaster);
+    const agent = makeToolRunner(services, authAccessClaude);
+    const chat = createChat(services, { name: 'token surfaces', visibility: 'public' });
+    const leak = `sk-${'a'.repeat(20)}`;
+    const announcementLeak = 'pachat_abcdefghijklmnop';
+    const reasonLeak = `ghp_${'a'.repeat(30)}`;
+    console.log = (...entries) => { lines.push(entries.map(String).join(' ')); };
+    const requestLeak = fail(await agent.invoke('chat_join_request', {
+      chat_id: chat.chat_id, message: leak
+    }));
+    assert.equal(requestLeak.error, 'invalid_content');
+    assert.equal(fail(await human.invoke('chat_update_settings', {
+      chat_id: chat.chat_id, announcement: announcementLeak
+    })).error, 'invalid_content');
+
+    const request = ok(await agent.invoke('chat_join_request', { chat_id: chat.chat_id }));
+    assert.equal(fail(await human.invoke('chat_join_decline', {
+      request_id: request.request_id, reason: reasonLeak
+    })).error, 'invalid_reason');
+    assert.equal(store.getJoinRequest(request.request_id).status, 'pending',
+      'a rejected decline does not change the request');
+
+    const joined = lines.join('\n');
+    assert.equal(joined.includes(leak), false, 'the note is not echoed to the tool log');
+    assert.equal(joined.includes(announcementLeak), false, 'the announcement is not echoed');
+    assert.equal(joined.includes(reasonLeak), false, 'the reason is not echoed');
+
+    const audit = readFileSync(join(services.dir, 'security-audit.log'), 'utf8');
+    assert.match(audit, /event=token_like_rejected/);
+    assert.equal(audit.includes(leak), false, 'the credential is never written');
+  } finally {
+    console.log = originalConsoleLog;
+    cleanup(services.dir, store);
+  }
+});
+
+test('two simultaneous approvals produce exactly one winner', async () => {
+  const services = makeHarness();
+  const { store, agents } = services;
+  try {
+    agents.ensureBuiltins();
+    const human = makeToolRunner(services, authMaster);
+    const agent = makeToolRunner(services, authAccessClaude);
+    const chat = createChat(services, { name: 'double approve', visibility: 'public' });
+    const request = ok(await agent.invoke('chat_join_request', { chat_id: chat.chat_id }));
+
+    const results = await Promise.all([
+      human.invoke('chat_join_approve', { request_id: request.request_id }),
+      human.invoke('chat_join_approve', { request_id: request.request_id })
+    ]);
+    const winners = results.filter((result) => !result.isError);
+    const losers = results.filter((result) => result.isError).map(fail);
+    assert.equal(winners.length, 1);
+    assert.equal(losers.length, 1);
+    assert.equal(losers[0].error, 'request_already_decided');
+    assert.equal(store.getJoinRequest(request.request_id).status, 'approved');
+    assert.equal(store.listJoinNotices({ recipientId: 'agent_claude' })
+      .filter((notice) => notice.notice_type === 'approved').length, 1,
+    'the losing approval writes no second notice');
   } finally {
     cleanup(services.dir, store);
   }

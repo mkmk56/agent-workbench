@@ -9,8 +9,10 @@
 //   invite_attempts      invalid-code attempt accounting (rate limiting)
 //
 // All time columns are TEXT ISO strings (same clock as Store._now()). No
-// existing table or row is rewritten; rollback is either restoring the
-// snapshot or dropping the four new tables (the ledger inverse).
+// existing row is rewritten; the only additive column on an existing table is
+// threads.last_message_at (D4c), added safely by the Store constructor.
+// Rollback is either restoring the snapshot or dropping the four new tables
+// (the ledger inverse); the nullable threads column is harmless if kept.
 //
 // The production database is NOT touched by the implementation pass: Muse runs
 // this script once against data/workbench.db during Phase 5 acceptance.
