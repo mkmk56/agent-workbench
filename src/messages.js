@@ -737,7 +737,16 @@ export class MessageService {
 
     // 409 new_messages: an agent must read (or have been delivered) everything
     // before it may speak again. Only the human owner may override the gate.
-    if (chatId && isAgentParticipant(from)) {
+    //
+    // The engine's own task-finish auto-reply is exempt: it is the framework
+    // delivering a concluded task, not the agent choosing to speak again. The
+    // wake run hands the agent context without advancing its read cursor, so
+    // without this exemption the agent's own conclusion can be dropped by its
+    // own unread backlog (Phase 6 defect D1). The internal provenance is set
+    // exclusively by _routeFinishedTask, never by a caller-supplied body.
+    const isInternalAutoReply = auth?.token_kind === 'internal'
+      && String(auth?.request_id ?? input.request_id ?? '').startsWith('auto-reply:');
+    if (chatId && isAgentParticipant(from) && !isInternalAutoReply) {
       const isOwner = auth?.master === true || auth?.role === 'human';
       if (input.ignore_new === true && !isOwner) {
         throw this._deny(new ProtocolError('forbidden_ignore_new', 403,

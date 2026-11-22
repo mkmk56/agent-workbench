@@ -560,6 +560,11 @@ export function normalizeAgentState(raw: string | null | undefined): AgentState 
     case 'cancelled':
     case 'canceled':
       return 'cancelled';
+    // `online` is the live presence flag the engine exposes for Muse
+    // (`{status:"online", online:true, state:null}`). Treat it as an idle
+    // agent rather than falling through to `unknown`, which the presence
+    // component renders as offline.
+    case 'online':
     case 'idle':
     case 'ready':
     case 'needs_reply':
