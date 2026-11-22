@@ -34,10 +34,24 @@ const PAIRING_CODE_VALUE = /(?<![A-Za-z0-9-])[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}
 const ACCESS_TOKEN_VALUE = /\bpachat_[A-Za-z0-9_-]+/g;
 const LEGACY_HEX_TOKEN_VALUE = /\b[0-9a-fA-F]{64}\b/g;
 
+// Exact configured secrets (master/human/muse/agent tokens) are registered in
+// memory at startup, so the audit file also scrubs a credential whose shape
+// does not match one of the patterns above. The values are never persisted.
+let exactSecrets = [];
+
+export function registerAuditSecrets(secrets = []) {
+  exactSecrets = [...new Set(
+    (secrets ?? []).filter((value) => typeof value === 'string' && value.length >= 16)
+  )].sort((a, b) => b.length - a.length);
+}
+
 function sanitizeValue(value) {
   if (value === undefined || value === null) return null;
   let text = typeof value === 'string' ? value : String(value);
   if (text === '') return null;
+  for (const secret of exactSecrets) {
+    if (text.includes(secret)) text = text.split(secret).join(REDACTED);
+  }
   text = text
     .replace(ACCESS_TOKEN_VALUE, REDACTED)
     .replace(LEGACY_HEX_TOKEN_VALUE, REDACTED)

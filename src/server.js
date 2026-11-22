@@ -20,6 +20,15 @@ import { removeLegacyAgentMcpConfigs } from './mcp-config.js';
 import { setExecutorTempDir } from './executors/process.js';
 import { hardenPath } from './security.js';
 import { registerTools } from './tools.js';
+import { collectLogSecrets, installConsoleRedaction } from './logging.js';
+import { registerAuditSecrets } from './audit.js';
+
+// logs/server.log and logs/server-direct.log are stdout/stderr captures of this
+// process. Install the redactor before any runtime logging so no code path can
+// persist a bearer credential, and teach the audit trail the same secret values.
+const logSecrets = collectLogSecrets(config);
+installConsoleRedaction(logSecrets);
+registerAuditSecrets(logSecrets);
 
 const store = new Store(config.dbPath, config.dataDir);
 const scheduler = new Scheduler(store, config);

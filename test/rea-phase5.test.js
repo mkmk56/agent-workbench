@@ -709,6 +709,21 @@ test('MF-A: one-time invite codes never reach the tool-call log', async () => {
     ok(await human.invoke('list_chats', {
       requestInfo: { requestId: 7, headers: { authorization: nestedCredential } }
     }));
+    // Schema-less tools: the SDK invokes the callback as `handler(extra)`, so
+    // the first argument is the request metadata, not tool arguments. It must
+    // not be logged as params (that is how requestInfo.headers leaked).
+    const extraCredential = 'schema-less-extra-credential';
+    const beforeExtra = lines.length;
+    ok(await human.invoke('agent_info', {
+      signal: {},
+      requestId: 11,
+      requestInfo: { headers: { authorization: `Bearer ${extraCredential}` } }
+    }));
+    const extraLine = lines.slice(beforeExtra).join('\n');
+    assert.equal(extraLine.includes(extraCredential), false,
+      'schema-less tool request metadata is not written to the log');
+    assert.equal(extraLine.includes('requestInfo'), false,
+      'schema-less tool request metadata is not logged as params');
     assert.match(invite.code, /^[0-9a-f]{32}$/);
 
     const joined = lines.join('\n');

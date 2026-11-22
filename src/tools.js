@@ -12,6 +12,9 @@ import { computeCheckin } from './events.js';
 import {
   CHAT_CATEGORIES, CommunityService, looksTokenLike
 } from './community.js';
+import {
+  REDACTED, collectLogSecrets, createLogSanitizer, isSensitiveLogKey
+} from './logging.js';
 
 const asText = (value) => ({
   content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }]
@@ -51,30 +54,34 @@ function truncate(value, max = 300) {
 // Secrets and base64 payloads are never written verbatim. Nested values are
 // walked too: MCP clients may pass `requestInfo.headers.authorization` inside
 // the argument object, and that bearer token must not reach stdout/server.log.
-const SENSITIVE_KEY = /token|secret|password|authorization|invite_code/i;
+// The shared redactor in logging.js is the final backstop for every line.
 
-function summarizeValue(value, depth = 0) {
+const identity = (value) => String(value ?? '');
+
+function summarizeValue(value, redactText = identity, depth = 0) {
   if (depth > 4) return '<nested>';
   if (value === null || value === undefined) return value ?? null;
   if (typeof value === 'string') {
     // Rejected token-like content (an application note, a decline reason)
-    // must not be echoed into the log on its way to the 400 response.
-    return looksTokenLike(value) ? '<redacted>' : truncate(value, 120);
+    // must not be echoed into the log on its way to the 400 response. Redact
+    // before truncating so a long credential cannot be cut mid-value and miss
+    // the exact-secret matcher.
+    return looksTokenLike(value) ? REDACTED : truncate(redactText(value), 120);
   }
   if (Array.isArray(value)) {
-    return value.slice(0, 20).map((entry) => summarizeValue(entry, depth + 1));
+    return value.slice(0, 20).map((entry) => summarizeValue(entry, redactText, depth + 1));
   }
   if (typeof value === 'object') {
     const out = {};
     for (const [key, entry] of Object.entries(value)) {
       // `code` is the one-time pairing/invite secret; `invite_code` is the
       // same secret on the Phase 5 preview/apply surfaces.
-      if (SENSITIVE_KEY.test(key) || key === 'code') {
-        out[key] = '<redacted>';
+      if (isSensitiveLogKey(key) || key === 'code') {
+        out[key] = REDACTED;
       } else if (key === 'data' && typeof entry === 'string') {
         out[key] = `<base64 ${entry.length} chars>`;
       } else {
-        out[key] = summarizeValue(entry, depth + 1);
+        out[key] = summarizeValue(entry, redactText, depth + 1);
       }
     }
     return out;
@@ -82,22 +89,22 @@ function summarizeValue(value, depth = 0) {
   return value;
 }
 
-function summarizeArgs(args) {
+function summarizeArgs(args, redactText = identity) {
   if (!args || typeof args !== 'object') return '-';
   try {
-    return truncate(JSON.stringify(summarizeValue(args)), 400);
+    return truncate(JSON.stringify(summarizeValue(args, redactText)), 400);
   } catch {
     return '<unserializable>';
   }
 }
 
-function summarizeResult(result) {
+function summarizeResult(result, redactText = identity) {
   if (!result) return 'none';
   if (result.isError) return 'error';
   const text = Array.isArray(result.content)
     ? result.content.map((entry) => entry?.text ?? '').filter(Boolean).join(' ')
     : '';
-  return text ? truncate(text.replace(/\s+/g, ' '), 160) : 'ok';
+  return text ? truncate(redactText(text.replace(/\s+/g, ' ')), 160) : 'ok';
 }
 
 export function registerTools(server, {
@@ -115,6 +122,9 @@ export function registerTools(server, {
   const communityService = community ?? new CommunityService({
     store, config, agents: agentService, messages
   });
+  // Final backstop for the tool-call lines below: exact configured secrets and
+  // bearer/hex token shapes are scrubbed before anything reaches console.*.
+  const redactLog = createLogSanitizer(collectLogSecrets(config));
 
   const auditDenied = (fields) => {
     auditEvent(config?.dataDir ?? store?.dataDir, 'access_denied', {
@@ -207,7 +217,15 @@ export function registerTools(server, {
   };
 
   const register = (name, meta, handler) => {
-    server.registerTool(name, meta, async (args, extra) => {
+    // MCP SDK note: for a tool registered without an inputSchema, the callback
+    // is invoked as `handler(extra)` (mcp.js executeToolHandler). The first
+    // argument is then the request `extra` object — it carries
+    // `requestInfo.headers.authorization` and must never be treated or logged
+    // as tool arguments. Only split args/extra when a schema exists.
+    const hasInputSchema = meta?.inputSchema !== undefined && meta?.inputSchema !== null;
+    server.registerTool(name, meta, async (first, second) => {
+      const args = hasInputSchema ? (first ?? {}) : {};
+      const extra = hasInputSchema ? second : first;
       const started = Date.now();
       // Muse polling is its heartbeat. Writes are deliberately excluded so a
       // send cannot renew its own lease.
@@ -233,8 +251,8 @@ export function registerTools(server, {
           });
           if (typeof error === 'object') error.audited = true;
         }
-        console.log(`tool=${name} request_id=${requestId} auth=${auth?.token_kind ?? 'none'}:${auth?.participant ?? 'none'}`
-          + ` duration_ms=${Date.now() - started} result=error params=${summarizeArgs(args)} error=${truncate(error.message, 160)}`);
+        console.log(redactLog(`tool=${name} request_id=${requestId} auth=${auth?.token_kind ?? 'none'}:${auth?.participant ?? 'none'}`
+          + ` duration_ms=${Date.now() - started} result=error params=${summarizeArgs(args, redactLog)} error=${truncate(redactLog(error.message), 160)}`));
         throw error;
       }
       // Pairing and invite responses contain a one-time secret (the code or
@@ -242,14 +260,13 @@ export function registerTools(server, {
       const resultSummary = (name === 'agent_pair' || name === 'agent_pairing_code'
         || name === 'group_invite_create')
         ? 'credential issued (redacted)'
-        : summarizeResult(result);
-      console.log(`tool=${name} request_id=${requestId} auth=${auth?.token_kind ?? 'none'}:${auth?.participant ?? 'none'}`
+        : summarizeResult(result, redactLog);
+      const loggedArgs = name === 'agent_pair' && args && typeof args === 'object'
+        ? { ...args, code: REDACTED }
+        : args;
+      console.log(redactLog(`tool=${name} request_id=${requestId} auth=${auth?.token_kind ?? 'none'}:${auth?.participant ?? 'none'}`
         + ` duration_ms=${Date.now() - started} result=${resultSummary}`
-        + ` params=${summarizeArgs(
-          name === 'agent_pair' && args && typeof args === 'object'
-            ? { ...args, code: '<redacted>' }
-            : args
-        )}`);
+        + ` params=${summarizeArgs(loggedArgs, redactLog)}`));
       return result;
     });
   };
@@ -764,7 +781,13 @@ export function registerTools(server, {
   // -------------------------------------------------------------- muse presence
   register('muse_heartbeat', {
     description: 'Refresh the Muse presence lease. Muse token only. Any authenticated Muse request '
-      + '(list_chats, chat_status, …) also refreshes the lease; a stale lease makes chat_status report Muse offline.'
+      + '(list_chats, chat_status, …) also refreshes the lease; a stale lease makes chat_status report Muse offline.',
+    // Declared so the SDK passes arguments (not the request `extra` object) as
+    // the first callback parameter.
+    inputSchema: {
+      source: z.string().optional().describe('Free-form lease source label'),
+      ttl_ms: z.number().int().min(1000).optional().describe('Lease duration in milliseconds')
+    }
   }, async ({ source, ttl_ms }) => {
     try {
       if (auth?.token_kind !== 'muse') throw new Error('muse_heartbeat requires the muse token');

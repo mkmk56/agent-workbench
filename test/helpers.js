@@ -117,6 +117,11 @@ export class StubScheduler {
   lastActivityAt() {
     return this.lastActivity;
   }
+
+  // Enough shape for the schema-less agent_info tool in logging tests.
+  agentInfo() {
+    return { agents: [] };
+  }
 }
 
 // Compatibility alias used by the message-flow tests.
