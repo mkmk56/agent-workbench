@@ -1,0 +1,74 @@
+{
+  "test": "I",
+  "started_at": "2026-11-22T08:32:56.485Z",
+  "cases": [
+    {
+      "id": "I1-history-load",
+      "ok": true,
+      "detail": "{\"marker\":true,\"file\":true,\"bubbles\":5,\"composer\":true,\"hash\":\"#/chats/66c47d1c-f4f7-4659-a7aa-df4e515b7d73\"}"
+    },
+    {
+      "id": "I2-quote-message",
+      "ok": true,
+      "detail": "{\"visible\":true,\"txt\":\"你\\n[Phase 6 验收 · Test F] 群共享附件 phase6-shared-attachment.pdf 已上传（file_id 在上方消息的 fi\",\"clear\":true}"
+    },
+    {
+      "id": "I3-mention-member",
+      "ok": true,
+      "detail": "{\"open\":true,\"items\":[\"@Muse\",\"@Claude\",\"@dsh\"],\"picked\":true,\"value\":\"@dsh \"}"
+    },
+    {
+      "id": "I4-sidebar-collapse-persist",
+      "ok": true,
+      "detail": "{\"collapsed\":{\"w\":12,\"ls\":\"{\\\"width\\\":480,\\\"collapsed\\\":true}\",\"expand\":true},\"collapsedAfter\":{\"w\":12,\"ls\":\"{\\\"width\\\":480,\\\"collapsed\\\":true}\",\"cls\":\"chat-sidebar chat-sidebar--collapsed\"}}"
+    },
+    {
+      "id": "I5-width-resize-persist",
+      "ok": true,
+      "detail": "{\"before\":336,\"after\":{\"w\":464,\"ls\":\"{\\\"width\\\":464,\\\"collapsed\\\":false}\"},\"afterReload\":{\"w\":464,\"ls\":\"{\\\"width\\\":464,\\\"collapsed\\\":false}\"}}"
+    },
+    {
+      "id": "I6-create-chat",
+      "ok": true,
+      "detail": "{\"hash\":\"#/chats/b087beda-a2c8-4ab4-946d-3450f5046c39\",\"body\":\"muse\\n71\\n10\\n10\\n全部会话\\nPhase6 验收 TestI UI 08:33:16\\n还没有消息\\nPhase6 验收 TestI UI 08:31:38\\n1 分钟前\\nPhase6 UI 验收：composer 发送自检消息\\nPhase6 验收 TestH 并发 08:28:56\\n3 分钟前\\nH-CONC-OK dsh\\nPhase6 验收 TestG 注入 08:28:05\\n4 分钟前\\n1\\n\",\"hasName\":true,\"composer\":true,\"newChatId\":\"b087beda-a2c8-4ab4-946d-3450f5046c39\"}"
+    },
+    {
+      "id": "I7-file-upload",
+      "ok": false,
+      "detail": "{\"uploadUi\":true,\"beforeFiles\":0,\"afterFiles\":0,\"names\":[]}"
+    },
+    {
+      "id": "I8-composer-send",
+      "ok": true,
+      "detail": "{\"sentClick\":true,\"sentSeen\":true}"
+    },
+    {
+      "id": "I9-agent-status",
+      "ok": true,
+      "detail": "{\"text\":\"你\\nClaude\\ndsh\\nMuse\",\"items\":[{\"cls\":\"chat-presence__item chat-presence__item--user\",\"title\":\"你 · 当前查看\",\"dot\":\"chat-presence__online-dot\"},{\"cls\":\"chat-presence__item chat-presence__item--claude\",\"title\":\"Claude · 待命\",\"dot\":\"chat-presence__online-dot\"},{\"cls\":\"chat-presence__item chat-presence__item--dsh\",\"title\":\"dsh · 待命\",\"dot\":\"chat-presence__online-dot\"},{\"cls\":\"chat-presence__item c"
+    },
+    {
+      "id": "I9b-muse-online-consistency",
+      "ok": false,
+      "detail": "engine says online; UI={\"title\":\"Muse · 状态未知\",\"dot\":\"chat-presence__online-dot chat-presence__online-dot--off\"}"
+    },
+    {
+      "id": "I10-reload-layout-restore",
+      "ok": true,
+      "detail": "{\"hash\":\"#/chats/66c47d1c-f4f7-4659-a7aa-df4e515b7d73\",\"composer\":true,\"w\":464,\"ls\":\"{\\\"width\\\":464,\\\"collapsed\\\":false}\"}"
+    }
+  ],
+  "screenshots": [
+    "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-01-history.png",
+    "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-02-quote.png",
+    "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-03-mention.png",
+    "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-04-collapsed.png",
+    "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-05-resized.png",
+    "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-06-created.png",
+    "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-07-upload.png",
+    "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-08-sent.png",
+    "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-09-status.png",
+    "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-10-restored.png"
+  ],
+  "new_chat_id": "b087beda-a2c8-4ab4-946d-3450f5046c39"
+}

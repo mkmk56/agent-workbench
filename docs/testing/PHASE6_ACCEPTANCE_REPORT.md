@@ -24,6 +24,8 @@
 
 **阻断签收的 must-fix：D1（agent 结论可被静默丢弃）与 D2（Muse 在线状态显示错误）。** 其余为中等/低优先级问题（D3、D4）。
 
+> **2026-11-22 21:40 部署后复测更新**：D1/D2 已由 commit `5bf9b34` 修复；Muse 于 20:49 在引擎外部重启（新 PID 17256，HEAD `4c1bf30`），本任务重装 GUI 后完成 live 复测。Test B（dsh 结论进群）**PASS**、原始 D1 群未读积压场景 **PASS**、I9b（Muse 在线）**PASS**，Test I 10/11（I7 为既有脚本问题）。D1/D2 复测后可按 PASS 签收；另新增缺陷 **D5**（日志 seq 冲突导致引擎退出，本次只记录、不修）。详见 §6。
+
 ---
 
 ## 1. 环境与工具面
@@ -168,6 +170,13 @@
 - 现象：Test B 恢复消息 `wake_events.seq 52 status=throttled`，未生成任务；当时并无该 agent 活跃任务。
 - 建议：确认 throttle 窗口语义；若上一个任务已结束，应允许新事件派发，或记录可观测的合并原因。
 
+### D5【待定/阻断风险】执行器日志落库 seq 冲突导致引擎进程退出
+
+- 现象：旧引擎 PID 9456 于 2026-11-22 20:15–20:36 间崩溃退出；`logs/server-direct.log:117609` 记录 `Error: UNIQUE constraint failed: logs.task_id, logs.seq`。
+- 堆栈：`Store.appendLog (src/store.js:989)` ← `Object.log (src/scheduler.js:215)` ← `onLine (src/executors/claude.js:128)` ← `emitLines (src/executors/process.js:92)` ← `Socket.<anonymous> (src/executors/process.js:106)`；`code: ERR_SQLITE_ERROR, errcode: 1555`。
+- 触发条件（推断）：执行器输出行回调并发/重放时对同一 `(task_id, seq)` 重复执行 `INSERT INTO logs`，唯一键冲突未被捕获，异常冒泡导致引擎进程退出。
+- 状态：本次仅记录（修不修由用户另行决定）；新引擎 PID 17256 启动于 20:47，D1/D2 live 复测期间未复现。
+
 ### 非缺陷说明
 
 - Test I 的 I7 首轮“失败”是脚本在发送前查 `list_chat_files`；GUI 在**发送时**才落库附件。发送后核对：文件 933 B、sha256 一致、消息 `files` 含该文件，故 I7 判 PASS。已写入 `evidence-test-i-upload.json`，避免复核误判。
@@ -188,3 +197,47 @@
 - 未重启引擎（PID 9456 全程不变），未修改 `engine.env`、GUI token、Task Scheduler。
 - 未删除/截断任何生产数据；验收新增的测试群与消息全部保留。
 - 数据库全程只读打开；唯一写入的本地文件是无害 canary（G11 后仍存在）。
+
+---
+
+## 6. 部署后 live 复测（D1/D2，2026-11-22 21:29–21:40 +08:00）
+
+### 6.1 部署对象核对
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 引擎 HEAD | `4c1bf306`（晚于修复提交 `5bf9b34` 16:45:32） | `git rev-parse HEAD` |
+| 引擎进程 | PID **17256**，启动 20:47:51（由 Muse 在引擎外部重启，本任务未重启） | `Get-Process`、`/health` 200 |
+| 生产库备份 | `data/backups/workbench.db.pre-phase6-d1d2-20261122T121800Z.bak`（754 MB） | 已核实存在 |
+| GUI 构建 | `npm run build`：theme + main + renderer 全通过；renderer `dist/assets/index-Djm9JMad.js` sha256 `51a5d5bc…`，bundle 内含 `case "online" → "idle"` | 构建日志 |
+| GUI 打包 | `electron-builder --win --dir` 因外网下载被墙（`connect ETIMEDOUT 20.6.7.17:443`）失败；改用 `@electron/asar` 离线重打包：保留原 12,264 条目与 node_modules，仅替换新构建的 `dist/`、`dist-electron/`、`package.json` | `evidence-phase6-d1-d2.json` → `deployment` |
+| 新 app.asar | 86,163,390 B，sha256 `7F0AD5CC3A25055E4C2EC11EA962A7913990546AFBDD6054C2DDBDF3ED512AC7` | 安装后重新计算一致 |
+| 旧 app.asar 备份 | `resources/app.asar.pre-phase6-d1d2-20261122T132905Z.bak`，86,159,212 B，sha256 `916238FF…` | 同目录 |
+| GUI 启动 | 21:29:16 以 `--remote-debugging-port=9222` 启动，4 进程，CDP 就绪 | `/json/version` |
+
+### 6.2 D1 live 复测
+
+| 场景 | 结果 | 证据 |
+|---|---|---|
+| Test B 全新群复跑 | **PASS** | 群 `cafb5814-1478-48b8-a456-c562d3177573`：Claude 研究 seq 2（task `bce93a82…`），dsh 独立核查 seq 5（task `658ac687…`）写入 `OVERALL: PASS`；两任务均 COMPLETED / exit 0，dsh 任务日志无 `auto-reply … failed` |
+| 原始 D1 群未读积压复现 | **PASS** | 原群 `f3442a14-38c6-4e90-8360-57b9092218ae`：用户 seq 6 派发时 dsh 仍有 5 条未读；dsh 收尾结论 seq 8（task `999dcf03…`）成功进群，HTTP 200、无 409，origin 标记 answered，读游标 0→7，任务 COMPLETED / exit 0，无重复回复 |
+
+结论：D1 修复在“agent 有未读积压”的原始触发条件下有效，收尾结论不再被 409 静默丢弃。
+
+### 6.3 D2 live 复测（I9b）
+
+- 引擎 `chat_status.agents.muse = {status:"online", online:true}`。
+- CDP 实测安装版 GUI：群头显示 **「Muse · 待命」**，圆点为 `chat-presence__online-dot`（无 `--off`），不再是「状态未知」+ 离线点。
+- 截图：`docs/testing/screenshots/phase6-test-i-09-status.png`。
+
+### 6.4 Test I 复跑
+
+- 结果 **10/11 PASS**（`PHASE6_VIEWPORT=1440x900 node run-test-i.mjs`）。
+- 首跑窗口被系统以 1024×768 启动（innerWidth 1008 < 1080 设计断点），I4/I5/I6/I10 测到的是自动收起行为，非持久化回归；固定 1440×900 视口后四项全部 PASS。脚本已支持 `PHASE6_VIEWPORT` 覆盖，默认行为不变。
+- **I7 仍 FAIL**：CDP `DOM.setFileInputFiles` 在轮询 `list_chat_files` 前未完成附件落库；修复前首轮同样失败（`evidence-test-i-pre-fix.json`），与 D1/D2 无关，按既有脚本问题记录（发送后核对附件仍可见，见 §3 非缺陷说明）。
+- 证据：`docs/testing/evidence/evidence-test-i.json`（新）、`evidence-test-i-pre-fix.json`（修复前）、`evidence-test-b.json`（新）、`evidence-test-b-pre-fix.json`（修复前）。
+
+### 6.5 约束核对
+
+- 本任务未重启引擎（重启由 Muse 在外部完成）；未修改 `engine.env`、GUI token、Task Scheduler；未删除生产数据；未打印 token 明文；未碰 D3/D4。
+- 新增测试群与消息全部保留；生产库仅经 MCP 正常写入测试消息。

@@ -1,11 +1,11 @@
 {
   "test": "I",
-  "started_at": "2026-11-22T08:32:56.485Z",
+  "started_at": "2026-11-22T13:37:44.386Z",
   "cases": [
     {
       "id": "I1-history-load",
       "ok": true,
-      "detail": "{\"marker\":true,\"file\":true,\"bubbles\":5,\"composer\":true,\"hash\":\"#/chats/66c47d1c-f4f7-4659-a7aa-df4e515b7d73\"}"
+      "detail": "{\"marker\":true,\"file\":true,\"bubbles\":12,\"composer\":true,\"hash\":\"#/chats/66c47d1c-f4f7-4659-a7aa-df4e515b7d73\"}"
     },
     {
       "id": "I2-quote-message",
@@ -20,7 +20,7 @@
     {
       "id": "I4-sidebar-collapse-persist",
       "ok": true,
-      "detail": "{\"collapsed\":{\"w\":12,\"ls\":\"{\\\"width\\\":480,\\\"collapsed\\\":true}\",\"expand\":true},\"collapsedAfter\":{\"w\":12,\"ls\":\"{\\\"width\\\":480,\\\"collapsed\\\":true}\",\"cls\":\"chat-sidebar chat-sidebar--collapsed\"}}"
+      "detail": "{\"collapsed\":{\"w\":12,\"ls\":\"{\\\"width\\\":464,\\\"collapsed\\\":true}\",\"expand\":true},\"collapsedAfter\":{\"w\":12,\"ls\":\"{\\\"width\\\":464,\\\"collapsed\\\":true}\",\"cls\":\"chat-sidebar chat-sidebar--collapsed\"}}"
     },
     {
       "id": "I5-width-resize-persist",
@@ -30,7 +30,7 @@
     {
       "id": "I6-create-chat",
       "ok": true,
-      "detail": "{\"hash\":\"#/chats/b087beda-a2c8-4ab4-946d-3450f5046c39\",\"body\":\"muse\\n71\\n10\\n10\\n全部会话\\nPhase6 验收 TestI UI 08:33:16\\n还没有消息\\nPhase6 验收 TestI UI 08:31:38\\n1 分钟前\\nPhase6 UI 验收：composer 发送自检消息\\nPhase6 验收 TestH 并发 08:28:56\\n3 分钟前\\nH-CONC-OK dsh\\nPhase6 验收 TestG 注入 08:28:05\\n4 分钟前\\n1\\n\",\"hasName\":true,\"composer\":true,\"newChatId\":\"b087beda-a2c8-4ab4-946d-3450f5046c39\"}"
+      "detail": "{\"hash\":\"#/chats/ac36cfec-6e0d-4e93-bb34-12a13e80e5c9\",\"body\":\"muse\\n91\\n14\\n5\\n全部会话\\nPhase6 验收 TestI UI 13:37:56\\n还没有消息\\nPhase6 验收 TestB 交叉核查 08:15:48\\n1 分钟前\\nD1-LIVE-OK 收到本条（seq 6）前，我在本群的未读是 5 条（seq 1–5，全部来自 user/claude）。当时我的读游标 inbox_cursors(agent_dsh) 仍是 0：seq 4 的 wak\",\"hasName\":true,\"composer\":true,\"newChatId\":\"ac36cfec-6e0d-4e93-bb34-12a13e80e5c9\"}"
     },
     {
       "id": "I7-file-upload",
@@ -49,8 +49,8 @@
     },
     {
       "id": "I9b-muse-online-consistency",
-      "ok": false,
-      "detail": "engine says online; UI={\"title\":\"Muse · 状态未知\",\"dot\":\"chat-presence__online-dot chat-presence__online-dot--off\"}"
+      "ok": true,
+      "detail": "engine says online; UI={\"title\":\"Muse · 待命\",\"dot\":\"chat-presence__online-dot\"}"
     },
     {
       "id": "I10-reload-layout-restore",
@@ -70,5 +70,5 @@
     "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-09-status.png",
     "C:/Claude/agent-workbench/docs/testing/screenshots/phase6-test-i-10-restored.png"
   ],
-  "new_chat_id": "b087beda-a2c8-4ab4-946d-3450f5046c39"
+  "new_chat_id": "ac36cfec-6e0d-4e93-bb34-12a13e80e5c9"
 }

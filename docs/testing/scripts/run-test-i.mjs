@@ -9,6 +9,18 @@ const out = { test: 'I', started_at: new Date().toISOString(), cases: [], screen
 const master = await connect('master');
 const target = await getPageTarget();
 const c = await cdpConnect(target.webSocketDebuggerUrl);
+// Optional viewport override for CI/small windows: below 1080px the sidebar is
+// designed to auto-collapse, which makes I4/I5/I6/I10 measure breakpoint
+// behavior instead of persistence. Set PHASE6_VIEWPORT=1440x900 to pin a wide
+// viewport without resizing the actual Electron window.
+const viewport = process.env.PHASE6_VIEWPORT;
+if (viewport) {
+  const [width, height] = viewport.split('x').map(Number);
+  if (width > 0 && height > 0) {
+    await c.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await sleep(500);
+  }
+}
 await c.send('Page.enable');
 await c.send('DOM.enable');
 

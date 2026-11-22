@@ -1,9 +1,11 @@
 {
   "test": "Phase 6 D1/D2 fix verification",
   "generated_at": "2026-11-22T08:48:04Z",
+  "live_verified_at": "2026-11-22T13:40:00Z",
   "branch": "gui/group-chat-upgrade",
   "fix_commit": "5bf9b349f2fee3cb5e6f4404a3363b96f7502a21",
   "docs_commit": "a3e838d5a4cba1757b2689d13f681c7432a1db0a",
+  "evidence_commit": "4c1bf30689d6ae110660ad4d4a22651041b452a7",
   "fix_files": [
     "src/messages.js",
     "gui/src/lib/chat.ts",
@@ -46,21 +48,109 @@
       "covers": "D2: status 'online' normalizes to idle; chat_status muse/claude/dsh payloads; unknown values still fail closed"
     },
     {
-      "command": "npm run build:renderer",
+      "command": "npm run build",
       "cwd": "C:/Claude/agent-workbench/gui",
-      "result": "vite build succeeded (dist/index-Djm9JMad.js)"
+      "result": "theme + main + renderer built; renderer asset dist/assets/index-Djm9JMad.js sha256 51a5d5bc26a25794acd591166e0555d62843b7916a0c809b535cb774244b8e6a"
     }
   ],
+  "deployment": {
+    "engine_pid": 17256,
+    "engine_started_at": "2026-11-22T20:47:51.2676962+08:00",
+    "engine_head": "4c1bf30689d6ae110660ad4d4a22651041b452a7",
+    "head_commit_time": "2026-11-22 16:48:07 +0800",
+    "fix_commit_time": "2026-11-22 16:45:32 +0800",
+    "engine_started_after_fix": true,
+    "engine_restarted_by": "Muse, outside the engine (not by this task)",
+    "health": "GET /health 200, ok:true",
+    "gui_build": "npm run build (theme:build + build:main + build:renderer) succeeded",
+    "gui_packaging": "npx electron-builder --win --dir failed on a blocked network download (connect ETIMEDOUT 20.6.7.17:443). Repacked offline with @electron/asar from the existing win-unpacked layout (12,264 entries, node_modules preserved), replacing dist/, dist-electron/ and package.json with the freshly built artifacts.",
+    "new_app_asar": {
+      "path": "C:/Users/——/AppData/Local/Programs/agent-workbench-gui/resources/app.asar",
+      "size": 86163390,
+      "sha256": "7F0AD5CC3A25055E4C2EC11EA962A7913990546AFBDD6054C2DDBDF3ED512AC7"
+    },
+    "backup_app_asar": {
+      "path": "C:/Users/——/AppData/Local/Programs/agent-workbench-gui/resources/app.asar.pre-phase6-d1d2-20261122T132905Z.bak",
+      "size": 86159212,
+      "sha256": "916238FF74225FAF9F44488EE6B2A32DBEBF6CD64AC454CE3FE4386CD1BAF924"
+    },
+    "gui_relaunched_at": "2026-11-22T21:29:16+08:00",
+    "gui_launch_args": "--remote-debugging-port=9222",
+    "installed_payload_verified": "installed app.asar sha256 equals the repacked artifact; bundle contains the D2 mapping case \"online\" -> \"idle\""
+  },
   "live_regression": {
-    "run": false,
-    "reason": "Production engine PID 9456 started 2026-11-22 14:08:17 +08:00 and the installed GUI started 2026-11-22 01:29:30 +08:00; both predate fix commit 5bf9b34 (2026-11-22 16:45:32 +08:00). The task forbids restarting the engine, and GUI deployment is Muse's step, so run-test-b.mjs and the CDP I9b check would exercise the pre-fix code. They must be rerun after Muse restarts the engine and deploys the rebuilt renderer."
+    "run": true,
+    "test_b": {
+      "script": "workspace/acceptance/run-test-b.mjs (mirrors docs/testing/scripts/run-test-b.mjs)",
+      "chat_id": "cafb5814-1478-48b8-a456-c562d3177573",
+      "research": {
+        "agent": "claude",
+        "seq": 2,
+        "task_id": "bce93a82-28c6-4e8c-bd06-678af05d4df4",
+        "state": "COMPLETED",
+        "exit_code": 0
+      },
+      "verify": {
+        "agent": "dsh",
+        "seq": 5,
+        "task_id": "658ac687-3118-41d0-8479-ef72475a894e",
+        "state": "COMPLETED",
+        "exit_code": 0,
+        "overall": "OVERALL: PASS",
+        "conclusion_entered_chat": true,
+        "task_log_has_auto_reply_failure": false
+      },
+      "result": "PASS"
+    },
+    "d1_targeted_original_chat": {
+      "chat_id": "f3442a14-38c6-4e90-8360-57b9092218ae",
+      "purpose": "reproduce the original D1 condition in the exact chat: dsh had an unread backlog before the task",
+      "user_message_seq": 6,
+      "dsh_reply": {
+        "seq": 8,
+        "task_id": "999dcf03-440f-4edd-8a34-91b36648f3c0",
+        "state": "COMPLETED",
+        "process_state": "exited_success",
+        "exit_code": 0,
+        "unread_before_reply": 5,
+        "body_prefix": "D1-LIVE-OK"
+      },
+      "send_result": "HTTP 200, no 409; origin message marked answered",
+      "read_cursor_advanced": "0 -> 7",
+      "duplicate_reply": false,
+      "task_log_auto_reply_failure": false,
+      "result": "PASS"
+    },
+    "cdp_i9b": {
+      "target": "installed Agent Workbench via CDP 127.0.0.1:9222",
+      "muse_status_engine": {
+        "status": "online",
+        "online": true
+      },
+      "muse_ui": {
+        "title": "Muse · 待命",
+        "dot": "chat-presence__online-dot"
+      },
+      "offline_marker_present": false,
+      "screenshot": "docs/testing/screenshots/phase6-test-i-09-status.png",
+      "result": "PASS"
+    },
+    "cdp_test_i": {
+      "pass": 10,
+      "total": 11,
+      "known_failure": "I7-file-upload: CDP DOM.setFileInputFiles did not attach the file before list_chat_files polled; the same case failed in the pre-fix run (docs/testing/evidence/evidence-test-i-pre-fix.json). Unrelated to D1/D2.",
+      "viewport_note": "The GUI relaunched at 1024x768 (innerWidth 1008), below the designed 1080px auto-collapse breakpoint, so I4/I5/I6/I10 initially failed as environment-driven layout behavior. Rerun with PHASE6_VIEWPORT=1440x900 (run-test-i.mjs now applies Emulation.setDeviceMetricsOverride when set) restored the intended viewport; all four then passed. I9b passed in both runs.",
+      "result": "10/11 PASS (I7 pre-existing script issue)"
+    }
   },
   "constraints": {
-    "engine_restarted": false,
+    "engine_restarted_by_this_task": false,
+    "engine_was_already_on_fixed_head": true,
     "engine_env_touched": false,
     "gui_token_touched": false,
     "task_scheduler_touched": false,
     "production_data_deleted": false,
-    "token_plaintext_printed": false
+    "token_plaintext_printed": false,
+    "d3_d4_touched": false
   }
 }

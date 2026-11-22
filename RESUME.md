@@ -1166,3 +1166,13 @@ dsh：
 - **验证**：后端 `npm run typecheck` 59 文件 0 失败；后端 `npm test` 153/154（唯一失败为既有环境性 P0-1，`security-isolation` 的 TEMP 路径断言）；GUI `npm run typecheck` 0 错；GUI `npm test` 145/145；`build:renderer` 通过。
 - **回归限制**：生产引擎 PID 9456 启动于 14:08:17，仍加载修复前代码；安装版 GUI `app.asar` 亦早于本次构建。按“不重启引擎 / 部署由 Muse 安排”约束，本机未重启引擎、未重装 GUI，因此 `run-test-b.mjs` 与 Test I9b 的生产 live 复跑需在 Muse 完成引擎重启 + GUI 部署后进行；本批以真实代码路径的集成/单测作为预部署证据。
 - 仅改 `src/messages.js`、`gui/src/lib/chat.ts`、GUI 测试清单与两份新测试；未碰 D3/D4、token/env/Task Scheduler、生产数据。
+
+### VII.2 Phase 6 D1/D2 部署与 live 复测（2026-11-22 21:29–21:40）
+
+- **引擎**：HEAD `4c1bf30`（晚于修复提交 `5bf9b34`）；PID 17256，20:47:51 启动（Muse 在引擎外部重启，本任务未重启）；`/health` 200。生产库备份 `data/backups/workbench.db.pre-phase6-d1d2-20261122T121800Z.bak` 已核实存在。
+- **GUI 部署**：`npm run build` 重建 theme/main/renderer（`index-Djm9JMad.js` sha256 `51a5d5bc…`，bundle 含 `online → idle` 映射）。`electron-builder --win --dir` 因外网下载超时失败，改用 `@electron/asar` 离线重打包（保留原 12,264 条目与 node_modules，仅替换新 `dist/`、`dist-electron/`、`package.json`）。新 `app.asar` 86,163,390 B，sha256 `7F0AD5CC…`；旧包备份为 `resources/app.asar.pre-phase6-d1d2-20261122T132905Z.bak`（sha256 `916238FF…`）。21:29 以 `--remote-debugging-port=9222` 重启，CDP 就绪。
+- **D1 live PASS**：Test B 新群 `cafb5814…`：Claude 研究 seq 2（task `bce93a82…`）、dsh 核查 seq 5（task `658ac687…`，`OVERALL: PASS`）成功进群；两任务 COMPLETED / exit 0，无 `auto-reply failed`。另在原 D1 群 `f3442a14…` 复现未读积压（dsh 5 条未读）：seq 6 派发 → 结论 seq 8（task `999dcf03…`）进群，HTTP 200、无 409，origin answered，游标 0→7，无重复。
+- **D2 live PASS（I9b）**：引擎 `muse={status:"online",online:true}`；安装版 GUI 群头显示「Muse · 待命」+ 在线圆点，不再「状态未知」+ 离线点。
+- **Test I**：`PHASE6_VIEWPORT=1440x900` 复跑 10/11 PASS；首跑 1024×768 低于 1080 断点导致 I4/I5/I6/I10 测到自动收起，固定视口后通过；I7 为修复前即存在的 CDP 附件脚本问题（与 D1/D2 无关）。脚本新增可选 `PHASE6_VIEWPORT`，默认行为不变。
+- **D5 记录（不修）**：旧引擎 PID 9456 于 20:15–20:36 崩溃，`logs/server-direct.log:117609` 报 `UNIQUE constraint failed: logs.task_id, logs.seq`；堆栈 `store.js:989 appendLog ← scheduler.js:215 ← executors/claude.js:128 ← executors/process.js:92/106`，`ERR_SQLITE_ERROR 1555`。新引擎复测期间未复现；是否修由用户决定。
+- 证据：`docs/testing/evidence/evidence-phase6-d1-d2.json`（live_regression）、`evidence-test-b.json` / `evidence-test-i.json`（新）及 `-pre-fix` 副本；报告新增 §6。未打印 token、未改 env/GUI token/Task Scheduler、未删生产数据、未碰 D3/D4。

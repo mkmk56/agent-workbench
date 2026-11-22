@@ -2113,3 +2113,13 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - 检查：后端 typecheck 59/0；后端 npm test 153/154（仅既有 P0-1 环境用例失败）；GUI typecheck 0 错、npm test 145/145、build:renderer 通过。
 - 回归限制：引擎 PID 9456（14:08 启动）与安装版 GUI 均早于修复；遵守不重启/不部署约束，`run-test-b.mjs` 与 I9b 的 live 复跑留待 Muse 重启引擎并部署 GUI 后执行。
 - 未打印 token、未改 env/GUI token/Task Scheduler、未删生产数据、未碰 D3/D4。
+
+### Phase 6 D1/D2 部署与 live 复测（2026-11-22 21:29–21:40）
+
+- 引擎：HEAD `4c1bf30`、PID 17256（20:47:51 启动，Muse 外部重启，本任务未重启）、`/health` 200；生产库备份已核实。
+- GUI：`npm run build` 重建 renderer（`index-Djm9JMad.js` sha256 `51a5d5bc…`）；electron-builder 外网下载超时，改用 `@electron/asar` 离线重打包（12,264 条目，仅替换 dist/dist-electron/package.json）。新 `app.asar` 86,163,390 B sha256 `7F0AD5CC…`，旧包备份 `app.asar.pre-phase6-d1d2-20261122T132905Z.bak`（sha256 `916238FF…`）；21:29 带 9222 重启。
+- D1：Test B 新群 `cafb5814…` Claude seq 2 / dsh seq 5（`OVERALL: PASS`）进群，两任务 COMPLETED、无 auto-reply failed；原群 `f3442a14…` 在 dsh 5 条未读积压下，seq 6 派发 → 结论 seq 8 进群（HTTP 200、无 409、游标 0→7、无重复），task `999dcf03…` COMPLETED。
+- D2/I9b：GUI 显示「Muse · 待命」+ 在线点，不再「状态未知」+ 离线点。
+- Test I：`PHASE6_VIEWPORT=1440x900` 复跑 10/11；I4/I5/I6/I10 首跑因 1024×768 低于 1080 断点而测到自动收起，固定视口后通过；I7 为修复前既有 CDP 附件脚本问题。脚本新增可选 `PHASE6_VIEWPORT`。
+- D5 记录（本次不修）：旧引擎 20:15–20:36 崩溃，`logs/server-direct.log:117609` `UNIQUE constraint failed: logs.task_id, logs.seq`；堆栈 `store.js:989 ← scheduler.js:215 ← executors/claude.js:128 ← process.js:92/106`，`ERR_SQLITE_ERROR 1555`。新引擎未复现。
+- 证据：`docs/testing/evidence/evidence-phase6-d1-d2.json`、`evidence-test-b.json`、`evidence-test-i.json`（含 `-pre-fix` 副本）；报告 §6。未打印 token、未改 env/GUI token/Task Scheduler、未删数据、未碰 D3/D4。
