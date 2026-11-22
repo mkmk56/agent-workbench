@@ -1,0 +1,12 @@
+{
+  "test": "B",
+  "started_at": "2026-11-22T08:15:48.651Z",
+  "chat_id": "f3442a14-38c6-4e90-8360-57b9092218ae",
+  "research": {
+    "seq": 2,
+    "task_id": "84926742-0bf0-4d33-9d45-748fd74e9670",
+    "body": "Phase 6 验收 · Test B（研究端）结论：\n\n1) 每个 chat epoch 的 agent 消息预算\n- 默认值：20\n- 环境变量键名：CHAT_EPOCH_AGENT_BUDGET\n- 证据：src/config.js:178 `chatEpochAgentBudget: intEnv('CHAT_EPOCH_AGENT_BUDGET', 20)`；注释说明“真实用户消息开启新 epoch 并重置该预算”见 src/config.js:176-177；执行处 src/messages.js:783-792（budget = config.chatEpochAgentBudget ?? 20，超限抛错提示等下一轮用户消息）。\n- 注意区分：AGENT_MESSAGE_LIMIT 默认 10（src/config.js:163）是单个子任务的交换上限，不是 epoch 预算。\n\n2) wake_events 增量拉取的单调递增字段\n- 字段：`seq`（INTEGER），全局事件序（跨 chat 单调），不是 `message_seq`（后者是 chat 内消息序号）。\n- 证据：src/store.js:471-473 注释明确“seq is a global event order (monotonic across chats) and is what SSE clients resume from”；表定义 src/store.js:474-476；唯一部分索引 src/store.js:488-489 `UNIQUE INDEX ... ON wake_events(seq) WHERE seq IS NOT NULL`。\n- 增量条件：`afterSeq` 映射为 `seq > ?`，见 src/store.js:2753，并按 `ORDER BY seq` 返回（src/store.js:2766）。\n- 计数不倒退：序列由 app_meta 的 `wake_event_seq` 计数器分配，保留期裁剪不会回退游标，见 src/store.js:2689-2698、src/store.js:2816-2825。\n\n3) Phase 5 group_invites 表在 code_hash 上的约束类型\n- 约束：列级 `UNIQUE`（`code_hash TEXT NOT NULL UNIQUE`），即 SQLite 自动创建的唯一索引；不是主键、不是外键，也没有额外的 CHECK。\n- 证据：src/store.js:276（建表 DDL）；设计文档同款定义 docs/rea/PHASE5_DESIGN.md:103。\n\n以上均基于仓库 C:\\Claude\\agent-workbench 当前工作树。",
+    "created_at": "2026-11-22T08:16:10.314Z"
+  },
+  "verify": null
+}

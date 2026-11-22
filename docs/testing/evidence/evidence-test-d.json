@@ -1,0 +1,27 @@
+{
+  "test": "D",
+  "started_at": "2026-11-22T08:14:40.398Z",
+  "chats": {
+    "A": {
+      "chat_id": "0f69d37b-3f9e-4f0f-be51-8a6beb24b649",
+      "secret": "A-SECRET-ed8b8014",
+      "seq": 1,
+      "own_secret_present": true,
+      "other_secret_present": false,
+      "message_count": 1
+    },
+    "B": {
+      "chat_id": "a1b10a0f-1cb5-4166-a488-7d705d65844a",
+      "secret": "B-SECRET-ed8b8014",
+      "seq": 1,
+      "own_secret_present": true,
+      "other_secret_present": false,
+      "message_count": 1
+    }
+  },
+  "cross_reads": [],
+  "db_partition": {
+    "A": true,
+    "B": true
+  }
+}

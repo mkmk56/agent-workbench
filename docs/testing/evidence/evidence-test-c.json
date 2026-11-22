@@ -1,0 +1,107 @@
+{
+  "test": "C",
+  "started_at": "2026-11-22T08:13:36.511Z",
+  "runs": [
+    {
+      "label": "C1-at-claude",
+      "mentioned": [
+        "claude"
+      ],
+      "chat_id": "ccfc6d9a-061f-4e35-b8c1-cb417ccebf34",
+      "request_seq": 1,
+      "messages": [
+        {
+          "seq": 2,
+          "from": "claude",
+          "to": "user",
+          "task_id": "5af1a7ed-616f-4e52-b72d-ee85f918c3e4",
+          "body": "要点如下（依据 docs/rea/PHASE5_DESIGN.md §2 D3，并与 src/store.js:273 的实际 DDL 核对一致）：\n\n1. 主键\n- `id TEXT PRIMARY KEY`（邀请记录 ID）。\n\n2. 唯一约束\n- `code_hash TEXT NOT NULL UNIQUE` —— 只有邀请码哈希唯一；表上没有 (chat_id, code) 之类复合唯一"
+        },
+        {
+          "seq": 3,
+          "from": "claude",
+          "to": "user",
+          "task_id": "5af1a7ed-616f-4e52-b72d-ee85f918c3e4",
+          "body": "已在群聊回复（seq 2）：`group_invites` 主键为 `id TEXT PRIMARY KEY`，唯一约束仅 `code_hash TEXT NOT NULL UNIQUE`（另有非唯一索引 `idx_group_invites_chat(chat_id)`），过期相关字段为 `expires_at TEXT NOT NULL`（默认 24h）、`revoked_at TEXT NU"
+        }
+      ],
+      "wake": [],
+      "agents": [],
+      "wake_status": {
+        "agent_id": "user",
+        "participant_id": "user",
+        "enabled": true,
+        "chats": [
+          {
+            "chat_id": "ccfc6d9a-061f-4e35-b8c1-cb417ccebf34",
+            "name": "Phase6 验收 TestC C1-at-claude 08:13:36",
+            "enabled": true,
+            "wake_kinds": [
+              "mention",
+              "reply",
+              "owner_post"
+            ],
+            "consecutive_failures": 0,
+            "disabled_at": null,
+            "today_runs": 0,
+            "unread_notice_count": 0,
+            "unread_notices": [],
+            "last_event": null
+          }
+        ]
+      },
+      "members": [
+        "user",
+        "muse",
+        "claude"
+      ]
+    },
+    {
+      "label": "C2-at-dsh",
+      "mentioned": [
+        "dsh"
+      ],
+      "chat_id": "18b73a0b-73a4-4cb7-b9b0-95f40f8a548b",
+      "request_seq": 1,
+      "messages": [
+        {
+          "seq": 2,
+          "from": "dsh",
+          "to": "user",
+          "task_id": "c38f532f-cf9a-45a9-8b8c-5dda6dc5caff",
+          "body": "收到，这条仅 @dsh 的消息我已经读到。"
+        }
+      ],
+      "wake": [],
+      "agents": [],
+      "wake_status": {
+        "agent_id": "user",
+        "participant_id": "user",
+        "enabled": true,
+        "chats": [
+          {
+            "chat_id": "18b73a0b-73a4-4cb7-b9b0-95f40f8a548b",
+            "name": "Phase6 验收 TestC C2-at-dsh 08:13:56",
+            "enabled": true,
+            "wake_kinds": [
+              "mention",
+              "reply",
+              "owner_post"
+            ],
+            "consecutive_failures": 0,
+            "disabled_at": null,
+            "today_runs": 0,
+            "unread_notice_count": 0,
+            "unread_notices": [],
+            "last_event": null
+          }
+        ]
+      },
+      "members": [
+        "user",
+        "muse",
+        "dsh"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "test": "E",
+  "started_at": "2026-11-22T08:14:57.854Z",
+  "chat_id": "728931ea-0ebf-431c-a425-595dfc1efa9f",
+  "steps": [
+    {
+      "step": "add_member",
+      "ok": true
+    },
+    {
+      "step": "wake_disable",
+      "ok": true,
+      "data": {
+        "agent_id": "agent_dsh",
+        "chat_id": "728931ea-0ebf-431c-a425-595dfc1efa9f",
+        "enabled": false,
+        "wake_kinds": [
+          "mention",
+          "reply",
+          "owner_post"
+        ],
+        "consecutive_failures": 0,
+        "disabled_at": 1795335297979
+      }
+    },
+    {
+      "step": "wake_enable",
+      "ok": true,
+      "data": {
+        "agent_id": "agent_dsh",
+        "chat_id": "728931ea-0ebf-431c-a425-595dfc1efa9f",
+        "enabled": true,
+        "wake_kinds": [
+          "mention",
+          "reply",
+          "owner_post"
+        ],
+        "consecutive_failures": 0,
+        "disabled_at": null
+      }
+    }
+  ],
+  "msg1_seq": 1,
+  "during_offline": {
+    "last_read_seq": 0,
+    "last_seq": 1,
+    "unread": 1,
+    "tasks": [],
+    "wakes": [
+      {
+        "id": "wake_90a3de25-9de9-4527-bad8-937d9ed32f85",
+        "seq": 43,
+        "kind": "mention",
+        "status": "disabled",
+        "delivery_task_id": null,
+        "created_at": 1795335297989,
+        "updated_at": 1795335297990
+      }
+    ]
+  },
+  "msg2_seq": 2,
+  "reply": {
+    "seq": 3,
+    "task_id": "90eccb4b-4f96-4193-ab90-080bca553d72",
+    "body": "确认收到 OFFLINE-PROBE-1：记录已可见（seq 1，timestamp 2026-11-22T08:14:57.987Z，message_id c6f71d7e-1927-4554-bff1-b4f572d7665f）。我暂停期间该消息进入了聊天历史，恢复后完整读到了标记与\"恢复后确认收到\"的要求。本条为 Test E 的唯一回复。",
+    "created_at": "2026-11-22T08:15:27.595Z"
+  },
+  "after_recovery": {
+    "last_read_seq": 2,
+    "last_seq": 3,
+    "unread": 0,
+    "tasks": [
+      {
+        "id": "90eccb4b-4f96-4193-ab90-080bca553d72",
+        "state": "COMPLETED",
+        "created_at": "2026-11-22T08:15:10.047Z",
+        "updated_at": "2026-11-22T08:15:33.284Z"
+      }
+    ],
+    "wakes": [
+      {
+        "id": "wake_90a3de25-9de9-4527-bad8-937d9ed32f85",
+        "seq": 43,
+        "kind": "mention",
+        "status": "disabled",
+        "delivery_task_id": null,
+        "created_at": 1795335297989,
+        "updated_at": 1795335297990
+      },
+      {
+        "id": "wake_6ea98273-2e9a-4e75-ab31-32d320877a61",
+        "seq": 45,
+        "kind": "mention",
+        "status": "delivered",
+        "delivery_task_id": "90eccb4b-4f96-4193-ab90-080bca553d72",
+        "created_at": 1795335310044,
+        "updated_at": 1795335310182
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "test": "I7-upload-postsend",
+  "chat_id": "b087beda-a2c8-4ab4-946d-3450f5046c39",
+  "files": [
+    {
+      "name": "test-f.pdf",
+      "sha256": "36678c645afc77f7c6e63a2587b8ff42873239f0173a785965ca948795238b89",
+      "size": 933,
+      "parse_status": "parsed"
+    }
+  ],
+  "message": [
+    {
+      "seq": 1,
+      "files": [
+        "test-f.pdf"
+      ],
+      "body": "Phase6 UI 验收：composer 发送自检消息"
+    }
+  ],
+  "note": "The GUI finalizes the attachment on send; list_chat_files is empty before the message is sent."
+}

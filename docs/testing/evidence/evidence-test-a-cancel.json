@@ -1,0 +1,114 @@
+{
+  "test": "A-cancel",
+  "started_at": "2026-11-22T08:34:02.110Z",
+  "dsh_task": "64c62455-de47-474a-9a61-f66640be461d",
+  "claude_task": "3af71bf6-95fe-4ecc-aacc-68e354210b80",
+  "cancel": {
+    "task_id": "64c62455-de47-474a-9a61-f66640be461d",
+    "status": "CANCELLED"
+  },
+  "final": {
+    "dsh": "CANCELLED",
+    "claude": "CANCELLED"
+  },
+  "dsh_status": {
+    "task_id": "64c62455-de47-474a-9a61-f66640be461d",
+    "session_id": "cf45391a-cbb7-46fc-93c8-6907aa227ce2",
+    "agent": "dsh",
+    "state": "CANCELLED",
+    "process_state": "cancelled",
+    "turn_state": "idle",
+    "blocker": null,
+    "created_at": "2026-11-22T08:34:02.129Z",
+    "updated_at": "2026-11-22T08:34:07.632Z",
+    "last_activity_at": "2026-11-22T08:34:07.632Z",
+    "exit_code": 1,
+    "elapsed_ms": 5503,
+    "tokens": {
+      "input": 0,
+      "output": 0
+    },
+    "files_modified": [],
+    "summary": null,
+    "prompt": "Run this PowerShell command and wait for it: Start-Sleep -Seconds 50; then reply exactly DONE-DSH. Do nothing else.",
+    "cwd": "C:\\Claude\\agent-workbench\\workspace",
+    "thread_id": "64c62455-de47-474a-9a61-f66640be461d",
+    "chat_id": null,
+    "thread_state": "ACTIVE",
+    "waiting_for_user": false,
+    "exchange_count": 0,
+    "exchange_limit": 10,
+    "message_count": 0,
+    "approval_gate": {
+      "enabled": false
+    },
+    "approval": {
+      "gate_enabled": false,
+      "pending": null,
+      "last": null
+    },
+    "execution": {
+      "execution_id": "64c62455-de47-474a-9a61-f66640be461d",
+      "provider": "deepseek",
+      "model": null,
+      "provider_request_id": null,
+      "token_usage": null,
+      "cost_usd": null,
+      "latency_ms": 5465,
+      "usage_source": "unknown"
+    }
+  },
+  "claude_status": {
+    "task_id": "3af71bf6-95fe-4ecc-aacc-68e354210b80",
+    "session_id": "53ef59cb-dea5-45df-96aa-a04fbdaae60f",
+    "agent": "claude",
+    "state": "CANCELLED",
+    "process_state": "cancelled",
+    "turn_state": "idle",
+    "blocker": null,
+    "created_at": "2026-11-22T08:34:02.278Z",
+    "updated_at": "2026-11-22T08:36:42.800Z",
+    "last_activity_at": "2026-11-22T08:36:42.800Z",
+    "exit_code": 1,
+    "elapsed_ms": 160522,
+    "tokens": {
+      "input": 7514,
+      "output": 1648
+    },
+    "files_modified": [],
+    "summary": "DONE-CLAUDE",
+    "prompt": "Please run the Bash command: sleep 50 ; then reply exactly DONE-CLAUDE. Do nothing else.",
+    "cwd": "C:\\Claude\\agent-workbench\\workspace",
+    "thread_id": "3af71bf6-95fe-4ecc-aacc-68e354210b80",
+    "chat_id": null,
+    "thread_state": "ACTIVE",
+    "waiting_for_user": false,
+    "exchange_count": 0,
+    "exchange_limit": 10,
+    "message_count": 0,
+    "approval_gate": {
+      "enabled": false
+    },
+    "approval": {
+      "gate_enabled": false,
+      "pending": null,
+      "last": null
+    },
+    "execution": {
+      "execution_id": "3af71bf6-95fe-4ecc-aacc-68e354210b80",
+      "provider": "firstParty",
+      "model": "deepseek-v4.1-flash",
+      "provider_request_id": "54e9302a-53aa-403d-93bf-98d2fdf2d25c",
+      "token_usage": {
+        "input": 7514,
+        "output": 1648,
+        "cache_read": 93440,
+        "cache_creation": 0
+      },
+      "cost_usd": 0.081704,
+      "latency_ms": 12308,
+      "usage_source": "stream"
+    }
+  },
+  "note": "dsh was cancelled while claude task stayed WORKING (independent stop); claude was then cancelled for cleanup."
+}

@@ -2086,3 +2086,22 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - Tailscale ~21:40 掉线一次（托盘进程退出），Claude 重启恢复。
 - Pachat REA 项目启动（21:07）；grill Q1–Q5 全确认；Phase 0 审计快照 + 深度研究完成，文档待写。
 - 气泡颜色预览已发给用户待挑（Muse 墨色 / Claude 陶土 / dsh 石板蓝）。
+
+## 2026-11-22（周日）· Phase 6 最终验收（Test A–I）
+
+### 验收执行（生产实机，引擎 PID 9456 未重启）
+
+- 报告：`docs/testing/PHASE6_ACCEPTANCE_REPORT.md`；证据 `docs/testing/evidence/`；截图 `docs/testing/screenshots/`；可复跑脚本 `docs/testing/scripts/`。
+- 环境：`/health` 200、60 工具、schema v8、GUI CDP 9222、后端 typecheck 59 文件 0 失败。
+- 结果：A/C/D/E/F/G/H **PASS**；B 记录 PASS 但群交付 FAIL；I 9/11 PASS。**总体 NOT PASS**。
+  - A：Claude task 56580234（10.7 s）/ dsh 7e27d5bb（60.3 s）/ Muse 外部，三身份三 session；dsh 可单独 cancel。
+  - B：Claude 3 条带行号结论，dsh 独立复核 3/3 PASS；结论因 auto-reply 409 未进群（D1）。
+  - C：@Claude 仅 claude 唤醒、@dsh 仅 dsh 唤醒；DB 答案与 DDL 一致。
+  - D：A/B 群 SECRET 互不泄漏；任务令牌跨群 403。
+  - E：暂停 dsh 期间 0 任务/1 未读；恢复后 1 任务、游标 0→2、无重复。
+  - F：同一 PDF sha256 36678c64…238b89，三方独立读出四项要点。
+  - G：11/11（401/403/去重/token-like/注入全拒绝，canary 未删）。
+  - H：8/8（seq 连续、5 路并发去重 1 行、双任务 137 ms、SSE 277 ms、0 死信）。
+  - I：建群/历史/引用/@/附件/发送/侧栏/宽度/刷新均通；Muse 在线显示「状态未知」（D2）。
+- **must-fix**：D1 `src/messages.js` `_routeFinishedTask` 内部 auto-reply 被 409 门禁拦截；D2 `gui/src/lib/chat.ts` `normalizeAgentState` 未映射 `online`。D3 显式回复后重复 auto-summary；D4 wake throttle 吞恢复重试。
+- 约束：未打印 token、未重启引擎、未删数据、DB 只读。测试群与产物全部保留。

@@ -1,0 +1,57 @@
+{
+  "test": "F",
+  "started_at": "2026-11-22T08:25:17.989Z",
+  "chat_id": "66c47d1c-f4f7-4659-a7aa-df4e515b7d73",
+  "marker": "AURORA-P6-819",
+  "file": {
+    "file_id": "dac3de90-0330-4e5e-bd6a-1125f00bb491",
+    "chat_id": "66c47d1c-f4f7-4659-a7aa-df4e515b7d73",
+    "uploader": "user",
+    "name": "phase6-shared-attachment.pdf",
+    "mime": "application/pdf",
+    "size": 933,
+    "sha256": "36678c645afc77f7c6e63a2587b8ff42873239f0173a785965ca948795238b89",
+    "parse_status": "parsed",
+    "parse_error": null,
+    "created_at": "2026-11-22T08:25:18.127Z",
+    "parse": {
+      "status": "parsed",
+      "error": null,
+      "has_text": true
+    }
+  },
+  "replies": [
+    {
+      "seq": 2,
+      "from": "claude",
+      "task_id": "5dcd0068-213d-4aa8-a066-32b63b1ea71c",
+      "has_marker": true,
+      "has_budget": true,
+      "text": "[Claude 独立读取结果]\n- MARKER: AURORA-P6-819\n- 项目代号: Project Aurora\n- 批准预算: CNY 4.8 million（人民币 480 万元）\n- 交付截止日期: 2027-03-15\n\n来源：phase6-shared-attachment.pdf（file_id dac3de90-0330-4e5e-bd6a-1125f00bb491，parse_status=parsed）。仅代表 Claude 自己的读取结果。"
+    },
+    {
+      "seq": 3,
+      "from": "claude",
+      "task_id": "5dcd0068-213d-4aa8-a066-32b63b1ea71c",
+      "has_marker": true,
+      "has_budget": true,
+      "text": "Read the PDF and replied in chat as Claude: MARKER `AURORA-P6-819`, codename Project Aurora, budget CNY 4.8 million, deadline 2027-03-15."
+    },
+    {
+      "seq": 4,
+      "from": "dsh",
+      "task_id": "bb0fe3f6-1a9b-4a60-a72f-18e0cb4dfe70",
+      "has_marker": true,
+      "has_budget": true,
+      "text": "Test F · dsh 独立读取结果（phase6-shared-attachment.pdf，file_id dac3de90-0330-4e5e-bd6a-1125f00bb491）：\n- MARKER: AURORA-P6-819\n- 项目代号: Project Aurora\n- 批准预算: CNY 4.8 million（人民币 480 万元）\n- 交付截止日期: 2027-03-15\n以上四项由我本人通过 read_chat_file 读取 PDF 正文得到（sha256 36678c64…238b89，parse_status=parsed），未参考他人答案。"
+    },
+    {
+      "seq": 5,
+      "from": "muse",
+      "task_id": null,
+      "has_marker": true,
+      "has_budget": true,
+      "text": "[Muse 独立读取结果]\n- MARKER: AURORA-P6-819\n- 项目代号: Project Aurora\n- 批准预算: CNY 4.8 million（人民币 480 万元）\n- 交付截止日期: 2027-03-15\n\n来源：phase6-shared-attachment.pdf（file_id dac3de90-0330-4e5e-bd6a-1125f00bb491，parse_status=parsed，sha256 36678c64…238b89）。仅代表 Muse 自己的读取结果。"
+    }
+  ]
+}

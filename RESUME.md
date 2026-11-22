@@ -1140,3 +1140,19 @@ dsh：
 - Inbox：游标与四类计数、`inbox` 工具带 `you` 自检；`chat_mark_read` 双写 legacy/inbox 游标；`list_chats` 返回 unread，`list_chat_messages` 拉取即已读（P0-6 后端）。
 - 迁移脚本 `scripts/migrate-rea-phase2.mjs`：VACUUM INTO 备份 + 幂等回填；P1-1 启动对账已覆盖新表。实现说明与差异见 `docs/rea/PHASE2_IMPLEMENTATION.md`。
 - 验证：typecheck 49 文件 0 失败；npm test 86/87，唯一失败为改动前即存在的 P0-1 TEMP 环境用例。未重启生产引擎、未跑生产库迁移、未提交（待验收后分小步提交）。
+
+## VII 2026-11-22：Phase 6 最终验收（REA §13 Test A–I，生产实机）
+
+> 执行：Claude；对象：已部署引擎 PID 9456（未重启）、schema v8、60 个 MCP 工具。完整报告与证据见 `docs/testing/PHASE6_ACCEPTANCE_REPORT.md`、`docs/testing/evidence/`、`docs/testing/screenshots/`、`docs/testing/scripts/`。
+
+- **A 三方独立发言 PASS**：同一群 Claude（task 56580234，session 94e9…，deepseek-v4.1-flash，10.7 s）、dsh（task 7e27d5bb，session f918…，60.3 s）、Muse 外部回复；独立 Agent ID/session/模型记录；dsh 可单独 cancel 且 claude 继续 WORKING。
+- **B 交叉核查 PASS（记录）/ 交付 FAIL**：Claude 给出 3 条带行号结论；dsh 独立复核 3/3 PASS 并留 2152 字任务记录；但引擎 auto-reply 撞 409 未读门禁，结论未进群（D1）。
+- **C 主动 @ PASS**：@Claude 只唤醒 claude、@dsh 只唤醒 dsh，无交叉唤醒；DB 设计答案与 DDL 一致。
+- **D 多群隔离 PASS**：A/B 群互不泄漏；agent 令牌跨群读取 403。
+- **E 离线恢复 PASS**：wake_disable 期间 0 任务/1 条真实未读/事件 disabled；恢复后 1 任务、1 回复、游标 0→2、未读 0，无重复。
+- **F 共享附件 PASS**：同一 PDF（sha256 36678c64…238b89）三方各自读出 MARKER/代号/预算/截止日。
+- **G 安全 PASS 11/11**：伪造身份/跨群/失效令牌/重复提交/令牌诱导/注入全部拒绝；canary 未删、无 64-hex 泄露。
+- **H 并发 PASS 8/8**：12 条消息 seq 连续有序；5 路并发去重落 1 行；双 agent 137 ms 内并发完成；SSE 277 ms；0 死信、0 遗留 pending。
+- **I UI PASS 9/11**：建群/切换/历史/引用/@/附件/发送/侧栏收起/宽度拖拽/刷新恢复实测通过；**Muse 在线却显示「状态未知」离线点（D2）**。I7 附件在发送时落库，发送后校验通过；H5 首轮为快照时序，重核对通过。
+- **must-fix**：D1（`messages.js` 内部 auto-reply 未绕过 409，agent 结论可静默丢失）；D2（`gui/src/lib/chat.ts` `normalizeAgentState` 未映射 `online`）。D3 重复 summary、D4 wake throttle 吞重试为中等/低优先级。
+- 约束：未打印 token、未重启引擎、未删除生产数据、DB 只读；新增测试群与产物保留。总体结论 **NOT PASS**，待 D1/D2 修复后复测 B 与 I9b。
