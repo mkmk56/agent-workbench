@@ -1156,3 +1156,13 @@ dsh：
 - **I UI PASS 9/11**：建群/切换/历史/引用/@/附件/发送/侧栏收起/宽度拖拽/刷新恢复实测通过；**Muse 在线却显示「状态未知」离线点（D2）**。I7 附件在发送时落库，发送后校验通过；H5 首轮为快照时序，重核对通过。
 - **must-fix**：D1（`messages.js` 内部 auto-reply 未绕过 409，agent 结论可静默丢失）；D2（`gui/src/lib/chat.ts` `normalizeAgentState` 未映射 `online`）。D3 重复 summary、D4 wake throttle 吞重试为中等/低优先级。
 - 约束：未打印 token、未重启引擎、未删除生产数据、DB 只读；新增测试群与产物保留。总体结论 **NOT PASS**，待 D1/D2 修复后复测 B 与 I9b。
+
+### VII.1 Phase 6 D1/D2 修复（2026-11-22 16:45，commit `5bf9b34`）
+
+- **D1 已修**：`src/messages.js` 的 409 `new_messages` 门禁对引擎内部 auto-reply 放行。判定条件是 `auth.token_kind === 'internal'` 且 `auth.request_id` 以 `auto-reply:` 开头（仅 `_routeFinishedTask` 会构造该身份）；普通 agent 发言、以及伪造 `request_id: 'auto-reply:*'` 的 agent 调用仍被 409 拦截。未改读游标与 epoch 预算语义。
+- **D1 测试**：新增 `test/phase6-defects.test.js`，走真实 `chats.send` / `messages.onTaskFinished` 路径：存在未读时普通发言 409、伪造 internal 身份 409、任务收尾结论成功进群并标记 origin answered，任务日志无 `auto-reply ... failed`。
+- **D2 已修**：`gui/src/lib/chat.ts` `normalizeAgentState` 将 `online` 映射为 `idle`，群头 presence 不再把 Muse 渲染成 `unknown`/离线点；未知值仍 fail-closed 为 `unknown`。
+- **D2 测试**：新增 `gui/test/chat-status.test.ts`，覆盖 `status:"online"`、`normalizeChatStatus` 的 muse/claude/dsh 三态与未知值。
+- **验证**：后端 `npm run typecheck` 59 文件 0 失败；后端 `npm test` 153/154（唯一失败为既有环境性 P0-1，`security-isolation` 的 TEMP 路径断言）；GUI `npm run typecheck` 0 错；GUI `npm test` 145/145；`build:renderer` 通过。
+- **回归限制**：生产引擎 PID 9456 启动于 14:08:17，仍加载修复前代码；安装版 GUI `app.asar` 亦早于本次构建。按“不重启引擎 / 部署由 Muse 安排”约束，本机未重启引擎、未重装 GUI，因此 `run-test-b.mjs` 与 Test I9b 的生产 live 复跑需在 Muse 完成引擎重启 + GUI 部署后进行；本批以真实代码路径的集成/单测作为预部署证据。
+- 仅改 `src/messages.js`、`gui/src/lib/chat.ts`、GUI 测试清单与两份新测试；未碰 D3/D4、token/env/Task Scheduler、生产数据。

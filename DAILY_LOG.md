@@ -2105,3 +2105,11 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
   - I：建群/历史/引用/@/附件/发送/侧栏/宽度/刷新均通；Muse 在线显示「状态未知」（D2）。
 - **must-fix**：D1 `src/messages.js` `_routeFinishedTask` 内部 auto-reply 被 409 门禁拦截；D2 `gui/src/lib/chat.ts` `normalizeAgentState` 未映射 `online`。D3 显式回复后重复 auto-summary；D4 wake throttle 吞恢复重试。
 - 约束：未打印 token、未重启引擎、未删数据、DB 只读。测试群与产物全部保留。
+
+### Phase 6 D1/D2 修复（commit `5bf9b34`）
+
+- D1：`src/messages.js` 409 未读门禁对引擎内部任务收尾 auto-reply 放行（`token_kind === 'internal'` 且 `request_id` 前缀 `auto-reply:`）；普通 agent 发言与伪造 request_id 仍被 409。新增 `test/phase6-defects.test.js` 覆盖“有未读时结论仍须进群”。
+- D2：`gui/src/lib/chat.ts` 将 `chat_status` 的 `status:"online"` 归一为 `idle`，Muse 不再显示「状态未知」+ 离线点；新增 `gui/test/chat-status.test.ts`。
+- 检查：后端 typecheck 59/0；后端 npm test 153/154（仅既有 P0-1 环境用例失败）；GUI typecheck 0 错、npm test 145/145、build:renderer 通过。
+- 回归限制：引擎 PID 9456（14:08 启动）与安装版 GUI 均早于修复；遵守不重启/不部署约束，`run-test-b.mjs` 与 I9b 的 live 复跑留待 Muse 重启引擎并部署 GUI 后执行。
+- 未打印 token、未改 env/GUI token/Task Scheduler、未删生产数据、未碰 D3/D4。
