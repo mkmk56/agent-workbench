@@ -1,0 +1,66 @@
+{
+  "test": "Phase 6 D1/D2 fix verification",
+  "generated_at": "2026-11-22T08:48:04Z",
+  "branch": "gui/group-chat-upgrade",
+  "fix_commit": "5bf9b349f2fee3cb5e6f4404a3363b96f7502a21",
+  "docs_commit": "a3e838d5a4cba1757b2689d13f681c7432a1db0a",
+  "fix_files": [
+    "src/messages.js",
+    "gui/src/lib/chat.ts",
+    "test/phase6-defects.test.js",
+    "gui/test/chat-status.test.ts",
+    "gui/package.json"
+  ],
+  "checks": [
+    {
+      "command": "npm run typecheck",
+      "cwd": "C:/Claude/agent-workbench",
+      "result": "checked 59 JavaScript files; 0 failure(s)"
+    },
+    {
+      "command": "npm test",
+      "cwd": "C:/Claude/agent-workbench",
+      "result": "154 tests, 153 pass, 1 fail",
+      "failure": "test/security-isolation.test.js P0-1: repository workbench.env is still readable (known environmental assertion, unchanged from before this fix)"
+    },
+    {
+      "command": "node --test test/phase6-defects.test.js",
+      "cwd": "C:/Claude/agent-workbench",
+      "result": "1/1 pass",
+      "covers": "D1: ordinary agent send still 409; forged auto-reply request id still 409; internal auto-reply reaches the chat with unread backlog and marks origin answered"
+    },
+    {
+      "command": "npm run typecheck",
+      "cwd": "C:/Claude/agent-workbench/gui",
+      "result": "tsc renderer + electron, 0 errors"
+    },
+    {
+      "command": "npm test",
+      "cwd": "C:/Claude/agent-workbench/gui",
+      "result": "145/145 pass"
+    },
+    {
+      "command": "node --test --experimental-strip-types --experimental-test-isolation=none test/chat-status.test.ts",
+      "cwd": "C:/Claude/agent-workbench/gui",
+      "result": "3/3 pass",
+      "covers": "D2: status 'online' normalizes to idle; chat_status muse/claude/dsh payloads; unknown values still fail closed"
+    },
+    {
+      "command": "npm run build:renderer",
+      "cwd": "C:/Claude/agent-workbench/gui",
+      "result": "vite build succeeded (dist/index-Djm9JMad.js)"
+    }
+  ],
+  "live_regression": {
+    "run": false,
+    "reason": "Production engine PID 9456 started 2026-11-22 14:08:17 +08:00 and the installed GUI started 2026-11-22 01:29:30 +08:00; both predate fix commit 5bf9b34 (2026-11-22 16:45:32 +08:00). The task forbids restarting the engine, and GUI deployment is Muse's step, so run-test-b.mjs and the CDP I9b check would exercise the pre-fix code. They must be rerun after Muse restarts the engine and deploys the rebuilt renderer."
+  },
+  "constraints": {
+    "engine_restarted": false,
+    "engine_env_touched": false,
+    "gui_token_touched": false,
+    "task_scheduler_touched": false,
+    "production_data_deleted": false,
+    "token_plaintext_printed": false
+  }
+}
