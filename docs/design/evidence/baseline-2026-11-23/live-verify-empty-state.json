@@ -1,0 +1,26 @@
+{
+  "capturedAt": "2026-11-23T08:11:31.143Z",
+  "appTitle": "Agent Workbench",
+  "theme": "light",
+  "viewport": [
+    1440,
+    900
+  ],
+  "emptyStateRows": 23,
+  "emptyStateBox": {
+    "x": 584,
+    "y": 248,
+    "w": 817,
+    "h": 770
+  },
+  "firstRowStyle": {
+    "display": "inline-block",
+    "padding": "0px",
+    "background": "rgba(0, 0, 0, 0)",
+    "textAlign": "center",
+    "w": 817,
+    "h": 44
+  },
+  "pageScrollHeight": 1034,
+  "hasCssRuleForList": false
+}

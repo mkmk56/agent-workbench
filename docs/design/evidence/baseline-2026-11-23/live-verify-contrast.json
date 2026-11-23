@@ -1,0 +1,126 @@
+{
+  "capturedAt": "2026-11-23T08:14:50.272Z",
+  "method": "CDP Runtime.evaluate, WCAG 2.1 contrast on visible text leaves, 1440x900",
+  "light": {
+    "#/chats": {
+      "textLeaves": 124,
+      "failures": 0,
+      "worst": []
+    },
+    "#/chats/66c47d1c-f4f7-4659-a7aa-df4e515b7d73": {
+      "textLeaves": 95,
+      "failures": 0,
+      "worst": []
+    },
+    "#/settings": {
+      "textLeaves": 241,
+      "failures": 0,
+      "worst": []
+    },
+    "#/discover": {
+      "textLeaves": 10,
+      "failures": 0,
+      "worst": []
+    },
+    "#/inbox": {
+      "textLeaves": 334,
+      "failures": 0,
+      "worst": []
+    },
+    "#/tasks": {
+      "textLeaves": 1458,
+      "failures": 0,
+      "worst": []
+    },
+    "#/files": {
+      "textLeaves": 41,
+      "failures": 0,
+      "worst": []
+    },
+    "#/chats/66c47d1c-f4f7-4659-a7aa-df4e515b7d73/settings": {
+      "textLeaves": 85,
+      "failures": 0,
+      "worst": []
+    }
+  },
+  "dark": {
+    "#/chats": {
+      "textLeaves": 52,
+      "failures": 0,
+      "worst": []
+    },
+    "#/chats/66c47d1c-f4f7-4659-a7aa-df4e515b7d73": {
+      "textLeaves": 95,
+      "failures": 0,
+      "worst": []
+    },
+    "#/settings": {
+      "textLeaves": 241,
+      "failures": 3,
+      "worst": [
+        {
+          "txt": "active",
+          "cls": "join-status join-status--approved",
+          "fs": 10,
+          "fg": "rgb(90, 154, 122)",
+          "bg": "rgb(31,58,47)",
+          "ratio": 3.72,
+          "need": 4.5
+        },
+        {
+          "txt": "active",
+          "cls": "join-status join-status--approved",
+          "fs": 10,
+          "fg": "rgb(90, 154, 122)",
+          "bg": "rgb(31,58,47)",
+          "ratio": 3.72,
+          "need": 4.5
+        },
+        {
+          "txt": "active",
+          "cls": "join-status join-status--approved",
+          "fs": 10,
+          "fg": "rgb(90, 154, 122)",
+          "bg": "rgb(31,58,47)",
+          "ratio": 3.72,
+          "need": 4.5
+        }
+      ]
+    },
+    "#/discover": {
+      "textLeaves": 10,
+      "failures": 1,
+      "worst": [
+        {
+          "txt": "仅本机可见，不对外发布。本页只读：GUI 不代 Agent 申请，加入申",
+          "cls": "",
+          "fs": 12,
+          "fg": "rgb(107, 140, 168)",
+          "bg": "rgb(28,40,51)",
+          "ratio": 4.24,
+          "need": 4.5
+        }
+      ]
+    },
+    "#/inbox": {
+      "textLeaves": 334,
+      "failures": 0,
+      "worst": []
+    },
+    "#/tasks": {
+      "textLeaves": 1458,
+      "failures": 0,
+      "worst": []
+    },
+    "#/files": {
+      "textLeaves": 125,
+      "failures": 0,
+      "worst": []
+    },
+    "#/chats/66c47d1c-f4f7-4659-a7aa-df4e515b7d73/settings": {
+      "textLeaves": 85,
+      "failures": 0,
+      "worst": []
+    }
+  }
+}
