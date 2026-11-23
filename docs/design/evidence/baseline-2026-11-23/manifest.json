@@ -1,0 +1,44 @@
+{
+  "kind": "gui-audit-baseline",
+  "captured_at": "2026-11-23T08:15:55Z",
+  "captured_at_local": "2026-11-23T16:15:55+08:00",
+  "repo": "C:\\Claude\\agent-workbench",
+  "branch": "gui/group-chat-upgrade",
+  "app": {
+    "name": "Agent Workbench",
+    "version": "0.1.0",
+    "packaged": true,
+    "asar": "C:\\Users\\——\\AppData\\Local\\Programs\\agent-workbench-gui\\resources\\app.asar",
+    "asar_mtime": "2026-11-22T21:28:00+08:00",
+    "launch": "Agent Workbench.exe --remote-debugging-port=9222",
+    "renderer": "file:///.../resources/app.asar/dist/index.html",
+    "chrome": "152.0.7977.169",
+    "electron": "44.11.3"
+  },
+  "engine": {
+    "pid": 17256,
+    "url": "http://127.0.0.1:8080",
+    "health": "ok (version 0.1.0, uptime_s 69927 at capture)",
+    "touched": false,
+    "note": "GUI attached as an external client; the engine was not started, stopped or restarted by the audit."
+  },
+  "method": {
+    "driver": "Chrome DevTools Protocol (http://127.0.0.1:9222/json/list)",
+    "viewport_emulation": "Emulation.setDeviceMetricsOverride, deviceScaleFactor=1, mobile=false",
+    "viewports": ["1440x900", "1280x800", "1024x768"],
+    "themes": ["light", "dark"],
+    "screenshots_captured": 30,
+    "metrics": "audit-metrics.json",
+    "interactions": [
+      "hash navigation across all routes",
+      "open new-session form (not submitted)",
+      "open members drawer",
+      "open chat header menu",
+      "open Agent profile card popover",
+      "type '@' to open mention menu, then clear (not sent)",
+      "toggle theme to dark and restore light"
+    ],
+    "mutations": "none submitted; no messages sent, no tasks created, no settings saved. Viewing a chat advances the GUI viewer's read cursor through the product's normal behaviour."
+  },
+  "notes": "1440x900-live-verify-chats-empty.png predates this capture run and is not referenced by the audit report. The remaining 30 PNGs were produced by this capture."
+}

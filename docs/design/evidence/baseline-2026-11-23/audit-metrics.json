@@ -1,0 +1,4530 @@
+{
+  "captured_at": "2026-11-23T08:02:11.602Z",
+  "app": "installed Agent Workbench 0.1.0 (app.asar 2026-11-22 21:28)",
+  "pages": {
+    "chat-list": {
+      "url": "#/chats",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        1034
+      ],
+      "buttonCount": 87,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 13:37:56composer 自检消息验收通过：文本+附件+解析+投递链路一致",
+          "w": 778,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestB 交叉核查 13:31:23Test B 复核：三项全部 PASS，Muse 整合准确；另",
+          "w": 780,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:33:16Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:31:38Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestH 并发 08:28:56H-CONC-OK dsh",
+          "w": 304,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestG 安全 08:28:05G9 duplicate probe",
+          "w": 318,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群B ed8b8014[Test D] 本群隔离标记 B-SECRET-ed8b8014",
+          "w": 637,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群A ed8b8014[Test D] 本群隔离标记 A-SECRET-ed8b8014",
+          "w": 639,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestC C2-at-dsh 08:13:56收到，这条仅 @dsh 的消息我已经读到。",
+          "w": 486,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "111dsh 向老大问好：老大好！我是 dsh，随时听候差遣～",
+          "w": 355,
+          "h": 22
+        }
+      ],
+      "smallTargetCount": 11,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 370,
+        "15px": 4,
+        "10px": 4,
+        "12px": 43,
+        "16px": 13,
+        "13px": 26,
+        "11px": 34
+      },
+      "radii": {
+        "0px": 370,
+        "8px": 9,
+        "28px": 1,
+        "50%": 68,
+        "4px": 3,
+        "6px": 37,
+        "9px": 6
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          193
+        ],
+        [
+          "rgb(95, 101, 110)",
+          161
+        ],
+        [
+          "rgb(245, 243, 238)",
+          107
+        ],
+        [
+          "rgb(98, 101, 107)",
+          25
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ],
+        [
+          "rgb(255, 255, 255)",
+          3
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          396
+        ],
+        [
+          "rgb(30, 33, 38)",
+          41
+        ],
+        [
+          "rgb(255, 255, 255)",
+          19
+        ],
+        [
+          "rgb(95, 101, 110)",
+          17
+        ],
+        [
+          "rgb(237, 234, 226)",
+          12
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 458,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "群聊",
+          "fs": "16px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "new-session-form": {
+      "url": "#/chats",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        1034
+      ],
+      "buttonCount": 88,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 13:37:56composer 自检消息验收通过：文本+附件+解析+投递链路一致",
+          "w": 778,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestB 交叉核查 13:31:23Test B 复核：三项全部 PASS，Muse 整合准确；另",
+          "w": 780,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:33:16Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:31:38Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestH 并发 08:28:56H-CONC-OK dsh",
+          "w": 304,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestG 安全 08:28:05G9 duplicate probe",
+          "w": 318,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群B ed8b8014[Test D] 本群隔离标记 B-SECRET-ed8b8014",
+          "w": 637,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群A ed8b8014[Test D] 本群隔离标记 A-SECRET-ed8b8014",
+          "w": 639,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestC C2-at-dsh 08:13:56收到，这条仅 @dsh 的消息我已经读到。",
+          "w": 486,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "111dsh 向老大问好：老大好！我是 dsh，随时听候差遣～",
+          "w": 355,
+          "h": 22
+        }
+      ],
+      "smallTargetCount": 11,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 374,
+        "15px": 4,
+        "10px": 4,
+        "12px": 53,
+        "16px": 13,
+        "13px": 23,
+        "11px": 34
+      },
+      "radii": {
+        "0px": 377,
+        "8px": 9,
+        "28px": 1,
+        "50%": 68,
+        "4px": 3,
+        "6px": 41,
+        "9px": 6
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          203
+        ],
+        [
+          "rgb(95, 101, 110)",
+          158
+        ],
+        [
+          "rgb(245, 243, 238)",
+          111
+        ],
+        [
+          "rgb(98, 101, 107)",
+          25
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ],
+        [
+          "rgb(255, 255, 255)",
+          3
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          402
+        ],
+        [
+          "rgb(30, 33, 38)",
+          41
+        ],
+        [
+          "rgb(255, 255, 255)",
+          23
+        ],
+        [
+          "rgb(95, 101, 110)",
+          18
+        ],
+        [
+          "rgb(237, 234, 226)",
+          12
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 464,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "群聊",
+          "fs": "16px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "chat-detail": {
+      "url": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        57346
+      ],
+      "buttonCount": 398,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        }
+      ],
+      "smallTargetCount": 1,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 370,
+        "15px": 4,
+        "10px": 10,
+        "12px": 45,
+        "16px": 12,
+        "13px": 37,
+        "11px": 42,
+        "20px": 1
+      },
+      "radii": {
+        "0px": 377,
+        "8px": 11,
+        "28px": 1,
+        "50%": 79,
+        "4px": 3,
+        "6px": 42,
+        "9px": 5,
+        "999px": 3
+      },
+      "colorsTop": [
+        [
+          "rgb(95, 101, 110)",
+          190
+        ],
+        [
+          "rgb(30, 33, 38)",
+          173
+        ],
+        [
+          "rgb(245, 243, 238)",
+          117
+        ],
+        [
+          "rgb(98, 101, 107)",
+          34
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ],
+        [
+          "rgb(255, 255, 255)",
+          2
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          410
+        ],
+        [
+          "rgb(30, 33, 38)",
+          46
+        ],
+        [
+          "rgb(255, 255, 255)",
+          21
+        ],
+        [
+          "rgb(95, 101, 110)",
+          16
+        ],
+        [
+          "rgb(237, 234, 226)",
+          13
+        ],
+        [
+          "rgb(74, 125, 100)",
+          6
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ]
+      ],
+      "transitionAllCount": 485,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H1",
+          "text": "Muse 派发",
+          "fs": "20px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "members-drawer": {
+      "url": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        57346
+      ],
+      "buttonCount": 407,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "members-drawer__remove",
+          "label": "移除 Muse",
+          "w": 13,
+          "h": 13
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "members-drawer__remove",
+          "label": "移除 Claude",
+          "w": 13,
+          "h": 13
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "members-drawer__remove",
+          "label": "移除 dsh",
+          "w": 13,
+          "h": 13
+        }
+      ],
+      "smallTargetCount": 4,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 408,
+        "15px": 4,
+        "10px": 14,
+        "12px": 51,
+        "16px": 17,
+        "13px": 43,
+        "11px": 56,
+        "20px": 1
+      },
+      "radii": {
+        "0px": 431,
+        "8px": 15,
+        "28px": 1,
+        "50%": 83,
+        "4px": 3,
+        "6px": 49,
+        "9px": 5,
+        "999px": 3,
+        "9999px": 4
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          221
+        ],
+        [
+          "rgb(95, 101, 110)",
+          207
+        ],
+        [
+          "rgb(245, 243, 238)",
+          118
+        ],
+        [
+          "rgb(98, 101, 107)",
+          41
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ],
+        [
+          "rgb(255, 255, 255)",
+          2
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          465
+        ],
+        [
+          "rgb(30, 33, 38)",
+          46
+        ],
+        [
+          "rgb(255, 255, 255)",
+          28
+        ],
+        [
+          "rgb(237, 234, 226)",
+          19
+        ],
+        [
+          "rgb(95, 101, 110)",
+          17
+        ],
+        [
+          "rgb(74, 125, 100)",
+          6
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ]
+      ],
+      "transitionAllCount": 557,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 4,
+      "lowContrast": [
+        {
+          "text": "U",
+          "cls": "members-drawer__avatar",
+          "fs": "11px",
+          "fg": "rgb(95, 101, 110)",
+          "bg": "rgb(122,122,118)",
+          "ratio": 1.36,
+          "y": 109
+        },
+        {
+          "text": "M",
+          "cls": "members-drawer__avatar",
+          "fs": "11px",
+          "fg": "rgb(95, 101, 110)",
+          "bg": "rgb(63,58,54)",
+          "ratio": 1.91,
+          "y": 188
+        },
+        {
+          "text": "C",
+          "cls": "members-drawer__avatar",
+          "fs": "11px",
+          "fg": "rgb(95, 101, 110)",
+          "bg": "rgb(178,106,78)",
+          "ratio": 1.42,
+          "y": 278
+        },
+        {
+          "text": "d",
+          "cls": "members-drawer__avatar",
+          "fs": "11px",
+          "fg": "rgb(95, 101, 110)",
+          "bg": "rgb(91,113,132)",
+          "ratio": 1.16,
+          "y": 357
+        }
+      ],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H1",
+          "text": "Muse 派发",
+          "fs": "20px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "群成员（4）",
+          "fs": "13px",
+          "fw": "600"
+        },
+        {
+          "tag": "H3",
+          "text": "添加成员",
+          "fs": "16px",
+          "fw": "700"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "settings": {
+      "url": "#/settings",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        4431
+      ],
+      "buttonCount": 39,
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 114,
+        "15px": 1,
+        "10px": 3,
+        "12px": 53,
+        "16px": 12,
+        "24px": 1,
+        "13px": 43,
+        "20px": 5,
+        "11px": 16
+      },
+      "radii": {
+        "0px": 203,
+        "8px": 12,
+        "28px": 1,
+        "50%": 11,
+        "4px": 3,
+        "6px": 18
+      },
+      "colorsTop": [
+        [
+          "rgb(95, 101, 110)",
+          112
+        ],
+        [
+          "rgb(30, 33, 38)",
+          91
+        ],
+        [
+          "rgb(245, 243, 238)",
+          23
+        ],
+        [
+          "rgb(98, 101, 107)",
+          7
+        ],
+        [
+          "rgb(47, 93, 70)",
+          6
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ],
+        [
+          "rgb(255, 255, 255)",
+          4
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          220
+        ],
+        [
+          "rgb(255, 255, 255)",
+          10
+        ],
+        [
+          "rgb(237, 234, 226)",
+          4
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(95, 101, 110)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          2
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 235,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "设置",
+          "fs": "24px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "凭据",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "引擎",
+          "fs": "14px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "discover": {
+      "url": "#/discover",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1440,
+        900
+      ],
+      "buttonCount": 14,
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 86,
+        "15px": 1,
+        "10px": 3,
+        "12px": 24,
+        "16px": 12,
+        "24px": 1,
+        "13px": 2,
+        "11px": 15
+      },
+      "radii": {
+        "0px": 114,
+        "8px": 10,
+        "28px": 1,
+        "50%": 7,
+        "4px": 3,
+        "6px": 8,
+        "12px": 1
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          51
+        ],
+        [
+          "rgb(95, 101, 110)",
+          42
+        ],
+        [
+          "rgb(245, 243, 238)",
+          26
+        ],
+        [
+          "rgb(98, 101, 107)",
+          16
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ],
+        [
+          "rgb(74, 106, 128)",
+          4
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          124
+        ],
+        [
+          "rgb(255, 255, 255)",
+          5
+        ],
+        [
+          "rgb(95, 101, 110)",
+          4
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          2
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ],
+        [
+          "rgb(232, 239, 243)",
+          1
+        ]
+      ],
+      "transitionAllCount": 134,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "发现",
+          "fs": "24px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "inbox": {
+      "url": "#/inbox",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        3034
+      ],
+      "buttonCount": 86,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Muse 派发 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestB 交叉核查 08:15:48 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestI UI 13:37:56 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestI UI 13:30:57 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestB 交叉核查 13:31:23 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestF 共享附件 08:25:18 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestI UI 08:33:16 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestI UI 08:31:38 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestH 并发 08:28:56 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestG 注入 08:28:05 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestG 安全 08:28:05 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestE 离线恢复 08:14:57 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestD 群B ed8b8014 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestD 群A ed8b8014 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestC C2-at-dsh 08:13:56 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestC C1-at-claude 08:13:36 的自动唤醒",
+          "w": 36,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "switch wake-toggle is-on",
+          "label": "Phase6 验收 TestA 三方独立发言 2026-11-22T08:11:09 的自动唤醒",
+          "w": 36,
+          "h": 20
+        }
+      ],
+      "smallTargetCount": 17,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 83,
+        "15px": 1,
+        "10px": 3,
+        "12px": 32,
+        "16px": 12,
+        "24px": 1,
+        "13px": 7,
+        "11px": 194
+      },
+      "radii": {
+        "0px": 266,
+        "8px": 11,
+        "28px": 1,
+        "50%": 7,
+        "4px": 3,
+        "6px": 26,
+        "9999px": 2,
+        "10px": 17
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          157
+        ],
+        [
+          "rgb(98, 101, 107)",
+          81
+        ],
+        [
+          "rgb(95, 101, 110)",
+          63
+        ],
+        [
+          "rgb(245, 243, 238)",
+          27
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          278
+        ],
+        [
+          "rgb(95, 101, 110)",
+          21
+        ],
+        [
+          "rgb(237, 234, 226)",
+          19
+        ],
+        [
+          "rgb(255, 255, 255)",
+          5
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          2
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 323,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "收件箱",
+          "fs": "24px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "唤醒状态",
+          "fs": "13px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "tasks": {
+      "url": "#/tasks",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        9062
+      ],
+      "buttonCount": 222,
+      "smallTargets": [
+        {
+          "tag": "INPUT",
+          "cls": "x1lliihq x98rzlu xeuugli xc342km xng3xce x1717udv x9ynric xj",
+          "label": "",
+          "w": 195,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "任务 #d42b077f",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "任务 #f257612c",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "任务 #756272b2",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "群消息因 epoch 3 的 agent 消息预算（20 条）已满被拦截；按约定以任务 summary 为准。",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "Done. The documentation fix is committed; the group receipt ",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "我已核对 Muse 的回执与本地证据，包括用 Get-FileHash 独立重算哈希，而不是引用对方提供的数字；留档内容",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "已完成独立复核并回复 Muse（seq 3）。",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "I verified Muse's confirmation against the live DB rather th",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "已核实并向群里发出核查结论（seq 11）。关键发现：",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "<agent_reply>{\"summary\":\"D1/D2 部署与 live 重测复核 PASS。1) 引擎：HEAD",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "已完成本次群聊验收的复核与回帖。",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "验收完成，已回复 Muse。",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "三项核查已重新独立复核完毕，并补跑了 D1 单测。以下是回复群聊的内容。",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "已在群聊回复 Muse（seq 7，message_id `a63262a1-…`）。",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "No chat reply sent — seq 6 (`@dsh … 只回复一行 D1-LIVE-OK…`) is a",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "已按 seq 6 的要求处理完毕。",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "task-link",
+          "label": "已向 Muse 回复并完成收尾（群内 seq 12，message_id d776cee0）。",
+          "w": 340,
+          "h": 22
+        },
+        {
+          "tag": "A",
+          "cls": "text-link",
+          "label": "全部",
+          "w": 24,
+          "h": 22
+        }
+      ],
+      "smallTargetCount": 19,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 298,
+        "15px": 1,
+        "10px": 3,
+        "12px": 195,
+        "16px": 69,
+        "24px": 1,
+        "13px": 36,
+        "11px": 158
+      },
+      "radii": {
+        "0px": 657,
+        "8px": 13,
+        "28px": 1,
+        "50%": 31,
+        "4px": 9,
+        "6px": 50
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          296
+        ],
+        [
+          "rgb(95, 101, 110)",
+          276
+        ],
+        [
+          "rgb(98, 101, 107)",
+          80
+        ],
+        [
+          "rgb(47, 93, 70)",
+          40
+        ],
+        [
+          "rgb(245, 243, 238)",
+          36
+        ],
+        [
+          "rgb(255, 255, 255)",
+          22
+        ],
+        [
+          "rgb(143, 68, 60)",
+          6
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          685
+        ],
+        [
+          "rgb(255, 255, 255)",
+          50
+        ],
+        [
+          "rgb(237, 234, 226)",
+          7
+        ],
+        [
+          "rgb(95, 101, 110)",
+          5
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          2
+        ],
+        [
+          "rgb(245, 243, 238)",
+          2
+        ],
+        [
+          "rgb(227, 241, 234)",
+          2
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ]
+      ],
+      "transitionAllCount": 707,
+      "animatedElementCount": 3,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "任务",
+          "fs": "24px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "引擎",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "执行器",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "最近失败",
+          "fs": "14px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "task-detail": {
+      "url": "#/tasks/d42b077f-1899-4e99-92c7-42ea0e1cf4d5",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        1285
+      ],
+      "buttonCount": 226,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "astryx-segmented-control-item x1k57tk5 x1vidyx5 x1t137rt x1j",
+          "label": "全部",
+          "w": 38,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "astryx-segmented-control-item x1k57tk5 x1vidyx5 x1t137rt x1j",
+          "label": "输出",
+          "w": 38,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "astryx-segmented-control-item x1k57tk5 x1vidyx5 x1t137rt x1j",
+          "label": "警告",
+          "w": 38,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "astryx-segmented-control-item x1k57tk5 x1vidyx5 x1t137rt x1j",
+          "label": "系统",
+          "w": 38,
+          "h": 22
+        },
+        {
+          "tag": "INPUT",
+          "cls": "x1lliihq x98rzlu xeuugli xc342km xng3xce x1717udv x9ynric xj",
+          "label": "",
+          "w": 195,
+          "h": 22
+        }
+      ],
+      "smallTargetCount": 5,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 229,
+        "15px": 1,
+        "10px": 22,
+        "12px": 81,
+        "16px": 24,
+        "20px": 1,
+        "13px": 29,
+        "11px": 68
+      },
+      "radii": {
+        "0px": 379,
+        "8px": 27,
+        "28px": 1,
+        "50%": 8,
+        "4px": 14,
+        "6px": 24,
+        "10px": 1,
+        "9999px": 1
+      },
+      "colorsTop": [
+        [
+          "rgb(95, 101, 110)",
+          178
+        ],
+        [
+          "rgb(30, 33, 38)",
+          175
+        ],
+        [
+          "rgb(98, 101, 107)",
+          54
+        ],
+        [
+          "rgb(245, 243, 238)",
+          34
+        ],
+        [
+          "rgb(255, 255, 255)",
+          5
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ],
+        [
+          "rgb(47, 93, 70)",
+          4
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          391
+        ],
+        [
+          "rgb(255, 255, 255)",
+          36
+        ],
+        [
+          "rgb(237, 234, 226)",
+          10
+        ],
+        [
+          "rgb(95, 101, 110)",
+          6
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          2
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 419,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "任务 #d42b077f",
+          "fs": "20px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "结论流",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "任务信息",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "执行器",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "操作",
+          "fs": "14px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "files": {
+      "url": "#/files",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        1108
+      ],
+      "buttonCount": 48,
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 105,
+        "15px": 1,
+        "10px": 3,
+        "12px": 47,
+        "16px": 12,
+        "24px": 1,
+        "13px": 24,
+        "11px": 19
+      },
+      "radii": {
+        "0px": 149,
+        "8px": 11,
+        "28px": 1,
+        "50%": 7,
+        "4px": 6,
+        "6px": 38
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          92
+        ],
+        [
+          "rgb(95, 101, 110)",
+          65
+        ],
+        [
+          "rgb(245, 243, 238)",
+          30
+        ],
+        [
+          "rgb(98, 101, 107)",
+          12
+        ],
+        [
+          "rgb(143, 68, 60)",
+          8
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          185
+        ],
+        [
+          "rgb(255, 255, 255)",
+          8
+        ],
+        [
+          "rgb(95, 101, 110)",
+          5
+        ],
+        [
+          "rgb(237, 234, 226)",
+          4
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          2
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 199,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "文件",
+          "fs": "24px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "chat-settings": {
+      "url": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a/settings",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        1596
+      ],
+      "buttonCount": 28,
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 94,
+        "15px": 1,
+        "10px": 3,
+        "12px": 32,
+        "16px": 12,
+        "24px": 1,
+        "11px": 91,
+        "13px": 1
+      },
+      "radii": {
+        "0px": 189,
+        "8px": 12,
+        "28px": 1,
+        "50%": 7,
+        "4px": 3,
+        "6px": 16,
+        "999px": 7
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          76
+        ],
+        [
+          "rgb(98, 101, 107)",
+          62
+        ],
+        [
+          "rgb(95, 101, 110)",
+          52
+        ],
+        [
+          "rgb(245, 243, 238)",
+          28
+        ],
+        [
+          "rgb(255, 255, 255)",
+          12
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          205
+        ],
+        [
+          "rgb(255, 255, 255)",
+          6
+        ],
+        [
+          "rgb(237, 234, 226)",
+          6
+        ],
+        [
+          "rgb(95, 101, 110)",
+          4
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(47, 93, 70)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          2
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ]
+      ],
+      "transitionAllCount": 221,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "群聊设置",
+          "fs": "24px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "群资料",
+          "fs": "12px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "唤醒设置（按 Agent）",
+          "fs": "12px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "成员（4）",
+          "fs": "12px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "dispatch": {
+      "url": "#/dispatch",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1440,
+        900
+      ],
+      "buttonCount": 15,
+      "smallTargets": [
+        {
+          "tag": "INPUT",
+          "cls": "radio-hidden",
+          "label": "",
+          "w": 1,
+          "h": 1
+        },
+        {
+          "tag": "INPUT",
+          "cls": "radio-hidden",
+          "label": "",
+          "w": 1,
+          "h": 1
+        }
+      ],
+      "smallTargetCount": 2,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 120,
+        "15px": 1,
+        "10px": 3,
+        "12px": 47,
+        "16px": 18,
+        "24px": 1,
+        "13px": 16,
+        "11px": 25
+      },
+      "radii": {
+        "0px": 189,
+        "8px": 15,
+        "28px": 1,
+        "50%": 12,
+        "4px": 3,
+        "6px": 11
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          107
+        ],
+        [
+          "rgb(95, 101, 110)",
+          48
+        ],
+        [
+          "rgb(245, 243, 238)",
+          34
+        ],
+        [
+          "rgb(98, 101, 107)",
+          18
+        ],
+        [
+          "rgb(47, 93, 70)",
+          14
+        ],
+        [
+          "rgb(255, 255, 255)",
+          5
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          197
+        ],
+        [
+          "rgb(255, 255, 255)",
+          15
+        ],
+        [
+          "rgb(95, 101, 110)",
+          5
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          2
+        ],
+        [
+          "rgb(227, 241, 234)",
+          2
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 218,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "派发任务",
+          "fs": "24px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "执行器",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "任务内容",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "派发预览",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "执行器状态",
+          "fs": "14px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "about": {
+      "url": "#/about",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1440,
+        900
+      ],
+      "buttonCount": 17,
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 86,
+        "15px": 1,
+        "10px": 3,
+        "12px": 60,
+        "16px": 25,
+        "24px": 1,
+        "13px": 4,
+        "11px": 16
+      },
+      "radii": {
+        "0px": 164,
+        "8px": 9,
+        "28px": 1,
+        "50%": 9,
+        "4px": 3,
+        "6px": 10
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          83
+        ],
+        [
+          "rgb(95, 101, 110)",
+          73
+        ],
+        [
+          "rgb(245, 243, 238)",
+          23
+        ],
+        [
+          "rgb(98, 101, 107)",
+          6
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ],
+        [
+          "rgb(47, 93, 70)",
+          4
+        ],
+        [
+          "rgb(255, 255, 255)",
+          2
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          176
+        ],
+        [
+          "rgb(255, 255, 255)",
+          6
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(95, 101, 110)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          2
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ],
+        [
+          "rgb(237, 234, 226)",
+          1
+        ]
+      ],
+      "transitionAllCount": 183,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "Agent Workbench",
+          "fs": "24px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "构建信息",
+          "fs": "13px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "更新",
+          "fs": "13px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "许可与第三方",
+          "fs": "13px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "hud-popover": {
+      "url": "#/chats",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        1034
+      ],
+      "buttonCount": 87,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 13:37:56composer 自检消息验收通过：文本+附件+解析+投递链路一致",
+          "w": 778,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestB 交叉核查 13:31:23Test B 复核：三项全部 PASS，Muse 整合准确；另",
+          "w": 780,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:33:16Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:31:38Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestH 并发 08:28:56H-CONC-OK dsh",
+          "w": 304,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestG 安全 08:28:05G9 duplicate probe",
+          "w": 318,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群B ed8b8014[Test D] 本群隔离标记 B-SECRET-ed8b8014",
+          "w": 637,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群A ed8b8014[Test D] 本群隔离标记 A-SECRET-ed8b8014",
+          "w": 639,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestC C2-at-dsh 08:13:56收到，这条仅 @dsh 的消息我已经读到。",
+          "w": 486,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "111dsh 向老大问好：老大好！我是 dsh，随时听候差遣～",
+          "w": 355,
+          "h": 22
+        }
+      ],
+      "smallTargetCount": 11,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 369,
+        "15px": 4,
+        "10px": 4,
+        "12px": 43,
+        "16px": 13,
+        "13px": 26,
+        "11px": 33
+      },
+      "radii": {
+        "0px": 369,
+        "8px": 9,
+        "28px": 1,
+        "50%": 68,
+        "4px": 3,
+        "6px": 37,
+        "9px": 5
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          192
+        ],
+        [
+          "rgb(95, 101, 110)",
+          161
+        ],
+        [
+          "rgb(245, 243, 238)",
+          106
+        ],
+        [
+          "rgb(98, 101, 107)",
+          25
+        ],
+        [
+          "rgb(138, 94, 20)",
+          5
+        ],
+        [
+          "rgb(255, 255, 255)",
+          3
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          395
+        ],
+        [
+          "rgb(30, 33, 38)",
+          41
+        ],
+        [
+          "rgb(255, 255, 255)",
+          19
+        ],
+        [
+          "rgb(95, 101, 110)",
+          16
+        ],
+        [
+          "rgb(237, 234, 226)",
+          12
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 456,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "群聊",
+          "fs": "16px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "dark-chat-list": {
+      "url": "#/chats",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        1034
+      ],
+      "buttonCount": 87,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 13:37:56composer 自检消息验收通过：文本+附件+解析+投递链路一致",
+          "w": 778,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestB 交叉核查 13:31:23Test B 复核：三项全部 PASS，Muse 整合准确；另",
+          "w": 780,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:33:16Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:31:38Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestH 并发 08:28:56H-CONC-OK dsh",
+          "w": 304,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestG 安全 08:28:05G9 duplicate probe",
+          "w": 318,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群B ed8b8014[Test D] 本群隔离标记 B-SECRET-ed8b8014",
+          "w": 637,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群A ed8b8014[Test D] 本群隔离标记 A-SECRET-ed8b8014",
+          "w": 639,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestC C2-at-dsh 08:13:56收到，这条仅 @dsh 的消息我已经读到。",
+          "w": 486,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "111dsh 向老大问好：老大好！我是 dsh，随时听候差遣～",
+          "w": 355,
+          "h": 22
+        }
+      ],
+      "smallTargetCount": 11,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 365,
+        "15px": 4,
+        "10px": 4,
+        "12px": 42,
+        "16px": 13,
+        "13px": 25,
+        "11px": 18
+      },
+      "radii": {
+        "0px": 351,
+        "8px": 8,
+        "28px": 1,
+        "50%": 68,
+        "4px": 3,
+        "6px": 35,
+        "9px": 5
+      },
+      "colorsTop": [
+        [
+          "rgb(242, 243, 244)",
+          172
+        ],
+        [
+          "rgb(146, 152, 161)",
+          160
+        ],
+        [
+          "rgb(245, 243, 238)",
+          90
+        ],
+        [
+          "rgb(136, 145, 156)",
+          20
+        ],
+        [
+          "rgb(16, 18, 20)",
+          14
+        ],
+        [
+          "rgb(30, 33, 38)",
+          12
+        ],
+        [
+          "rgb(20, 22, 25)",
+          3
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          377
+        ],
+        [
+          "rgb(30, 33, 38)",
+          39
+        ],
+        [
+          "rgb(20, 22, 25)",
+          18
+        ],
+        [
+          "rgb(197, 203, 211)",
+          16
+        ],
+        [
+          "rgb(25, 28, 32)",
+          13
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(37, 41, 47)",
+          1
+        ],
+        [
+          "rgb(201, 154, 75)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ]
+      ],
+      "transitionAllCount": 435,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "群聊",
+          "fs": "16px",
+          "fw": "600"
+        }
+      ],
+      "theme": "dark",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "dark"
+      }
+    },
+    "dark-chat-detail": {
+      "url": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        62064
+      ],
+      "buttonCount": 398,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        }
+      ],
+      "smallTargetCount": 1,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 364,
+        "15px": 4,
+        "10px": 10,
+        "12px": 44,
+        "16px": 12,
+        "13px": 36,
+        "11px": 27,
+        "20px": 1
+      },
+      "radii": {
+        "0px": 357,
+        "8px": 10,
+        "28px": 1,
+        "50%": 79,
+        "4px": 3,
+        "6px": 40,
+        "9px": 5,
+        "999px": 3
+      },
+      "colorsTop": [
+        [
+          "rgb(146, 152, 161)",
+          187
+        ],
+        [
+          "rgb(242, 243, 244)",
+          149
+        ],
+        [
+          "rgb(245, 243, 238)",
+          100
+        ],
+        [
+          "rgb(136, 145, 156)",
+          29
+        ],
+        [
+          "rgb(16, 18, 20)",
+          15
+        ],
+        [
+          "rgb(30, 33, 38)",
+          12
+        ],
+        [
+          "rgb(20, 22, 25)",
+          2
+        ],
+        [
+          "rgb(163, 171, 181)",
+          2
+        ],
+        [
+          "rgb(197, 203, 211)",
+          2
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          388
+        ],
+        [
+          "rgb(30, 33, 38)",
+          44
+        ],
+        [
+          "rgb(20, 22, 25)",
+          20
+        ],
+        [
+          "rgb(197, 203, 211)",
+          16
+        ],
+        [
+          "rgb(25, 28, 32)",
+          14
+        ],
+        [
+          "rgb(90, 154, 122)",
+          6
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(27, 29, 32)",
+          2
+        ],
+        [
+          "rgb(37, 41, 47)",
+          1
+        ],
+        [
+          "rgb(201, 154, 75)",
+          1
+        ]
+      ],
+      "transitionAllCount": 462,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H1",
+          "text": "Muse 派发",
+          "fs": "20px",
+          "fw": "600"
+        }
+      ],
+      "theme": "dark",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "dark"
+      }
+    },
+    "dark-settings": {
+      "url": "#/settings",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1425,
+        4431
+      ],
+      "buttonCount": 39,
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 110,
+        "15px": 1,
+        "10px": 3,
+        "12px": 52,
+        "16px": 12,
+        "24px": 1,
+        "13px": 42,
+        "20px": 5,
+        "11px": 1
+      },
+      "radii": {
+        "0px": 185,
+        "8px": 11,
+        "28px": 1,
+        "50%": 11,
+        "4px": 3,
+        "6px": 16
+      },
+      "colorsTop": [
+        [
+          "rgb(146, 152, 161)",
+          108
+        ],
+        [
+          "rgb(242, 243, 244)",
+          71
+        ],
+        [
+          "rgb(245, 243, 238)",
+          18
+        ],
+        [
+          "rgb(30, 33, 38)",
+          12
+        ],
+        [
+          "rgb(90, 154, 122)",
+          6
+        ],
+        [
+          "rgb(20, 22, 25)",
+          4
+        ],
+        [
+          "rgb(16, 18, 20)",
+          3
+        ],
+        [
+          "rgb(224, 228, 233)",
+          3
+        ],
+        [
+          "rgb(136, 145, 156)",
+          2
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          202
+        ],
+        [
+          "rgb(20, 22, 25)",
+          9
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(197, 203, 211)",
+          3
+        ],
+        [
+          "rgb(25, 28, 32)",
+          3
+        ],
+        [
+          "rgb(37, 41, 47)",
+          1
+        ],
+        [
+          "rgb(201, 154, 75)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(90, 154, 122)",
+          1
+        ]
+      ],
+      "transitionAllCount": 214,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "设置",
+          "fs": "24px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "凭据",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "引擎",
+          "fs": "14px",
+          "fw": "600"
+        }
+      ],
+      "theme": "dark",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "dark"
+      }
+    },
+    "dark-discover": {
+      "url": "#/discover",
+      "title": "Agent Workbench",
+      "viewport": [
+        1440,
+        900
+      ],
+      "doc": [
+        1440,
+        900
+      ],
+      "buttonCount": 14,
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 82,
+        "15px": 1,
+        "10px": 3,
+        "12px": 23,
+        "16px": 12,
+        "24px": 1,
+        "13px": 1
+      },
+      "radii": {
+        "0px": 96,
+        "8px": 9,
+        "28px": 1,
+        "50%": 7,
+        "4px": 3,
+        "6px": 6,
+        "12px": 1
+      },
+      "colorsTop": [
+        [
+          "rgb(146, 152, 161)",
+          41
+        ],
+        [
+          "rgb(242, 243, 244)",
+          31
+        ],
+        [
+          "rgb(245, 243, 238)",
+          18
+        ],
+        [
+          "rgb(30, 33, 38)",
+          12
+        ],
+        [
+          "rgb(136, 145, 156)",
+          11
+        ],
+        [
+          "rgb(16, 18, 20)",
+          6
+        ],
+        [
+          "rgb(107, 140, 168)",
+          4
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          106
+        ],
+        [
+          "rgb(20, 22, 25)",
+          4
+        ],
+        [
+          "rgb(197, 203, 211)",
+          4
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(37, 41, 47)",
+          1
+        ],
+        [
+          "rgb(201, 154, 75)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(90, 154, 122)",
+          1
+        ],
+        [
+          "rgb(28, 40, 51)",
+          1
+        ]
+      ],
+      "transitionAllCount": 113,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 1,
+      "lowContrast": [
+        {
+          "text": "仅本机可见，不对外发布。本页只读：GUI 不代 Agent 申请，加入申请由已配对 Agent 通过 MCP 发起（list_public_",
+          "cls": "",
+          "fs": "12px",
+          "fg": "rgb(107, 140, 168)",
+          "bg": "rgb(28,40,51)",
+          "ratio": 4.24,
+          "y": 188
+        }
+      ],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "发现",
+          "fs": "24px",
+          "fw": "600"
+        }
+      ],
+      "theme": "dark",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "dark"
+      }
+    },
+    "chat-list-1280": {
+      "url": "#/chats",
+      "title": "Agent Workbench",
+      "viewport": [
+        1280,
+        800
+      ],
+      "doc": [
+        1265,
+        1232
+      ],
+      "buttonCount": 87,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:33:16Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:31:38Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestH 并发 08:28:56H-CONC-OK dsh",
+          "w": 304,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestG 安全 08:28:05G9 duplicate probe",
+          "w": 318,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群B ed8b8014[Test D] 本群隔离标记 B-SECRET-ed8b8014",
+          "w": 637,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群A ed8b8014[Test D] 本群隔离标记 A-SECRET-ed8b8014",
+          "w": 639,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestC C2-at-dsh 08:13:56收到，这条仅 @dsh 的消息我已经读到。",
+          "w": 486,
+          "h": 22
+        }
+      ],
+      "smallTargetCount": 8,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 328,
+        "15px": 4,
+        "10px": 4,
+        "12px": 41,
+        "16px": 13,
+        "13px": 23,
+        "11px": 17
+      },
+      "radii": {
+        "0px": 318,
+        "8px": 8,
+        "28px": 1,
+        "50%": 63,
+        "4px": 3,
+        "6px": 32,
+        "9px": 5
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          158
+        ],
+        [
+          "rgb(95, 101, 110)",
+          152
+        ],
+        [
+          "rgb(245, 243, 238)",
+          98
+        ],
+        [
+          "rgb(98, 101, 107)",
+          19
+        ],
+        [
+          "rgb(255, 255, 255)",
+          3
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          342
+        ],
+        [
+          "rgb(30, 33, 38)",
+          37
+        ],
+        [
+          "rgb(255, 255, 255)",
+          17
+        ],
+        [
+          "rgb(95, 101, 110)",
+          15
+        ],
+        [
+          "rgb(237, 234, 226)",
+          11
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 397,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "群聊",
+          "fs": "16px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "new-session-form-1280": {
+      "url": "#/chats",
+      "title": "Agent Workbench",
+      "viewport": [
+        1280,
+        800
+      ],
+      "doc": [
+        1265,
+        1232
+      ],
+      "buttonCount": 88,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:33:16Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:31:38Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestH 并发 08:28:56H-CONC-OK dsh",
+          "w": 304,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestG 安全 08:28:05G9 duplicate probe",
+          "w": 318,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群B ed8b8014[Test D] 本群隔离标记 B-SECRET-ed8b8014",
+          "w": 637,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群A ed8b8014[Test D] 本群隔离标记 A-SECRET-ed8b8014",
+          "w": 639,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestC C2-at-dsh 08:13:56收到，这条仅 @dsh 的消息我已经读到。",
+          "w": 486,
+          "h": 22
+        }
+      ],
+      "smallTargetCount": 8,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 332,
+        "15px": 4,
+        "10px": 4,
+        "12px": 51,
+        "16px": 13,
+        "13px": 20,
+        "11px": 17
+      },
+      "radii": {
+        "0px": 325,
+        "8px": 8,
+        "28px": 1,
+        "50%": 63,
+        "4px": 3,
+        "6px": 36,
+        "9px": 5
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          168
+        ],
+        [
+          "rgb(95, 101, 110)",
+          149
+        ],
+        [
+          "rgb(245, 243, 238)",
+          102
+        ],
+        [
+          "rgb(98, 101, 107)",
+          19
+        ],
+        [
+          "rgb(255, 255, 255)",
+          3
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          348
+        ],
+        [
+          "rgb(30, 33, 38)",
+          37
+        ],
+        [
+          "rgb(255, 255, 255)",
+          21
+        ],
+        [
+          "rgb(95, 101, 110)",
+          16
+        ],
+        [
+          "rgb(237, 234, 226)",
+          11
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 403,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "群聊",
+          "fs": "16px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "chat-detail-1280": {
+      "url": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a",
+      "title": "Agent Workbench",
+      "viewport": [
+        1280,
+        800
+      ],
+      "doc": [
+        1265,
+        65213
+      ],
+      "buttonCount": 398,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        }
+      ],
+      "smallTargetCount": 1,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 342,
+        "15px": 4,
+        "10px": 10,
+        "12px": 43,
+        "16px": 12,
+        "13px": 34,
+        "11px": 26,
+        "20px": 1
+      },
+      "radii": {
+        "0px": 339,
+        "8px": 10,
+        "28px": 1,
+        "50%": 74,
+        "4px": 3,
+        "6px": 37,
+        "9px": 5,
+        "999px": 3
+      },
+      "colorsTop": [
+        [
+          "rgb(95, 101, 110)",
+          181
+        ],
+        [
+          "rgb(30, 33, 38)",
+          152
+        ],
+        [
+          "rgb(245, 243, 238)",
+          109
+        ],
+        [
+          "rgb(98, 101, 107)",
+          28
+        ],
+        [
+          "rgb(255, 255, 255)",
+          2
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          370
+        ],
+        [
+          "rgb(30, 33, 38)",
+          42
+        ],
+        [
+          "rgb(255, 255, 255)",
+          19
+        ],
+        [
+          "rgb(95, 101, 110)",
+          15
+        ],
+        [
+          "rgb(237, 234, 226)",
+          12
+        ],
+        [
+          "rgb(74, 125, 100)",
+          6
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ]
+      ],
+      "transitionAllCount": 439,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H1",
+          "text": "Muse 派发",
+          "fs": "20px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "members-drawer-1280": {
+      "url": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a",
+      "title": "Agent Workbench",
+      "viewport": [
+        1280,
+        800
+      ],
+      "doc": [
+        1265,
+        65213
+      ],
+      "buttonCount": 407,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__sash-collapse",
+          "label": "收起会话列表",
+          "w": 20,
+          "h": 20
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "members-drawer__remove",
+          "label": "移除 Muse",
+          "w": 13,
+          "h": 13
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "members-drawer__remove",
+          "label": "移除 Claude",
+          "w": 13,
+          "h": 13
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "members-drawer__remove",
+          "label": "移除 dsh",
+          "w": 13,
+          "h": 13
+        }
+      ],
+      "smallTargetCount": 4,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 380,
+        "15px": 4,
+        "10px": 14,
+        "12px": 49,
+        "16px": 17,
+        "13px": 40,
+        "11px": 40,
+        "20px": 1
+      },
+      "radii": {
+        "0px": 393,
+        "8px": 14,
+        "28px": 1,
+        "50%": 78,
+        "4px": 3,
+        "6px": 44,
+        "9px": 5,
+        "999px": 3,
+        "9999px": 4
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          200
+        ],
+        [
+          "rgb(95, 101, 110)",
+          198
+        ],
+        [
+          "rgb(245, 243, 238)",
+          110
+        ],
+        [
+          "rgb(98, 101, 107)",
+          35
+        ],
+        [
+          "rgb(255, 255, 255)",
+          2
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          425
+        ],
+        [
+          "rgb(30, 33, 38)",
+          42
+        ],
+        [
+          "rgb(255, 255, 255)",
+          26
+        ],
+        [
+          "rgb(237, 234, 226)",
+          18
+        ],
+        [
+          "rgb(95, 101, 110)",
+          16
+        ],
+        [
+          "rgb(74, 125, 100)",
+          6
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ]
+      ],
+      "transitionAllCount": 511,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 4,
+      "lowContrast": [
+        {
+          "text": "U",
+          "cls": "members-drawer__avatar",
+          "fs": "11px",
+          "fg": "rgb(95, 101, 110)",
+          "bg": "rgb(122,122,118)",
+          "ratio": 1.36,
+          "y": 109
+        },
+        {
+          "text": "M",
+          "cls": "members-drawer__avatar",
+          "fs": "11px",
+          "fg": "rgb(95, 101, 110)",
+          "bg": "rgb(63,58,54)",
+          "ratio": 1.91,
+          "y": 188
+        },
+        {
+          "text": "C",
+          "cls": "members-drawer__avatar",
+          "fs": "11px",
+          "fg": "rgb(95, 101, 110)",
+          "bg": "rgb(178,106,78)",
+          "ratio": 1.42,
+          "y": 278
+        },
+        {
+          "text": "d",
+          "cls": "members-drawer__avatar",
+          "fs": "11px",
+          "fg": "rgb(95, 101, 110)",
+          "bg": "rgb(91,113,132)",
+          "ratio": 1.16,
+          "y": 357
+        }
+      ],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "Agent 状态",
+          "fs": "10px",
+          "fw": "600"
+        },
+        {
+          "tag": "H1",
+          "text": "Muse 派发",
+          "fs": "20px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "群成员（4）",
+          "fs": "13px",
+          "fw": "600"
+        },
+        {
+          "tag": "H3",
+          "text": "添加成员",
+          "fs": "16px",
+          "fw": "700"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "settings-1280": {
+      "url": "#/settings",
+      "title": "Agent Workbench",
+      "viewport": [
+        1280,
+        800
+      ],
+      "doc": [
+        1265,
+        4433
+      ],
+      "buttonCount": 39,
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 107,
+        "15px": 1,
+        "10px": 3,
+        "12px": 50,
+        "16px": 12,
+        "24px": 1,
+        "13px": 40,
+        "20px": 5,
+        "11px": 1
+      },
+      "radii": {
+        "0px": 178,
+        "8px": 11,
+        "28px": 1,
+        "50%": 11,
+        "4px": 3,
+        "6px": 16
+      },
+      "colorsTop": [
+        [
+          "rgb(95, 101, 110)",
+          109
+        ],
+        [
+          "rgb(30, 33, 38)",
+          78
+        ],
+        [
+          "rgb(245, 243, 238)",
+          21
+        ],
+        [
+          "rgb(47, 93, 70)",
+          6
+        ],
+        [
+          "rgb(255, 255, 255)",
+          4
+        ],
+        [
+          "rgb(98, 101, 107)",
+          2
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          195
+        ],
+        [
+          "rgb(255, 255, 255)",
+          9
+        ],
+        [
+          "rgb(237, 234, 226)",
+          4
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(95, 101, 110)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          1
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 207,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "设置",
+          "fs": "24px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "凭据",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "引擎",
+          "fs": "14px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "discover-1280": {
+      "url": "#/discover",
+      "title": "Agent Workbench",
+      "viewport": [
+        1280,
+        800
+      ],
+      "doc": [
+        1280,
+        800
+      ],
+      "buttonCount": 14,
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 82,
+        "15px": 1,
+        "10px": 3,
+        "12px": 23,
+        "16px": 12,
+        "24px": 1,
+        "13px": 1
+      },
+      "radii": {
+        "0px": 96,
+        "8px": 9,
+        "28px": 1,
+        "50%": 7,
+        "4px": 3,
+        "6px": 6,
+        "12px": 1
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          43
+        ],
+        [
+          "rgb(95, 101, 110)",
+          41
+        ],
+        [
+          "rgb(245, 243, 238)",
+          24
+        ],
+        [
+          "rgb(98, 101, 107)",
+          11
+        ],
+        [
+          "rgb(74, 106, 128)",
+          4
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          106
+        ],
+        [
+          "rgb(255, 255, 255)",
+          4
+        ],
+        [
+          "rgb(95, 101, 110)",
+          4
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          1
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ],
+        [
+          "rgb(232, 239, 243)",
+          1
+        ]
+      ],
+      "transitionAllCount": 113,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "发现",
+          "fs": "24px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "chat-list-1024": {
+      "url": "#/chats",
+      "title": "Agent Workbench",
+      "viewport": [
+        1024,
+        768
+      ],
+      "doc": [
+        1009,
+        1034
+      ],
+      "buttonCount": 38,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__strip",
+          "label": "展开会话列表",
+          "w": 11,
+          "h": 768
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 13:37:56composer 自检消息验收通过：文本+附件+解析+投递链路一致",
+          "w": 778,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestB 交叉核查 13:31:23Test B 复核：三项全部 PASS，Muse 整合准确；另",
+          "w": 780,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:33:16Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestI UI 08:31:38Phase6 UI 验收：composer 发送自检消息",
+          "w": 435,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestH 并发 08:28:56H-CONC-OK dsh",
+          "w": 304,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestG 安全 08:28:05G9 duplicate probe",
+          "w": 318,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群B ed8b8014[Test D] 本群隔离标记 B-SECRET-ed8b8014",
+          "w": 637,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestD 群A ed8b8014[Test D] 本群隔离标记 A-SECRET-ed8b8014",
+          "w": 639,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "cls": "chat-page__list-row",
+          "label": "Phase6 验收 TestC C2-at-dsh 08:13:56收到，这条仅 @dsh 的消息我已经读到。",
+          "w": 486,
+          "h": 22
+        }
+      ],
+      "smallTargetCount": 10,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 135,
+        "15px": 1,
+        "10px": 3,
+        "12px": 9,
+        "16px": 13,
+        "13px": 4
+      },
+      "radii": {
+        "0px": 142,
+        "8px": 8,
+        "28px": 1,
+        "50%": 7,
+        "4px": 3,
+        "6px": 4
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          90
+        ],
+        [
+          "rgb(95, 101, 110)",
+          40
+        ],
+        [
+          "rgb(245, 243, 238)",
+          27
+        ],
+        [
+          "rgb(98, 101, 107)",
+          8
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          149
+        ],
+        [
+          "rgb(95, 101, 110)",
+          5
+        ],
+        [
+          "rgb(255, 255, 255)",
+          3
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          1
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 155,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H2",
+          "text": "群聊",
+          "fs": "16px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "chat-detail-1024": {
+      "url": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a",
+      "title": "Agent Workbench",
+      "viewport": [
+        1024,
+        768
+      ],
+      "doc": [
+        1009,
+        55990
+      ],
+      "buttonCount": 349,
+      "smallTargets": [
+        {
+          "tag": "BUTTON",
+          "cls": "chat-sidebar__strip",
+          "label": "展开会话列表",
+          "w": 11,
+          "h": 768
+        }
+      ],
+      "smallTargetCount": 1,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 141,
+        "15px": 1,
+        "10px": 9,
+        "12px": 11,
+        "16px": 12,
+        "20px": 1,
+        "13px": 15,
+        "11px": 10
+      },
+      "radii": {
+        "0px": 156,
+        "8px": 10,
+        "28px": 1,
+        "50%": 18,
+        "4px": 3,
+        "6px": 9,
+        "999px": 3
+      },
+      "colorsTop": [
+        [
+          "rgb(30, 33, 38)",
+          77
+        ],
+        [
+          "rgb(95, 101, 110)",
+          71
+        ],
+        [
+          "rgb(245, 243, 238)",
+          34
+        ],
+        [
+          "rgb(98, 101, 107)",
+          18
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          171
+        ],
+        [
+          "rgb(255, 255, 255)",
+          6
+        ],
+        [
+          "rgb(30, 33, 38)",
+          6
+        ],
+        [
+          "rgb(74, 125, 100)",
+          6
+        ],
+        [
+          "rgb(95, 101, 110)",
+          4
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(237, 234, 226)",
+          1
+        ]
+      ],
+      "transitionAllCount": 190,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "Muse 派发",
+          "fs": "20px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    },
+    "settings-1024": {
+      "url": "#/settings",
+      "title": "Agent Workbench",
+      "viewport": [
+        1024,
+        768
+      ],
+      "doc": [
+        1009,
+        4729
+      ],
+      "buttonCount": 39,
+      "smallTargets": [],
+      "smallTargetCount": 0,
+      "namelessButtons": [],
+      "fontSizes": {
+        "14px": 105,
+        "15px": 1,
+        "10px": 3,
+        "12px": 45,
+        "16px": 12,
+        "24px": 1,
+        "13px": 39,
+        "20px": 5,
+        "11px": 1
+      },
+      "radii": {
+        "0px": 171,
+        "8px": 11,
+        "28px": 1,
+        "50%": 10,
+        "4px": 3,
+        "6px": 16
+      },
+      "colorsTop": [
+        [
+          "rgb(95, 101, 110)",
+          107
+        ],
+        [
+          "rgb(30, 33, 38)",
+          75
+        ],
+        [
+          "rgb(245, 243, 238)",
+          21
+        ],
+        [
+          "rgb(47, 93, 70)",
+          4
+        ],
+        [
+          "rgb(255, 255, 255)",
+          3
+        ],
+        [
+          "rgb(98, 101, 107)",
+          2
+        ]
+      ],
+      "bgTop": [
+        [
+          "rgba(0, 0, 0, 0)",
+          188
+        ],
+        [
+          "rgb(255, 255, 255)",
+          8
+        ],
+        [
+          "rgb(237, 234, 226)",
+          4
+        ],
+        [
+          "rgba(245, 243, 238, 0.06)",
+          3
+        ],
+        [
+          "rgb(95, 101, 110)",
+          3
+        ],
+        [
+          "rgb(30, 33, 38)",
+          1
+        ],
+        [
+          "rgb(185, 138, 62)",
+          1
+        ],
+        [
+          "rgb(224, 228, 233)",
+          1
+        ],
+        [
+          "rgb(138, 143, 152)",
+          1
+        ],
+        [
+          "rgb(74, 125, 100)",
+          1
+        ]
+      ],
+      "transitionAllCount": 199,
+      "animatedElementCount": 1,
+      "focusVisibleRuleCount": 43,
+      "lowContrastCount": 0,
+      "lowContrast": [],
+      "headings": [
+        {
+          "tag": "H1",
+          "text": "设置",
+          "fs": "24px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "凭据",
+          "fs": "14px",
+          "fw": "600"
+        },
+        {
+          "tag": "H2",
+          "text": "引擎",
+          "fs": "14px",
+          "fw": "600"
+        }
+      ],
+      "theme": "light",
+      "localStorage": {
+        "agent-workbench.hideSystemMessages": "0",
+        "agent-workbench.chatSidebar": "{\"width\":464,\"collapsed\":false}",
+        "agent-workbench.theme": "light"
+      }
+    }
+  },
+  "chat_id_used": "e54c1ee1-3348-48e2-a511-46c71e157d0a",
+  "finished_at": "2026-11-23T08:03:05.698Z"
+}
