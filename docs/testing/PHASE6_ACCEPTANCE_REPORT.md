@@ -24,7 +24,9 @@
 
 **阻断签收的 must-fix：D1（agent 结论可被静默丢弃）与 D2（Muse 在线状态显示错误）。** 其余为中等/低优先级问题（D3、D4）。
 
-> **2026-11-22 21:40 部署后复测更新**：D1/D2 已由 commit `5bf9b34` 修复；Muse 于 20:49 在引擎外部重启（新 PID 17256，HEAD `4c1bf30`），本任务重装 GUI 后完成 live 复测。Test B（dsh 结论进群）**PASS**、原始 D1 群未读积压场景 **PASS**、I9b（Muse 在线）**PASS**，Test I 10/11（I7 为既有脚本问题）。D1/D2 复测后可按 PASS 签收；另新增缺陷 **D5**（日志 seq 冲突导致引擎退出，本次只记录、不修）。详见 §6。
+> **2026-11-22 21:40 部署后复测更新**：D1/D2 已由 commit `5bf9b34` 修复；Muse 于 20:49 在引擎外部重启（新 PID 17256，HEAD `4c1bf30`），本任务重装 GUI 后完成 live 复测。Test B（dsh 结论进群）**PASS**、重测群 `cafb5814` seq 8 的 auto-reply（task `d0ab0b0f…`，带 1 条未读通过）**PASS**、I9b（Muse 在线）**PASS**，Test I 10/11（I7 为既有脚本问题）。D1/D2 复测后可按 PASS 签收；另新增缺陷 **D5**（日志 seq 冲突导致引擎退出，本次只记录、不修）。详见 §6。
+>
+> **2026-11-23 措辞修正**：经复核（Claude 在原群 `f3442a14` seq 11，2026-11-22 21:42），原群 seq 8 是 dsh 的**普通** `send_chat_message`（`request_id` 为普通 UUID、`auth_kind=agent:dsh`；发送前已 pull 到游标 7、未读 0），旧代码同样放行，**不是 D1 修复证据**；重测群里真正的 D1 live 证据是 `cafb5814` 的 seq 8（task `d0ab0b0f…`，`request_id=auto-reply:d0ab0b0f…`，走引擎收尾路径）。D1 修复本身仍 **PASS**，Phase 6 总体 **PASS** 不变。
 
 ---
 
@@ -148,7 +150,7 @@
 
 - 现象：Test B 的 dsh 任务正常 COMPLETED，但结论没进群。任务日志：
   `auto-reply for 61aff30f-… failed: dsh has 4 unread message(s) in chat f3442a14-…; pull them first`
-- 根因：`src/messages.js:1520` `onTaskFinished` → `_routeFinishedTask`（`src/messages.js:1533`）用内部 agent 身份调用 `this.send(...)`；而 `messages.js:748-773` 的 409 `new_messages` 门禁对所有 `isAgentParticipant(from)` 生效，不区分内部 auto-reply。wake run 通过 `buildChatContext` 拿到上下文但不会推进读游标，于是自己的收尾回复被自己的未读挡住。
+- 根因：`src/messages.js:1520` `onTaskFinished` → `_routeFinishedTask`（`src/messages.js:1533`）用内部 agent 身份调用 `this.send(...)`；而 `messages.js:748-773` 的 409 `new_messages` 门禁对所有 `isAgentParticipant(from)` 生效，不区分内部 auto-reply。wake run 通过 `buildChatContext` 拿到上下文但不会推进读游标，于是自己的收尾回复被自己的未读挡住。（注：wake 派发不推进读游标是**既有行为**——`src/agents.js:754` 的 `advanceOnDelivery` 全仓库无调用方；它只是未读的来源，不能当作 D1 修复的证据。）
 - 影响：任何“只给最终结论、不显式调用 `send_chat_message`/`list_chat_messages`”的 agent 任务，结论都会静默丢失（dsh 在该任务日志中还明确写到自己没有 `send_chat_message` 工具）。这是功能性阻断。
 - 建议修复：内部 auto-reply（`auth.token_kind === 'internal'` / `request_id` 以 `auto-reply:` 开头）跳过 409 门禁；或在任务收尾前以任务身份推进读游标。修后补 Test B 回归（结论必须进群）。
 
@@ -219,10 +221,11 @@
 
 | 场景 | 结果 | 证据 |
 |---|---|---|
-| Test B 全新群复跑 | **PASS** | 群 `cafb5814-1478-48b8-a456-c562d3177573`：Claude 研究 seq 2（task `bce93a82…`），dsh 独立核查 seq 5（task `658ac687…`）写入 `OVERALL: PASS`；两任务均 COMPLETED / exit 0，dsh 任务日志无 `auto-reply … failed` |
-| 原始 D1 群未读积压复现 | **PASS** | 原群 `f3442a14-38c6-4e90-8360-57b9092218ae`：用户 seq 6 派发时 dsh 仍有 5 条未读；dsh 收尾结论 seq 8（task `999dcf03…`）成功进群，HTTP 200、无 409，origin 标记 answered，读游标 0→7，任务 COMPLETED / exit 0，无重复回复 |
+| Test B 全新群复跑（研究 + 核查） | **PASS** | 群 `cafb5814-1478-48b8-a456-c562d3177573`：Claude 研究 seq 2（task `bce93a82…`），dsh 独立核查 seq 5（task `658ac687…`，`auth_kind=agent:dsh` 的普通发送）写入 `OVERALL: PASS`；两任务均 COMPLETED / exit 0，dsh 任务日志无 `auto-reply … failed` |
+| **D1 live 证据：重测群 auto-reply** | **PASS** | 同群 seq 8（task `d0ab0b0f-825d-4518-9336-f43b49e0cc68`，`request_id=auto-reply:d0ab0b0f…`，走引擎任务收尾路径）：seq 7（Claude，13:35:05）到达时 dsh 读游标为 6、未读=1，13:35:31 的收尾回复（`OVERALL: PASS`）仍成功进群——旧代码会 409；任务 COMPLETED / exit 0，无 `auto-reply … failed` |
+| 原群 `f3442a14` seq 8 | **普通发送 PASS（非 D1 路径）** | 用户 seq 6 派发时 dsh 未读 5；dsh 先 `list_chat_messages`（pull-to-read）把游标 0→7，再于 13:36:48 以 `send_chat_message` 发出 seq 8（task `999dcf03…`，`request_id` 为普通 UUID `53fe79e0…`、`auth_kind=agent:dsh`）；发送时未读=0，**旧代码同样会放行**，不构成 D1 修复证据 |
 
-结论：D1 修复在“agent 有未读积压”的原始触发条件下有效，收尾结论不再被 409 静默丢弃。
+结论：D1 修复在本轮重测群的**真实未读积压**条件下有效（`cafb5814` seq 8：引擎 auto-reply 带着 1 条未读通过，旧代码会 409），收尾结论不再被 409 静默丢弃。原群 `f3442a14` seq 8 是普通发送，不作为 D1 证据（修正依据：Claude 原群 seq 11，2026-11-22 21:42）。
 
 ### 6.3 D2 live 复测（I9b）
 

@@ -80,6 +80,7 @@
   },
   "live_regression": {
     "run": true,
+    "correction_2026_11_23": "Per Claude's review in chat f3442a14 seq 11 (2026-11-22T13:42Z): the actual D1 live evidence is cafb5814 seq 8 (task d0ab0b0f, engine auto-reply sent with 1 unread), not seq 5 (an ordinary send). f3442a14 seq 8 is an ordinary send_chat_message (plain UUID request_id, auth_kind=agent:dsh, unread 0 at send) and is not D1 evidence. Conclusion unchanged: D1 fix PASS, Phase 6 overall PASS.",
     "test_b": {
       "script": "workspace/acceptance/run-test-b.mjs (mirrors docs/testing/scripts/run-test-b.mjs)",
       "chat_id": "cafb5814-1478-48b8-a456-c562d3177573",
@@ -100,11 +101,28 @@
         "conclusion_entered_chat": true,
         "task_log_has_auto_reply_failure": false
       },
+      "d1_auto_reply_evidence": {
+        "agent": "dsh",
+        "seq": 8,
+        "task_id": "d0ab0b0f-825d-4518-9336-f43b49e0cc68",
+        "request_id": "auto-reply:d0ab0b0f-825d-4518-9336-f43b49e0cc68",
+        "path": "engine task-finish auto-reply",
+        "dsh_read_cursor_before": 6,
+        "unread_at_send": 1,
+        "sent_at": "2026-11-22T13:35:31.315Z",
+        "old_code_would_409": true,
+        "conclusion_entered_chat": true,
+        "task_state": "COMPLETED",
+        "exit_code": 0,
+        "note": "This is the live D1 evidence; the seq-5 verify message is an ordinary send_chat_message."
+      },
       "result": "PASS"
     },
     "d1_targeted_original_chat": {
       "chat_id": "f3442a14-38c6-4e90-8360-57b9092218ae",
-      "purpose": "reproduce the original D1 condition in the exact chat: dsh had an unread backlog before the task",
+      "purpose": "attempted reproduction of the original D1 condition in the exact chat; reclassified on 2026-11-23 as an ordinary send (not a D1 path)",
+      "d1_evidence": false,
+      "classification": "ordinary send PASS (non-D1 path)",
       "user_message_seq": 6,
       "dsh_reply": {
         "seq": 8,
@@ -119,7 +137,8 @@
       "read_cursor_advanced": "0 -> 7",
       "duplicate_reply": false,
       "task_log_auto_reply_failure": false,
-      "result": "PASS"
+      "result": "PASS",
+      "correction": "Not D1 evidence: request_id was a plain UUID and auth_kind=agent:dsh; dsh pulled first (cursor 0 -> 7, unread 0) and then called send_chat_message, so pre-fix code would also have allowed it."
     },
     "cdp_i9b": {
       "target": "installed Agent Workbench via CDP 127.0.0.1:9222",
