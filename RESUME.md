@@ -1177,3 +1177,24 @@ dsh：
 - **Test I**：`PHASE6_VIEWPORT=1440x900` 复跑 10/11 PASS；首跑 1024×768 低于 1080 断点导致 I4/I5/I6/I10 测到自动收起，固定视口后通过；I7 为修复前即存在的 CDP 附件脚本问题（与 D1/D2 无关）。脚本新增可选 `PHASE6_VIEWPORT`，默认行为不变。
 - **D5 记录（不修）**：旧引擎 PID 9456 于 20:15–20:36 崩溃，`logs/server-direct.log:117609` 报 `UNIQUE constraint failed: logs.task_id, logs.seq`；堆栈 `store.js:989 appendLog ← scheduler.js:215 ← executors/claude.js:128 ← executors/process.js:92/106`，`ERR_SQLITE_ERROR 1555`。新引擎复测期间未复现；是否修由用户决定。
 - 证据：`docs/testing/evidence/evidence-phase6-d1-d2.json`（live_regression）、`evidence-test-b.json` / `evidence-test-i.json`（新）及 `-pre-fix` 副本；报告新增 §6。未打印 token、未改 env/GUI token/Task Scheduler、未删生产数据、未碰 D3/D4。
+
+## VIII 2026-11-24：GUI 视觉升级 Phase A 部署（P1-4 已回撤）
+
+> 执行：Claude（引擎内任务，未重启引擎）；分支 `gui/group-chat-upgrade`，部署前 HEAD `bf0ef7d`（已跟踪树干净）。计划 `docs/design/DESIGN_PLAN.md`、审计 `docs/design/GUI_AUDIT.md`、实现说明 `docs/design/PHASE_A_IMPLEMENTATION.md`。
+
+- **部署前**：`git rev-parse HEAD` = `bf0ef7d…`；`git status` 仅未跟踪 `docs/design/*` 等，已跟踪树干净。生产库在线快照 `data/backups/workbench.db.pre-phase-a-2026-11-24T09-26-17-149Z.bak`（`VACUUM INTO`，825,569,280 B）。未重启引擎；`/health` 200，uptime ≈44.7 h。
+- **构建**：`cd gui && npm run build` PASS（theme → main → renderer；5939 modules；renderer `dist/assets/index-eFATkxNz.js`、`index-RQaIr9dr.css`）。bundle 含两行字标 `Agent` / `Workbench`、About「Muse 是内置协调 Agent」、`left:104px`。
+- **打包/安装**：electron-builder 未使用（沿 Phase 6 离线路径）；`@electron/asar` 3.4.1 解包已安装 `app.asar`（12,264 条目），仅替换 `dist/`、`dist-electron/`、`package.json` 后重打包。新包 86,179,311 B，sha256 `fd8c3f9a…`；旧包备份 `resources/app.asar.pre-phase-a-20261124T092959Z.bak`（86,163,390 B，sha256 `7f0ad5cc…`）。安装后 `resources/app.asar` sha256 与新包一致。
+- **CDP（9222，安装版 app.asar，1440×900）**：
+  - `#/chats` 欢迎态：「群聊」+「最近会话」4 张卡片（meta「23 个群聊 · 完整列表在左侧」），旧文字墙列表 0 行，`overflowX=0`。
+  - 字标两行 `Agent` / `Workbench`；About 行存在。
+  - 成员抽屉：4 行；头像 `background: rgb(30,33,38)`、无 inline style（中性 `--avatar-ink`）；移除按钮命中区 26×26（≥24）。
+  - 群聊设置：页面 3 列网格（400.3px ×3）；唤醒卡片 `dl` 为 `display:grid`、4 列（71.9/79.3/71.9/79.3px）；3 行。
+  - 收件箱：23 行 inbox（每行 4 chips）；唤醒表 23 行、表头 6 列、网格 `369/246/246/76/76/96px`（P1-7 表格化）。
+  - HUD 悬浮卡（P1-4 回撤验收）：`computedLeft=104px`、无 inline left、`animationName=none`、`pointer-events:none`；真实指针进入后 **100ms 已出现**（旧行为，无 ≥250ms 延迟），离开 80ms 仍在、400ms 已消失（150ms 隐藏计时）。焦点立即显示、失焦隐藏。
+  - 1024×800：侧栏列宽 **32px**、`chat-sidebar--collapsed`、4 张最近卡、`overflowX=0`。
+  - 控制台：`Runtime.exceptionThrown` 0、`Log.entryAdded(level=error)` 0、`console.error` 0。
+  - 截图：`docs/design/evidence/phase-a-deploy-2026-11-24/01..08*.png`。
+- **待引擎重启后复验（未标 PASS）**：P1-8 任务列表仍出现 `<agent_reply>{...}` 原始 JSON 标题（任务页 200 条中抽样 5 条），P1-10 三处 Agent 状态收敛属后端改动；本任务按约束未重启引擎，需 Muse 在引擎外部重启后复验。当前 presence 探针为 4 个在线点 / 0 个离线点，仅作记录。
+- **操作说明**：为让安装版独占 9222，关闭了先前由 `gui/` 本地 dev 构建占用的 Electron GUI（非引擎）；随后用 `Agent Workbench.exe --remote-debugging-port=9222 --remote-allow-origins=*` 启动安装版。
+- 约束核对：未 push、未重启引擎、未改 `engine.env`/GUI token/Task Scheduler、未删生产数据、未碰 D3/D4/D5、输出无 token 明文。

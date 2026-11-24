@@ -2123,3 +2123,13 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - Test I：`PHASE6_VIEWPORT=1440x900` 复跑 10/11；I4/I5/I6/I10 首跑因 1024×768 低于 1080 断点而测到自动收起，固定视口后通过；I7 为修复前既有 CDP 附件脚本问题。脚本新增可选 `PHASE6_VIEWPORT`。
 - D5 记录（本次不修）：旧引擎 20:15–20:36 崩溃，`logs/server-direct.log:117609` `UNIQUE constraint failed: logs.task_id, logs.seq`；堆栈 `store.js:989 ← scheduler.js:215 ← executors/claude.js:128 ← process.js:92/106`，`ERR_SQLITE_ERROR 1555`。新引擎未复现。
 - 证据：`docs/testing/evidence/evidence-phase6-d1-d2.json`、`evidence-test-b.json`、`evidence-test-i.json`（含 `-pre-fix` 副本）；报告 §6。未打印 token、未改 env/GUI token/Task Scheduler、未删数据、未碰 D3/D4。
+
+## 2026-11-24（周一）· GUI 视觉升级 Phase A 部署（P1-4 已回撤）
+
+- 部署前：分支 `gui/group-chat-upgrade` HEAD `bf0ef7d`，已跟踪树干净；生产库在线快照 `data/backups/workbench.db.pre-phase-a-2026-11-24T09-26-17-149Z.bak`（825,569,280 B，`VACUUM INTO`）。未重启引擎（`/health` 200，uptime ≈44.7 h）。
+- 构建：`cd gui && npm run build` PASS（5939 modules；renderer `index-eFATkxNz.js` / `index-RQaIr9dr.css`）。
+- 安装：`@electron/asar` 离线重打包已安装 `app.asar`（12,264 条目，仅替换 dist/dist-electron/package.json）。新包 86,179,311 B sha256 `fd8c3f9a…`；旧包备份 `app.asar.pre-phase-a-20261124T092959Z.bak`（86,163,390 B，sha256 `7f0ad5cc…`）。
+- CDP（安装版，1440×900）：欢迎态 4 张最近会话卡；字标两行 Agent / Workbench；成员抽屉中性头像 + 26×26 移除命中区；群聊设置 3 列页面 + 4 列唤醒网格；收件箱 23 行 inbox + 23 行 6 列唤醒表；1024×800 侧栏 32px；控制台 0 异常。
+- HUD（P1-4 回撤）：`left:104px`、无 inline left、无动画、`pointer-events:none`；指针进入 100ms 即出现，离开 80ms 仍在、400ms 消失（150ms 隐藏）——旧行为确认。
+- 待引擎重启后复验：P1-8 任务标题仍为 `<agent_reply>{...}` JSON；P1-10 状态收敛属后端。本任务未重启引擎，未标 PASS。
+- 约束：未 push、未改 env/GUI token/Task Scheduler、未删数据、未碰 D3/D4/D5；日志无 token 明文。截图 `docs/design/evidence/phase-a-deploy-2026-11-24/`。
