@@ -81,21 +81,14 @@ function HudPopover({
   note,
   id,
   top,
-  left,
 }: {
   slot: HudSlot;
   note?: string;
   id: string;
   top: number;
-  left: number;
 }) {
   return (
-    <div
-      className="hud-popover"
-      role="tooltip"
-      id={id}
-      style={{ top, left, maxWidth: `calc(100vw - ${left + 12}px)` }}
-    >
+    <div className="hud-popover" role="tooltip" id={id} style={{ top }}>
       <div className="hud-popover__head">
         <span className="hud-popover__icon" aria-hidden="true">
           <AgentGlyph id={slot.id} size={18} />
@@ -137,20 +130,8 @@ function HudPopover({
  * Persistent Agent HUD: an ink capsule with one slot per role. Identity is
  * carried by the lucide glyph shape; status by ring colour + glyph badge +
  * text in the hover card. No glow, gradients, glass or emoji.
- *
- * P1-4 (presentation only, behaviour frozen): the detail card waits ≥250ms
- * before it appears and disappears the moment the pointer/focus leaves, so
- * crossing the rail no longer parks a floating card over the page. On chat
- * routes the card is placed inside the session-list column and never covers
- * the message column; switching routes always closes it.
  */
-export function AgentHud({
-  engine,
-  routeKey,
-}: {
-  engine: EngineStatus | null;
-  routeKey: string;
-}) {
+export function AgentHud({ engine }: { engine: EngineStatus | null }) {
   const { config } = useHudConfig();
   const { slots, flights, markRead, countsError } = useHudData(engine, config.paperPlanes);
   const eventsStatus = useEngineEventsStatus();
@@ -168,25 +149,17 @@ export function AgentHud({
     queued: number;
     note?: string;
     top: number;
-    left: number;
   } | null>(null);
-  const showTimer = useRef<number | null>(null);
+  const hideTimer = useRef<number | null>(null);
 
-  const clearShowTimer = useCallback(() => {
-    if (showTimer.current != null) {
-      window.clearTimeout(showTimer.current);
-      showTimer.current = null;
-    }
-  }, []);
-
-  useEffect(() => clearShowTimer, [clearShowTimer]);
-
-  // A route change means the user moved on: never leave the card floating
-  // over the next page while the pointer is still parked on the rail.
-  useEffect(() => {
-    clearShowTimer();
-    setHovered(null);
-  }, [routeKey, clearShowTimer]);
+  useEffect(
+    () => () => {
+      if (hideTimer.current != null) {
+        window.clearTimeout(hideTimer.current);
+      }
+    },
+    [],
+  );
 
   const slotNote = useCallback(
     (slot: HudSlot): string | undefined => {
@@ -207,42 +180,26 @@ export function AgentHud({
   );
 
   const showFor = useCallback(
-    (slot: HudSlot, queueCount: number, el: HTMLElement, immediate = false) => {
-      clearShowTimer();
-      const reveal = () => {
-        showTimer.current = null;
-        const rect = el.getBoundingClientRect();
-        const center = rect.top + rect.height / 2;
-        // Keep the ~230px card inside the viewport.
-        const top = Math.min(Math.max(center, 120), window.innerHeight - 120);
-        // On chat routes the session-list column is wide enough to hold the
-        // card, so the message column is never covered (P1-4). Elsewhere the
-        // rail is the only left-hand band and the card hangs just beside it.
-        let left = 104;
-        const sidebar = document.getElementById('chat-sidebar-column');
-        if (sidebar != null) {
-          const sidebarRect = sidebar.getBoundingClientRect();
-          if (sidebarRect.width >= 200) {
-            left = Math.max(104, sidebarRect.right - 280 - 12);
-          }
-        }
-        setHovered({ slot, queued: queueCount, note: slotNote(slot), top, left });
-      };
-      if (immediate) {
-        reveal();
-        return;
+    (slot: HudSlot, queueCount: number, el: HTMLElement) => {
+      if (hideTimer.current != null) {
+        window.clearTimeout(hideTimer.current);
+        hideTimer.current = null;
       }
-      // 260ms: long enough that merely crossing the rail does not flash a card
-      // over the page; keyboard focus still reveals immediately.
-      showTimer.current = window.setTimeout(reveal, 260);
+      const rect = el.getBoundingClientRect();
+      const center = rect.top + rect.height / 2;
+      // Keep the ~230px card inside the viewport.
+      const top = Math.min(Math.max(center, 120), window.innerHeight - 120);
+      setHovered({ slot, queued: queueCount, note: slotNote(slot), top });
     },
-    [clearShowTimer, slotNote],
+    [slotNote],
   );
 
-  const hideNow = useCallback(() => {
-    clearShowTimer();
-    setHovered(null);
-  }, [clearShowTimer]);
+  const hideSoon = useCallback(() => {
+    if (hideTimer.current != null) {
+      window.clearTimeout(hideTimer.current);
+    }
+    hideTimer.current = window.setTimeout(() => setHovered(null), 150);
+  }, []);
 
   const onArrive = useCallback((agent: HudAgentId) => {
     setFlashNonce((current) => ({ ...current, [agent]: (current[agent] ?? 0) + 1 }));
@@ -278,9 +235,9 @@ export function AgentHud({
               className="hud-slot"
               key={slot.id}
               onMouseEnter={(event) => showFor(slot, queueCount, event.currentTarget)}
-              onMouseLeave={hideNow}
-              onFocus={(event) => showFor(slot, queueCount, event.currentTarget, true)}
-              onBlur={hideNow}
+              onMouseLeave={hideSoon}
+              onFocus={(event) => showFor(slot, queueCount, event.currentTarget)}
+              onBlur={hideSoon}
             >
               <button
                 type="button"
@@ -343,7 +300,6 @@ export function AgentHud({
             slot={{ ...hovered.slot, queued: hovered.queued }}
             note={hovered.note}
             top={hovered.top}
-            left={hovered.left}
           />,
           document.body,
         )}

@@ -160,7 +160,7 @@ export function GlobalNav({
       ))}
 
       <div className="nav-rail__hud">
-        <AgentHud engine={engine} routeKey={`${route.name}:${'id' in route ? route.id : ''}`} />
+        <AgentHud engine={engine} />
       </div>
 
       <div className="nav-rail__spacer" />
