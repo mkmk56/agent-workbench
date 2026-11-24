@@ -2162,3 +2162,4 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **回归**：Phase B 全页证据重采与 §6 一致；浅色气泡 fill/名字对比度不变（8.99/6.58/5.45/16.14）；toast 3 张上限与 4s 自动消失、路由 200ms、按钮 150/70ms 均复测通过；控制台 0 error / 0 exception。
 - **验证**：`npm run typecheck` PASS、`npm test` 165/165、`npm run build` PASS。证据 `docs/design/evidence/motion-light-bubbles-2026-11-25/`（`theme-switch-frames.json`、`motion-regression-check.json`、开关亮/暗 + 8 张溶解帧 + toast 栈）。
 - **约束**：未装/未换 `app.asar`、未 electron-builder、未 push、未重启引擎、未改 env/token/Task Scheduler、未删数据；未碰后端 `src/`、P1-4 旧 HUD、Token 层与暗色气泡配色。
+- **第 4 步「页面背景淡入」评估后回退**：试过全页颜色过渡（临时挂 `is-theme-crossfade`，240ms ease-out），实测主线程阻塞约 2s（基线 rAF 73 帧/1.2s、最长 19ms；带过渡 17 帧/1.4s、最长帧间隔 2012ms；同一构建屏蔽该 class 后 66 帧、最长 150ms），缩窄选择器又会「背景淡、卡片跳」，故回退为主题瞬时切换（`<html data-theme>` 在像素散开时翻转），与任务表述的「页面背景同步（主题本身的切换）」一致；结论记在 `docs/design/PHASE_A_IMPLEMENTATION.md` §10.2。

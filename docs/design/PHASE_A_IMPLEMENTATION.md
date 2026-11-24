@@ -143,6 +143,7 @@ Toast 的真实生产者（不是演示代码）：任务详情「复制任务 I
 - 总时长落在任务给的 700–900ms delight 例外区间；只动 `transform` / `opacity`，逐步都是 CSS transition，所以连点会从当前位置反打断，不需要重放。
 - 自检：`transition-property` 里出现的 `all` 只有 UA 默认的 `0s`（无动画），脚本判定 `runningTransitionAll=0`；无 `scale(0)`（像素收到 `scale(0.4)`）、无 `ease-in`、无 width/height/top/left 动画。
 - `prefers-reduced-motion: reduce`：直接切换，`transition-duration: 1e-05s`、像素 `transform: none`、无位移无溶解（实测点击后 120ms 内主题已翻转、phase 保持 idle）。
+- 第 4 步「页面背景淡入」的取舍（评估后回退，不留代码）：试过一版全页颜色过渡（切换期间给页面元素临时挂 `is-theme-crossfade`，`background-color / color / border-color` 240ms ease-out，主题开关自身子树排除以保住像素位移）。同一环境下实测：基线 rAF 73 帧/1.2s、最长 19ms；带该 class 时 17 帧/1.4s、最长帧间隔 **2012ms**（主线程被颜色过渡压死）；把该 class 屏蔽掉重跑同一份构建为 66 帧、最长 150ms。当前页面 DOM 数千节点、气泡等大面积表面都随主题变色，缩窄选择器又会出现「背景淡、卡片跳」的割裂，因此回退为**主题瞬时切换**（`<html data-theme>` 在像素散开时一次翻好），这也符合任务表述里的「页面背景同步（主题本身的切换）」。本文件 §10.2 表格与证据 JSON 都是这个最终版本。
 
 ### 10.3 可访问性
 

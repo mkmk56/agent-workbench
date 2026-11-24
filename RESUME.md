@@ -1235,3 +1235,4 @@ dsh：
 - **回归**：Phase B 全页证据重采（阅读列 800、移除按钮 28×28、抽屉 `aria-modal`/0.18s、保存键 70/128/118px、文件页 4 列、说明条 5.06:1 亮 / 5.16:1 暗）与 §6 一致；浅色气泡 fill/名字对比度不变（muse 8.99 / dsh 6.58 / claude 5.45 / user 16.14）；toast 仍最多 3 张（0/−14/−28px、z 10/9/8）、4s 自动消失、reduced-motion 下 `animation: none`；控制台 0 error / 0 exception。
 - **验证**：`npm run typecheck` PASS；`npm test` **165/165 PASS**；`npm run build` PASS（仅既有 chunk 体积告警）。证据 `docs/design/evidence/motion-light-bubbles-2026-11-25/`（新增加 `theme-switch-frames.json`、`motion-regression-check.json`、主题开关亮/暗与 8 张溶解帧、toast 栈截图），Phase B 截图与 metrics 已按最新 dist 重采。
 - **未做**：未安装/替换 `app.asar`、未 electron-builder、未 push、未重启引擎、未改 env/token/Task Scheduler、未删生产数据；未碰后端 `src/`、P1-4 旧版 HUD 行为、Token 层、暗色气泡配色。
+- **第 4 步取舍**：页面背景淡入试过全页颜色过渡版本，实测主线程阻塞约 2s（基线 73 帧/1.2s；带过渡 17 帧/1.4s、最长帧间隔 2012ms；屏蔽后 66 帧、最长 150ms），已回退，保持主题瞬时切换；理由与数据在 `docs/design/PHASE_A_IMPLEMENTATION.md` §10.2。
