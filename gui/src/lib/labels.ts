@@ -88,6 +88,14 @@ export function taskDisplayTitle(taskId: string, summary: string | null): string
 }
 
 export function taskTitle(task: EngineTaskSummary): string {
+  // P1-8: current engines send a clean `title`; an explicit null means the
+  // result text had nothing readable (e.g. unparseable JSON), so fall back to
+  // the id rather than printing the raw `<agent_reply>` envelope. Engines
+  // without the field keep the old first-line behavior for compatibility.
+  if ('title' in task) {
+    const title = task.title?.trim();
+    return title && title.length > 0 ? title : `任务 #${task.task_id.slice(0, 8)}`;
+  }
   return taskDisplayTitle(task.task_id, task.summary);
 }
 

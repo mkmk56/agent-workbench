@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AgentInfo,
+  ChatAgentLiveState,
   EngineStatus,
   EngineTaskSummary,
   HudConfig,
@@ -18,7 +19,9 @@ import {
   type HudCounterId,
 } from './hud-counters';
 import { engineEvents, useAgentInfo, useTaskList } from './engine';
-import { formatDuration, formatRelative, taskDisplayTitle } from './labels';
+import { formatDuration, formatRelative, taskTitle } from './labels';
+import { hudStateFromAgentState, resolveLiveAgentStates } from './agent-status';
+import { normalizeAgentState } from './chat';
 
 export type HudAgentId = HudCounterId;
 export type HudExecutorId = HudCounterExecutorId;
@@ -108,6 +111,7 @@ function agentSlot(
   tasks: EngineTaskSummary[],
   unread: number,
   queued: number,
+  live: ChatAgentLiveState | null,
 ): HudSlot {
   const meta = agents.find((agent) => agent.name === id) ?? null;
   const active = activeTasks(tasks, id).sort(byCreatedAt);
@@ -117,7 +121,7 @@ function agentSlot(
   let state: HudState = 'idle';
   let statusText = STATE_TEXT.idle;
   let detail = latest
-    ? `最近任务：${taskDisplayTitle(latest.task_id, latest.summary)}（${latest.state}）`
+    ? `最近任务：${taskTitle(latest)}（${latest.state}）`
     : '最近 200 条任务中无该执行器的记录。';
 
   if (engine == null || engineStarting) {
@@ -136,28 +140,42 @@ function agentSlot(
     state = 'error';
     statusText = STATE_TEXT.error;
     detail = meta == null ? '引擎未返回该执行器的信息。' : '执行器不可用（版本探测失败）。';
-  } else if (active.some((task) => task.state === 'WAITING')) {
-    state = 'waiting';
-    statusText = STATE_TEXT.waiting;
-    detail = '有任务在等待你的输入。';
-  } else if (active.some((task) => ERROR_ACTIVE_STATES.has(task.state))) {
-    state = 'error';
-    statusText = STATE_TEXT.error;
-    detail = '有任务被阻塞或已静默（BLOCKED / STALE）。';
-  } else if (active.length > 0) {
-    const head = active[0];
-    state = 'working';
-    statusText = STATE_TEXT.working;
-    detail =
-      active.length > 1
-        ? `${taskDisplayTitle(head.task_id, head.summary)}（另有 ${active.length - 1} 个任务）`
-        : taskDisplayTitle(head.task_id, head.summary);
-  } else if (latest?.state === 'FAILED') {
-    const updated = Date.parse(latest.updated_at);
-    if (Number.isFinite(updated) && Date.now() - updated < RECENT_FAILURE_MS) {
+  } else {
+    // P1-10: when the chat list exposes the canonical per-agent state, use it
+    // first so the HUD cannot contradict the sidebar / chat header. The task
+    // list still supplies counts, elapsed time and the fallback detail.
+    const liveState = live != null ? normalizeAgentState(live.state) : null;
+    const presence = liveState != null ? hudStateFromAgentState(liveState) : 'idle';
+    if (presence !== 'idle') {
+      state = presence;
+      statusText = STATE_TEXT[presence];
+      const liveLabel = live?.label ?? STATE_TEXT[presence];
+      detail = live?.task_id != null
+        ? `任务 ${live.task_id.slice(0, 8)} · ${liveLabel}`
+        : liveLabel;
+    } else if (active.some((task) => task.state === 'WAITING')) {
+      state = 'waiting';
+      statusText = STATE_TEXT.waiting;
+      detail = '有任务在等待你的输入。';
+    } else if (active.some((task) => ERROR_ACTIVE_STATES.has(task.state))) {
       state = 'error';
       statusText = STATE_TEXT.error;
-      detail = `最近任务失败（${formatRelative(latest.updated_at)}）。`;
+      detail = '有任务被阻塞或已静默（BLOCKED / STALE）。';
+    } else if (active.length > 0) {
+      const head = active[0];
+      state = 'working';
+      statusText = STATE_TEXT.working;
+      detail =
+        active.length > 1
+          ? `${taskTitle(head)}（另有 ${active.length - 1} 个任务）`
+          : taskTitle(head);
+    } else if (latest?.state === 'FAILED') {
+      const updated = Date.parse(latest.updated_at);
+      if (Number.isFinite(updated) && Date.now() - updated < RECENT_FAILURE_MS) {
+        state = 'error';
+        statusText = STATE_TEXT.error;
+        detail = `最近任务失败（${formatRelative(latest.updated_at)}）。`;
+      }
     }
   }
 
@@ -184,9 +202,14 @@ function museSlot(
   waitingForUser: boolean,
   unread: number,
   queued: number,
+  live: ChatAgentLiveState | null,
 ): HudSlot {
   const active = tasks.filter((task) => ACTIVE_STATES.has(task.state)).sort(byCreatedAt);
   const waiting = waitingForUser;
+  // Muse is an external process: `offline` normalizes to `unknown` (fail
+  // closed), which is the same thing the header's presence dot treats as
+  // offline. Read it from the canonical state, not from task activity.
+  const liveState = live != null ? normalizeAgentState(live.state) : null;
   let state: HudState = 'idle';
   let statusText = STATE_TEXT.idle;
   let detail = '暂无进行中的任务。';
@@ -204,6 +227,10 @@ function museSlot(
     state = 'waiting';
     statusText = STATE_TEXT.waiting;
     detail = '有会话在等你回复（线程处于 WAITING_USER）。';
+  } else if (liveState === 'unknown') {
+    state = 'error';
+    statusText = '离线';
+    detail = 'Muse 心跳已过期，编排器当前离线。';
   } else if (active.length > 0) {
     state = 'working';
     statusText = STATE_TEXT.working;
@@ -362,6 +389,12 @@ export function useHudData(
     dsh: 0,
   });
   const [chatsError, setChatsError] = useState<string | null>(null);
+  /** P1-10: canonical per-agent state aggregated from `list_chats.agent_states`. */
+  const [liveAgents, setLiveAgents] = useState<Record<HudAgentId, ChatAgentLiveState | null>>({
+    muse: null,
+    claude: null,
+    dsh: null,
+  });
   const [unreadError, setUnreadError] = useState<string | null>(null);
   const [flights, setFlights] = useState<HudFlight[]>([]);
   const alive = useRef(true);
@@ -400,6 +433,9 @@ export function useHudData(
         return;
       }
       setChatsError(null);
+      // P1-10: the chat list carries the canonical agent states; the HUD
+      // aggregates them instead of deriving a separate status from tasks.
+      setLiveAgents(resolveLiveAgentStates(result.data));
       setWaitingForUser(
         result.data.some((chat) => chat.needs_muse === true) ||
           result.data.some((chat) =>
@@ -547,7 +583,7 @@ export function useHudData(
 
   const slots = useMemo(
     () => [
-      museSlot(engine, taskState.rawTasks, waitingForUser, unread.muse, 0),
+      museSlot(engine, taskState.rawTasks, waitingForUser, unread.muse, 0, liveAgents.muse),
       agentSlot(
         'claude',
         'Claude',
@@ -558,6 +594,7 @@ export function useHudData(
         taskState.rawTasks,
         unread.claude,
         0,
+        liveAgents.claude,
       ),
       agentSlot(
         'dsh',
@@ -569,6 +606,7 @@ export function useHudData(
         taskState.rawTasks,
         unread.dsh,
         0,
+        liveAgents.dsh,
       ),
     ],
     [
@@ -579,6 +617,7 @@ export function useHudData(
       agentState.agents,
       agentState.loading,
       agentState.error,
+      liveAgents,
     ],
   );
 

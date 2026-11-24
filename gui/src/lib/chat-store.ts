@@ -403,7 +403,15 @@ class ChatStoreImpl {
     const payload: ChatStatusPayload = {
       chat_id: chatId,
       needs_muse: chat.needs_muse,
-      agents: chat.agents,
+      // P1-10: prefer the canonical state objects so the fallback path speaks
+      // the same state vocabulary as chat_status; older engines only have the
+      // status words in `agents`. Merge per agent because `agent_states` may
+      // be partial on an engine that only knows some of them.
+      agents: {
+        muse: chat.agent_states?.muse ?? chat.agents.muse,
+        claude: chat.agent_states?.claude ?? chat.agents.claude,
+        dsh: chat.agent_states?.dsh ?? chat.agents.dsh,
+      },
       participants: chat.participants,
     };
     return normalizeChatStatus(payload);

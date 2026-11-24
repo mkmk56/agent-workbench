@@ -1,5 +1,6 @@
 import type {
   AgentProfileCard,
+  ChatAgentId,
   ChatFile,
   ChatFileKind,
   ChatFileQuery,
@@ -253,6 +254,17 @@ export function normalizeChat(raw: unknown): ChatSummary | null {
       }
     }
   }
+  // P1-10: the list may carry the same canonical state objects as
+  // chat_status. Normalize them once here so the HUD and the chat surfaces
+  // read one status vocabulary instead of reinterpreting the `agents` words.
+  const rawAgentStates = asRecord(record.agent_states ?? record.agentStates);
+  const agentStates: Partial<Record<ChatAgentId, ChatAgentState>> = {};
+  for (const id of ['muse', 'claude', 'dsh'] as const) {
+    const value = rawAgentStates[id];
+    if (value != null) {
+      agentStates[id] = readAgentState(value);
+    }
+  }
   const participants = Array.isArray(record.participants)
     ? record.participants
         .map(normalizeParticipant)
@@ -278,6 +290,10 @@ export function normalizeChat(raw: unknown): ChatSummary | null {
     unread: readNumber(record, 'unread', 'unread_count') ?? 0,
     participants,
     agents: agentsStatuses as unknown as ChatSummary['agents'],
+    agent_states:
+      Object.keys(agentStates).length > 0
+        ? (agentStates as ChatSummary['agent_states'])
+        : undefined,
     settings: normalizeChatSettings(record.settings),
   };
 }

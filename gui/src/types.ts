@@ -133,6 +133,14 @@ export interface EngineTaskSummary {
   state: EngineState;
   created_at: string;
   updated_at: string;
+  /**
+   * Clean, human-readable display title (P1-8). The engine strips the
+   * `<agent_reply>{…}</agent_reply>` envelope and caps the length; null means
+   * there is nothing readable, so the UI shows `任务 #id`. Absent on older
+   * engines, which fall back to the first line of `summary`.
+   */
+  title?: string | null;
+  /** Full final result text; detail views keep the original. */
   summary: string | null;
 }
 
@@ -331,6 +339,19 @@ export interface ChatParticipant {
   unread?: number;
 }
 
+/**
+ * Canonical per-agent live state, normalized from `list_chats.agent_states`
+ * (the same objects `chat_status.agents` returns). P1-10: every surface reads
+ * this shape instead of re-deriving a status from a different source.
+ */
+export interface ChatAgentLiveState {
+  /** Normalized AgentState (`idle` … `unknown`). */
+  state: string;
+  label: string;
+  task_id: string | null;
+  updated_at: string | null;
+}
+
 export interface ChatSummary {
   chat_id: string;
   name: string;
@@ -347,6 +368,11 @@ export interface ChatSummary {
   participants?: ChatParticipant[];
   /** Engine returns plain status strings per agent (CHAT_BACKEND §3.2). */
   agents: Record<ChatAgentId, string>;
+  /**
+   * Canonical live state per agent (P1-10). Present on engines that expose
+   * `agent_states`; absent on older engines, which fall back to `agents`.
+   */
+  agent_states?: Partial<Record<ChatAgentId, ChatAgentLiveState>>;
   /** REA Phase 4: user-editable description/announcement (empty object when unset). */
   settings?: ChatSettings | null;
 }
@@ -443,7 +469,8 @@ export interface ChatSettings {
 export interface ChatStatusPayload {
   chat_id: string;
   needs_muse: boolean;
-  agents: Record<ChatAgentId, string>;
+  /** Older engines send status words; current engines send full state objects. */
+  agents: Record<ChatAgentId, string | ChatAgentLiveState>;
   participants?: ChatParticipant[];
 }
 

@@ -15,10 +15,93 @@
  * in this module produces a percentage, a bar or a token counter. A card that
  * has no data shows fewer rows instead of an invented number.
  */
-import type { ChatMessage } from '../types';
+import type { ChatAgentLiveState, ChatMessage, ChatSummary } from '../types';
 import type { AgentState } from './chat';
 
 export type AgentId = 'muse' | 'claude' | 'dsh';
+
+export const AGENT_IDS: readonly AgentId[] = ['muse', 'claude', 'dsh'];
+
+/**
+ * P1-10: pick one canonical live state per agent from the chat list.
+ *
+ * `list_chats.agent_states` carries the same objects as `chat_status.agents`
+ * (the engine derives both from `src/agent-status.js`). The HUD is global, so
+ * when several chats report different states we keep the most actionable one,
+ * matching the HUD's original precedence: waiting > blocked/stale/failed >
+ * working > starting > queued > completed > cancelled > idle > unknown. A
+ * chat-scoped surface (the header) still reads its own chat_status; this only
+ * supplies the global aggregate.
+ */
+const STATE_PRIORITY: Record<AgentState, number> = {
+  waiting: 0,
+  blocked: 1,
+  stale: 2,
+  failed: 3,
+  working: 4,
+  starting: 5,
+  queued: 6,
+  completed: 7,
+  cancelled: 8,
+  idle: 9,
+  unknown: 10,
+};
+
+// `agent_states` is already normalized by `normalizeChat`; this is only the
+// defensive lookup for the priority comparison.
+function priorityOf(state: string): number {
+  return STATE_PRIORITY[state as AgentState] ?? STATE_PRIORITY.unknown;
+}
+
+export function resolveLiveAgentStates(
+  chats: readonly ChatSummary[],
+): Record<AgentId, ChatAgentLiveState | null> {
+  const result: Record<AgentId, ChatAgentLiveState | null> = {
+    muse: null,
+    claude: null,
+    dsh: null,
+  };
+  for (const chat of chats) {
+    const states = chat.agent_states;
+    if (states == null) {
+      continue;
+    }
+    for (const id of AGENT_IDS) {
+      const next = states[id];
+      if (next == null) {
+        continue;
+      }
+      const current = result[id];
+      const nextRank = priorityOf(next.state);
+      const currentRank = current == null
+        ? Number.POSITIVE_INFINITY
+        : priorityOf(current.state);
+      if (nextRank < currentRank) {
+        result[id] = next;
+      }
+    }
+  }
+  return result;
+}
+
+/** The four capsule states the HUD renders, derived from the shared AgentState. */
+export type HudPresenceState = 'idle' | 'working' | 'waiting' | 'error';
+
+export function hudStateFromAgentState(state: AgentState): HudPresenceState {
+  switch (state) {
+    case 'working':
+    case 'starting':
+      return 'working';
+    case 'waiting':
+      return 'waiting';
+    case 'blocked':
+    case 'stale':
+    case 'failed':
+      return 'error';
+    default:
+      return 'idle';
+  }
+}
 
 /** Two visual styles are enough for the footer: done vs blocked, plus neutral. */
 export type ActivityKind = 'done' | 'blocked' | 'neutral';

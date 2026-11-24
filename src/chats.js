@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { AGENT_STATUS, deriveAgentStatus, deriveMuseStatus } from './agent-status.js';
 import { deriveState } from './state.js';
 import { resolveSender } from './auth.js';
 import { fileRef } from './context.js';
@@ -14,22 +15,6 @@ const SETTINGS_ANNOUNCEMENT_MAX = 4000;
 const CHAT_STATUSES = new Set(['active', 'archived']);
 const CHAT_SENDERS = new Set(['user', 'muse']);
 const AGENTS = new Set(['claude', 'dsh']);
-
-// Real task states mapped to the status words a chat participant shows. The
-// raw engine state is kept next to it so a client never has to guess.
-const AGENT_STATUS = {
-  PENDING: 'pending',
-  STARTING: 'pending',
-  WORKING: 'working',
-  WAITING: 'waiting',
-  BLOCKED: 'blocked',
-  STALE: 'blocked',
-  COMPLETED: 'completed',
-  FAILED: 'failed',
-  CANCELLED: 'cancelled'
-};
-
-const TERMINAL_ORCH = new Set(['COMPLETED', 'FAILED', 'CANCELLED']);
 
 function parseJsonArray(json) {
   try {
@@ -189,50 +174,33 @@ export class ChatService {
   }
 
   // The latest real sub-task of this agent in this chat decides its status.
-  // No sub-task means idle. A terminal status is shown for a short TTL and
-  // then collapses back to idle, so a finished run does not look forever busy.
+  // No sub-task means idle. Derivation lives in one place (agent-status.js) so
+  // chat_status and list_chats cannot disagree.
   agentStatus(chatId, agent) {
-    const task = this.store.latestChatTaskForAgent(chatId, agent);
-    if (!task) return { status: 'idle', state: null, task_id: null, updated_at: null };
-    const state = deriveState(task);
-    if (TERMINAL_ORCH.has(state)) {
-      const ttl = Math.max(0, Number(this.config.chatTerminalStatusTtlMs ?? 60_000));
-      const updated = Date.parse(task.updated_at || task.created_at || '');
-      if (Number.isFinite(updated) && Date.now() - updated >= ttl) {
-        return {
-          status: 'idle',
-          state: null,
-          task_id: null,
-          updated_at: task.updated_at,
-          last_terminal_state: state
-        };
-      }
-    }
-    return {
-      status: AGENT_STATUS[state] ?? 'idle',
-      state,
-      task_id: task.id,
-      updated_at: task.updated_at
-    };
+    return deriveAgentStatus(this.store.latestChatTaskForAgent(chatId, agent), {
+      terminalTtlMs: this.config.chatTerminalStatusTtlMs ?? 60_000
+    });
   }
 
   // Muse is an external process, so "idle" is not evidence that it is alive.
   // Presence comes from its polling/heartbeat lease: a stale lease is offline.
   museStatus(chatId) {
-    const presence = this.store.getMusePresence?.() ?? null;
-    const ttl = Math.max(1000, Number(this.config.museLeaseTtlMs) || 5 * 60 * 1000);
-    const lastSeen = presence ? Date.parse(presence.last_seen_at) : NaN;
-    const online = Number.isFinite(lastSeen) && Date.now() - lastSeen <= ttl;
-    const needsMuse = this.store.chatNeedsMuse(chatId);
+    return deriveMuseStatus({
+      presence: this.store.getMusePresence?.() ?? null,
+      leaseTtlMs: this.config.museLeaseTtlMs,
+      needsMuse: this.store.chatNeedsMuse(chatId),
+      lastMessageAt: this.store.lastChatMessage(chatId)?.created_at ?? null
+    });
+  }
+
+  // One canonical per-agent status map for a chat. Every payload that exposes
+  // live agent status goes through this so the three GUI surfaces read the
+  // same state (P1-10).
+  agentStates(chatId) {
     return {
-      status: !online ? 'offline' : (needsMuse ? 'needs_reply' : 'online'),
-      online,
-      needs_reply: needsMuse,
-      state: null,
-      task_id: null,
-      last_seen_at: presence?.last_seen_at ?? null,
-      lease_expires_at: presence?.lease_expires_at ?? null,
-      updated_at: this.store.lastChatMessage(chatId)?.created_at ?? null
+      muse: this.museStatus(chatId),
+      claude: this.agentStatus(chatId, 'claude'),
+      dsh: this.agentStatus(chatId, 'dsh')
     };
   }
 
@@ -288,11 +256,7 @@ export class ChatService {
       context_version: Number(last?.seq ?? 0),
       paused: false,
       needs_muse: this.store.chatNeedsMuse(chat.chat_id),
-      agents: {
-        muse: this.museStatus(chat.chat_id),
-        claude: this.agentStatus(chat.chat_id, 'claude'),
-        dsh: this.agentStatus(chat.chat_id, 'dsh')
-      },
+      agents: this.agentStates(chat.chat_id),
       participants: this.participants(chat.chat_id),
       deliveries: this.store.deliverySummary(chat.chat_id),
       tasks,
@@ -325,14 +289,21 @@ export class ChatService {
     return {
       chats: chats.map((chat) => {
         const described = this.describe(chat);
+        // P1-10: the list carries the same canonical status objects as
+        // chat_status, so a client (the HUD, the sidebar, the header) never
+        // re-derives an agent's state from a different source. `agents` keeps
+        // the legacy status-word map for older clients.
+        const agentStates = this.agentStates(chat.chat_id);
+        const agents = {
+          muse: agentStates.muse.status,
+          claude: agentStates.claude.status,
+          dsh: agentStates.dsh.status
+        };
         if (!viewer) return {
           ...described,
           needs_muse: this.store.chatNeedsMuse(chat.chat_id),
-          agents: {
-            muse: this.museStatus(chat.chat_id).status,
-            claude: this.agentStatus(chat.chat_id, 'claude').status,
-            dsh: this.agentStatus(chat.chat_id, 'dsh').status
-          }
+          agents,
+          agent_states: agentStates
         };
         // P0-6 backend: the list itself carries the unread state, so a client
         // no longer has to guess from an always-zero last_read_seq.
@@ -350,11 +321,8 @@ export class ChatService {
         return {
           ...described,
           needs_muse: this.store.chatNeedsMuse(chat.chat_id),
-          agents: {
-            muse: this.museStatus(chat.chat_id).status,
-            claude: this.agentStatus(chat.chat_id, 'claude').status,
-            dsh: this.agentStatus(chat.chat_id, 'dsh').status
-          },
+          agents,
+          agent_states: agentStates,
           unread,
           inbox: {
             last_read_seq: lastRead,

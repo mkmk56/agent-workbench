@@ -15,6 +15,7 @@ import {
 import {
   REDACTED, collectLogSecrets, createLogSanitizer, isSensitiveLogKey
 } from './logging.js';
+import { humanTaskTitle } from './text.js';
 
 const asText = (value) => ({
   content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }]
@@ -396,6 +397,10 @@ export function registerTools(server, {
       state: scheduler.statusPayload(task).state,
       created_at: task.created_at,
       updated_at: task.updated_at,
+      // P1-8: clean display title. `summary` keeps the full final result text
+      // for task_status / the detail page; the list must not render the raw
+      // <agent_reply>{…}</agent_reply> envelope.
+      title: humanTaskTitle(task.summary),
       summary: task.summary
     }));
     return asText({ tasks });
