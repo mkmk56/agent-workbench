@@ -1222,3 +1222,16 @@ dsh：
 - **验证**：`npm run typecheck` PASS；`npm test` **165/165 PASS**（新增 `test/toast.test.ts` 6 条、`test/message-entrance.test.ts` 7 条）；`npm run build` PASS；CDP（本地 dist，1440×900 与 1024×768，亮+暗）浅色气泡/暗色回归/toast 堆叠与淘汰/自动消失/路由淡入/按钮时长/reduced-motion/侧栏 32px 全部按上表通过，控制台 0 异常。
 - **证据**：`docs/design/evidence/phase-b-2026-11-25/`（+`phase-b-metrics.json`）、`docs/design/evidence/motion-light-bubbles-2026-11-25/`（+`motion-light-bubbles-metrics.json`）。
 - **未做**：未安装/替换 `app.asar`（只在本地 dist 构建上验证）、未 electron-builder、未 push、未重启引擎；新消息入场没有靠真实群聊新消息触发（选择器有单测、CSS 动画经 CDP 确认）。
+
+## XI 2026-11-25：GUI 追加项 C（像素溶解主题切换）
+
+> 执行：dsh（引擎内任务，未重启引擎、未装 app.asar）；分支 `gui/group-chat-upgrade`，基线 `d2a4e2b`（Phase B + 追加项 A/B）。范围仅 `gui/` 与设计文档，未碰后端 `src/`。
+
+- **落点**：导航轨底部原有主题按钮槽位（不新增入口）。新增 `components/ThemeToggle.tsx`、`lib/useReducedMotion.ts`（ToastStack 的同一 hook 抽出共用，行为不变），`GlobalNav.tsx` 换掉 `AppIconButton`，`brand.css` 新增 §14。
+- **形态**：52×28 胶囊轨道 + 22×22 圆角滑块；亮色白滑块靠右、像素太阳（17 个 2px 方块，`#C2681F`）+ 右上暖橙辉光；暗色半透明滑块靠左、像素月亮（18 个方块，`#CFD8E6`）+ 底部冷蓝辉光。像素图自绘，未复制参考素材。
+- **动效**：旧图标像素按 `(|x−3|+|y−3|)×10ms` 外圈先散、`opacity` 1→0（0–308ms）；336ms 主题翻转 + 滑块 420ms 位移；新图标像素在散开位置无过渡落位后释放回位（enter 354ms→idle 409ms）；辉光 420ms 交叉淡入。逐帧实测整体静止 **708ms（亮→暗）/ 714ms（暗→亮）**，在 700–900ms delight 例外内；只动 transform/opacity、全部为可打断的 transition；无 `transition: all`（唯一 `all` 是 UA 默认 0s）、无 `scale(0)`、无 `ease-in`。
+- **reduced motion**：直接切换，`transition-duration: 1e-05s`、像素 `transform: none`，无位移无溶解（点击后 120ms 内主题已翻转）。
+- **可访问性**：`role="switch"` + `aria-checked`，名称固定「深色模式」（不再按方向换名），`title="切换主题"`，52×28 命中区 + `:focus-visible` 环；Enter 实测可切换且焦点保持。
+- **回归**：Phase B 全页证据重采（阅读列 800、移除按钮 28×28、抽屉 `aria-modal`/0.18s、保存键 70/128/118px、文件页 4 列、说明条 5.06:1 亮 / 5.16:1 暗）与 §6 一致；浅色气泡 fill/名字对比度不变（muse 8.99 / dsh 6.58 / claude 5.45 / user 16.14）；toast 仍最多 3 张（0/−14/−28px、z 10/9/8）、4s 自动消失、reduced-motion 下 `animation: none`；控制台 0 error / 0 exception。
+- **验证**：`npm run typecheck` PASS；`npm test` **165/165 PASS**；`npm run build` PASS（仅既有 chunk 体积告警）。证据 `docs/design/evidence/motion-light-bubbles-2026-11-25/`（新增加 `theme-switch-frames.json`、`motion-regression-check.json`、主题开关亮/暗与 8 张溶解帧、toast 栈截图），Phase B 截图与 metrics 已按最新 dist 重采。
+- **未做**：未安装/替换 `app.asar`、未 electron-builder、未 push、未重启引擎、未改 env/token/Task Scheduler、未删生产数据；未碰后端 `src/`、P1-4 旧版 HUD 行为、Token 层、暗色气泡配色。

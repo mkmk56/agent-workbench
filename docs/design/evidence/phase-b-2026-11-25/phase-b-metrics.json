@@ -1,5 +1,5 @@
 {
-  "captured_at": "2026-11-24T17:08:09.279Z",
+  "captured_at": "2026-11-24T17:48:24.305Z",
   "app": "local build from gui/group-chat-upgrade working tree (dist, 2026-11-25)",
   "pages": {
     "chat-detail": {
@@ -687,7 +687,7 @@
   },
   "themeAfterToggle": "dark",
   "chat_id_used": "e54c1ee1-3348-48e2-a511-46c71e157d0a",
-  "finished_at": "2026-11-24T17:08:49.392Z",
+  "finished_at": "2026-11-24T17:49:05.540Z",
   "exceptions": [],
   "consoleErrors": []
 }

@@ -1,0 +1,315 @@
+{
+  "captured_at": "2026-11-24T17:55:47.038Z",
+  "routes": {
+    "#/chats": {
+      "total": 19,
+      "counts": {
+        "12px": 11,
+        "10px": 3,
+        "14px": 1,
+        "13px": 3,
+        "20px": 1
+      },
+      "tiers": [
+        "10px",
+        "12px",
+        "13px",
+        "14px",
+        "20px"
+      ],
+      "elevenPx": 3,
+      "sixteenPx": 0,
+      "mono": [],
+      "primaryButtons": 1,
+      "stateView": {
+        "h": 94,
+        "centerY": 101,
+        "viewportH": 900
+      },
+      "overflowX": 0
+    },
+    "#/tasks": {
+      "total": 425,
+      "counts": {
+        "12px": 294,
+        "10px": 3,
+        "24px": 1,
+        "13px": 83,
+        "14px": 44
+      },
+      "tiers": [
+        "10px",
+        "12px",
+        "13px",
+        "14px",
+        "24px"
+      ],
+      "elevenPx": 3,
+      "sixteenPx": 0,
+      "mono": [
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        }
+      ],
+      "primaryButtons": 0,
+      "stateView": null,
+      "overflowX": 0
+    },
+    "#/files": {
+      "total": 32,
+      "counts": {
+        "12px": 23,
+        "10px": 3,
+        "24px": 1,
+        "13px": 4,
+        "14px": 1
+      },
+      "tiers": [
+        "10px",
+        "12px",
+        "13px",
+        "14px",
+        "24px"
+      ],
+      "elevenPx": 3,
+      "sixteenPx": 0,
+      "mono": [],
+      "primaryButtons": 1,
+      "stateView": null,
+      "overflowX": 0
+    },
+    "#/discover": {
+      "total": 16,
+      "counts": {
+        "12px": 10,
+        "10px": 3,
+        "24px": 1,
+        "13px": 1,
+        "14px": 1
+      },
+      "tiers": [
+        "10px",
+        "12px",
+        "13px",
+        "14px",
+        "24px"
+      ],
+      "elevenPx": 3,
+      "sixteenPx": 0,
+      "mono": [],
+      "primaryButtons": 0,
+      "stateView": {
+        "h": 184,
+        "centerY": 326,
+        "viewportH": 900
+      },
+      "overflowX": 0
+    },
+    "#/about": {
+      "total": 46,
+      "counts": {
+        "12px": 36,
+        "10px": 3,
+        "24px": 1,
+        "13px": 5,
+        "20px": 1
+      },
+      "tiers": [
+        "10px",
+        "12px",
+        "13px",
+        "20px",
+        "24px"
+      ],
+      "elevenPx": 3,
+      "sixteenPx": 0,
+      "mono": [
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        }
+      ],
+      "primaryButtons": 0,
+      "stateView": null,
+      "overflowX": 0
+    },
+    "#/settings": {
+      "total": 330,
+      "counts": {
+        "12px": 262,
+        "10px": 3,
+        "24px": 1,
+        "13px": 50,
+        "14px": 14
+      },
+      "tiers": [
+        "10px",
+        "12px",
+        "13px",
+        "14px",
+        "24px"
+      ],
+      "elevenPx": 3,
+      "sixteenPx": 0,
+      "mono": [
+        {
+          "cls": "mono dim",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "agent-admin__id",
+          "fs": "12px"
+        },
+        {
+          "cls": "agent-admin__id",
+          "fs": "12px"
+        },
+        {
+          "cls": "agent-admin__id",
+          "fs": "12px"
+        },
+        {
+          "cls": "agent-admin__id",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "mono",
+          "fs": "12px"
+        },
+        {
+          "cls": "agent-admin__chat-id",
+          "fs": "12px"
+        },
+        {
+          "cls": "agent-admin__chat-id",
+          "fs": "12px"
+        }
+      ],
+      "primaryButtons": 0,
+      "stateView": null,
+      "overflowX": 0
+    },
+    "#/inbox": {
+      "total": 532,
+      "counts": {
+        "12px": 477,
+        "10px": 3,
+        "24px": 1,
+        "13px": 51
+      },
+      "tiers": [
+        "10px",
+        "12px",
+        "13px",
+        "24px"
+      ],
+      "elevenPx": 3,
+      "sixteenPx": 0,
+      "mono": [],
+      "primaryButtons": 0,
+      "stateView": null,
+      "overflowX": 0
+    }
+  },
+  "hud": {
+    "left": "104px",
+    "right": 384,
+    "width": 280,
+    "pointerEvents": "none",
+    "position": "fixed",
+    "animation": "none",
+    "inlineLeft": null
+  },
+  "hudAfterLeave": false,
+  "taskDetail": {
+    "href": "#/tasks/c78dd679-3083-4f1b-95ff-68b19b3f583b",
+    "logFs": "12px",
+    "logMaxHeight": "520px",
+    "logResize": "vertical",
+    "wrap": "anywhere",
+    "monoFs": [
+      "12px",
+      "12px",
+      "12px",
+      "12px",
+      "12px",
+      "12px"
+    ],
+    "taskTitle": "任务 #c78dd679"
+  },
+  "exceptions": [],
+  "consoleErrors": []
+}

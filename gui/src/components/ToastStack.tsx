@@ -1,6 +1,7 @@
 import { AlertTriangle, CircleCheck, CircleX, Info, X } from '../ui/icons';
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { dismissToast, getToasts, subscribeToasts, type ToastTone } from '../lib/toast';
+import { useReducedMotion } from '../lib/useReducedMotion';
 
 /**
  * The one authored motion moment of the visual upgrade (DESIGN_PLAN §2/§3,
@@ -39,22 +40,6 @@ const SETTLED_VELOCITY = 2;
  * dropped so no inline transform is written any more.
  */
 const MAX_ENTRANCE_MS = 250;
-
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(
-    () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-  );
-  useEffect(() => {
-    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (query == null) {
-      return;
-    }
-    const onChange = () => setReduced(query.matches);
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
-  }, []);
-  return reduced;
-}
 
 /**
  * Animate one card from +12px to 0 with the spring above. Runs once per mount

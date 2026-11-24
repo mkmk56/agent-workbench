@@ -2152,3 +2152,13 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **验证**：`npm run typecheck` 0 错；`npm test` **165/165**；`npm run build` PASS；CDP 1440×900 / 1024×768 亮+暗全部通过，`overflowX=0`、侧栏 32px、toast 落在视口内（689–989/1024）、控制台 0 error / 0 exception。
 - **证据**：`docs/design/evidence/phase-b-2026-11-25/`、`docs/design/evidence/motion-light-bubbles-2026-11-25/`（各含 metrics JSON）。
 - **约束**：未装/未换 `app.asar`、未 electron-builder、未 push、未重启引擎、未改 env/token/Task Scheduler、未删数据；未碰后端 `src/`、P1-4 旧 HUD 行为、Token 层与暗色气泡色。
+
+## 2026-11-25（周二）· GUI 追加项 C（像素溶解主题切换）
+
+- **落点**：复用导航轨底部原主题按钮槽位（不新增入口）。新增 `gui/src/components/ThemeToggle.tsx`、`gui/src/lib/useReducedMotion.ts`；`GlobalNav.tsx` 用开关替换 `AppIconButton`；`brand.css` 新增 §14（`ToastStack.tsx` 的 `useReducedMotion` 改为共享 hook，行为不变）。
+- **形态**：52×28 轨道 + 22×22 滑块；亮色白滑块靠右 + 像素太阳（17 个 2px 方块，`#C2681F`）+ 右上暖橙静态辉光；暗色半透明滑块靠左 + 像素月亮（18 个方块，`#CFD8E6`）+ 底部冷蓝辉光。像素图标自绘。
+- **动效**：像素按切比雪夫距离 stagger 10ms 外圈先散（0–308/315ms）→ 336/343ms 主题翻转 + 滑块 420ms 位移 → enter 354ms / idle 409ms 后像素释放回位 → 辉光 420ms 交叉；整体静止 **708ms（亮→暗）/ 714ms（暗→亮）**。只动 transform/opacity；无 `transition: all`（唯一 `all` 为 UA 默认 0s）、无 `scale(0)`、无 `ease-in`；reduced-motion 直接切换（1e-05s、无 transform）。
+- **可访问性**：`role="switch"` + `aria-checked`，稳定名称「深色模式」，`title="切换主题"`，52×28 命中区，`:focus-visible` 环；Enter 可切换且焦点保持。
+- **回归**：Phase B 全页证据重采与 §6 一致；浅色气泡 fill/名字对比度不变（8.99/6.58/5.45/16.14）；toast 3 张上限与 4s 自动消失、路由 200ms、按钮 150/70ms 均复测通过；控制台 0 error / 0 exception。
+- **验证**：`npm run typecheck` PASS、`npm test` 165/165、`npm run build` PASS。证据 `docs/design/evidence/motion-light-bubbles-2026-11-25/`（`theme-switch-frames.json`、`motion-regression-check.json`、开关亮/暗 + 8 张溶解帧 + toast 栈）。
+- **约束**：未装/未换 `app.asar`、未 electron-builder、未 push、未重启引擎、未改 env/token/Task Scheduler、未删数据；未碰后端 `src/`、P1-4 旧 HUD、Token 层与暗色气泡配色。

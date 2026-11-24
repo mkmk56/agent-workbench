@@ -6,9 +6,7 @@ import {
   Info,
   LayoutDashboard,
   MessagesSquare,
-  Moon,
   Settings as SettingsIcon,
-  Sun,
   type IconWeight,
 } from '../ui/icons';
 import type { ReactNode } from 'react';
@@ -22,8 +20,8 @@ import appMark from '@brand/source/icon-master.svg';
 import { navigate } from '../lib/router';
 import type { AppTheme } from '../lib/theme';
 import type { AppInfo, EngineStatus, Route } from '../types';
-import { AppIconButton } from '../ui/astryx';
 import { AgentHud } from './AgentHud';
+import { ThemeToggle } from './ThemeToggle';
 
 type NavEntry = {
   key: string;
@@ -178,12 +176,9 @@ export function GlobalNav({
             aria-hidden="true"
           />
         </button>
-        <AppIconButton
-          label={mode === 'light' ? '切换到深色模式' : '切换到浅色模式'}
-          title="切换主题"
-          icon={mode === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-          onClick={onToggleTheme}
-        />
+        {/* Appended item C: the theme entry is now the pixel-dissolve switch;
+            same slot, and a real switch (stable name + aria-checked state). */}
+        <ThemeToggle mode={mode} onToggle={onToggleTheme} />
         {/* P2-12: settings/about carry the same selected treatment as the six
             section entries, so the rail always shows the current section. */}
         <button

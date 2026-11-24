@@ -114,3 +114,45 @@ Toast 的真实生产者（不是演示代码）：任务详情「复制任务 I
 - CDP（本地 dist 构建，1440×900 / 1024×768，亮+暗）：浅色四方气泡 fill/border/名字色与对比度如上表；暗色四方数值与改前一致；1024 侧栏 32px、`overflowX=0`、toast 落在视口内（689–989 / 1024）；控制台 0 异常、0 未捕获异常。
 - 截图：`docs/design/evidence/motion-light-bubbles-2026-11-25/`（亮/暗聊天气泡、混合发送者、toast 堆叠 + 2× 放大、1024 视图）与 `docs/design/evidence/phase-b-2026-11-25/`（Phase B 全页，含 `phase-b-metrics.json`）。
 - 未做（如实记录）：新消息入场没有在真实群聊里靠「真有人发一条」触发过——该行为由 7 条单测锁定选择器、由 CDP 确认 CSS 动画名/时长；弹簧入场是逐帧测量「静止时刻」(271ms)，没有做帧级录屏。
+
+## 10. 追加项 C：像素溶解主题切换（2026-11-25 同日第三批）
+
+依据用户提供的主题切换动效参考（只借鉴动效做法，像素月亮/太阳为本项目自绘，未复制任何素材）。落点是导航轨底部**原有**的主题按钮槽位（不新增入口），组件 `components/ThemeToggle.tsx`（新）+ `styles/brand.css` §14；`ToastStack.tsx` 内的 `useReducedMotion` 抽到 `lib/useReducedMotion.ts` 供两者共用（行为不变），`GlobalNav.tsx` 只把原 `AppIconButton` 换成该开关。
+
+### 10.1 形态与配色
+
+| 部分 | 亮色 | 暗色 |
+|---|---|---|
+| 轨道 | 52×28，`--surface-subtle` `rgb(237,234,226)` + `--border` `rgb(216,213,204)`，圆角 14px | 同尺寸；轨底色为暗面 `--surface-subtle`，边框 `--border` |
+| 滑块 | 22×22，圆角 8px，纯白 + `0 1px 2px rgba(30,33,38,.16)`，靠右（`translateX(24px)`） | 22×22，`rgba(255,255,255,.14)`，靠左（`translateX(0)`） |
+| 图标 | 7×7 像素图 = 17 个 2px 方块（圆盘 + 8 个点状射线），色 `#C2681F` | 月球 18 个 2px 方块（新月，开口朝右上），色 `#CFD8E6` |
+| 辉光 | 右上暖橙 `4px -5px 14px rgba(255,148,72,.45)`，`opacity` 1 | 底部冷蓝 `0 6px 14px rgba(96,148,255,.5)`，`opacity` 1 |
+
+辉光只做在滑块上（静态 `box-shadow`，只用 `opacity` 交叉淡入淡出），不做全页泛光、不用渐变背景。
+
+### 10.2 动效时序（CDP 逐帧 rAF 采样，1440×900，本地 dist）
+
+| 阶段 | 亮→暗 | 暗→亮 |
+|---|---|---|
+| 旧图标像素散开淡出（delay = (|x−3|+|y−3|)×10ms，外圈先走） | 0–308ms，像素 opacity 1→0 | 0–315ms |
+| 主题切换（`<html data-theme>` 翻转，滑块同时开始滑动） | 336ms | 343ms |
+| 新图标像素在散开位置无过渡落位，下一帧释放回位 | enter 354ms → idle 409ms | 同步 |
+| 滑块位移 420ms、辉光 420ms 交叉 | 24px → 0 | 0 → 24px |
+| **整体静止** | **708ms** | **714ms** |
+
+- 总时长落在任务给的 700–900ms delight 例外区间；只动 `transform` / `opacity`，逐步都是 CSS transition，所以连点会从当前位置反打断，不需要重放。
+- 自检：`transition-property` 里出现的 `all` 只有 UA 默认的 `0s`（无动画），脚本判定 `runningTransitionAll=0`；无 `scale(0)`（像素收到 `scale(0.4)`）、无 `ease-in`、无 width/height/top/left 动画。
+- `prefers-reduced-motion: reduce`：直接切换，`transition-duration: 1e-05s`、像素 `transform: none`、无位移无溶解（实测点击后 120ms 内主题已翻转、phase 保持 idle）。
+
+### 10.3 可访问性
+
+- `role="switch"` + `aria-checked`（暗色为 true）；名称**固定**为「深色模式」，状态交给 `aria-checked`，不再按方向在「切换到深色/浅色」之间换名；`title="切换主题"` 仍在键盘 focus 时可见。
+- 命中区 52×28（≥24×24），`:focus-visible` 2px `--accent` 描边；原生 button，Enter 实测可切换且焦点保持。
+
+### 10.4 回归（同一份 dist 上重跑）
+
+- Phase B 全页证据重采：`phase-b-metrics.json` 各项与 §6 一致（阅读列 800、成员移除 28×28、头像 `rgb(30,33,38)`、抽屉 `aria-modal` + `panel-in-right 0.18s`、保存键 70/128/118px、文件页 4 列 + 下拉、说明条 5.06:1 亮 / 5.16:1 暗、任务 40/200 分页），`overflowX=0`，控制台 0 error / 0 exception。
+- 追加项 A 未受影响：浅色四方气泡 fill 与 §7 表逐项相同，名字在填充上 muse 8.99 / dsh 6.58 / claude 5.45 / user 16.14（≥4.5）。
+- 追加项 B 未受影响：路由 `route-fade-in 0.2s`、按钮 0.15s+0.07s；连点 4 次复制 → 栈内 3 张（0/−14/−28px、z 10/9/8、300px 宽、圆角 20、min-height 64），4s 后自动消失为 0；reduced-motion 下路由/气泡/消息条目 `animation-name: none`。
+- 证据：`docs/design/evidence/motion-light-bubbles-2026-11-25/` 新增 `1440x900-{light,dark}-06-theme-toggle.png`、`zoom-{light,dark}-theme-toggle.png`、`zoom-theme-dissolve-168/239/309/391/446/540/661/806ms.png`、`theme-switch-frames.json`（两个方向逐帧数据 + reduced-motion + 键盘）、`1440x900-light-07-toast-stack.png` 与 `motion-regression-check.json`。
+- 未做：没有录屏；溶解帧是单次切换的连拍（截图本身约 70ms 开销，文件名按实测落点命名，目标点记在 JSON 的 `dissolveFrameTimings`）。

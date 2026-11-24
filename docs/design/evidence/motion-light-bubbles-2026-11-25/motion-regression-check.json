@@ -1,0 +1,128 @@
+{
+  "captured_at": "2026-11-24T17:51:40.149Z",
+  "theme": null,
+  "routeFade": {
+    "name": "route-fade-in",
+    "duration": "0.2s",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+  },
+  "buttonMotion": {
+    "property": "background-color, border-color, box-shadow, color, transform",
+    "duration": "0.15s, 0.15s, 0.15s, 0.15s, 0.07s",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1)"
+  },
+  "taskHref": "#/tasks/c78dd679-3083-4f1b-95ff-68b19b3f583b",
+  "toastStack": {
+    "stack": true,
+    "count": 3,
+    "rows": [
+      {
+        "i": 0,
+        "title": "任务 ID 已复制",
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "zIndex": "10"
+      },
+      {
+        "i": 1,
+        "title": "任务 ID 已复制",
+        "transform": "matrix(0.96, 0, 0, 0.96, 0, -14)",
+        "zIndex": "9"
+      },
+      {
+        "i": 2,
+        "title": "任务 ID 已复制",
+        "transform": "matrix(0.92, 0, 0, 0.92, 0, -28)",
+        "zIndex": "8"
+      }
+    ],
+    "rects": [
+      {
+        "top": 796,
+        "bottom": 880,
+        "w": 300
+      },
+      {
+        "top": 784,
+        "bottom": 864,
+        "w": 288
+      },
+      {
+        "top": 771,
+        "bottom": 849,
+        "w": 276
+      }
+    ],
+    "cardRadius": "20px",
+    "cardMinHeight": "64px",
+    "inViewport": true
+  },
+  "toastAfterAutoDismiss": {
+    "remaining": 0
+  },
+  "lightBubbles": {
+    "theme": "light",
+    "pageBg": "rgb(245, 243, 238)",
+    "rows": [
+      {
+        "sender": "muse",
+        "fill": "rgb(233, 227, 214)",
+        "border": "rgb(209, 201, 182)",
+        "borderStyle": "solid",
+        "fillOnPage": 1.15,
+        "borderOnPage": 1.49,
+        "nameColor": "rgb(51, 58, 67)",
+        "nameOnFill": 8.99
+      },
+      {
+        "sender": "dsh",
+        "fill": "rgb(226, 235, 243)",
+        "border": "rgb(182, 200, 217)",
+        "borderStyle": "solid",
+        "fillOnPage": 1.09,
+        "borderOnPage": 1.55,
+        "nameColor": "rgb(47, 85, 110)",
+        "nameOnFill": 6.58
+      },
+      {
+        "sender": "claude",
+        "fill": "rgb(247, 227, 210)",
+        "border": "rgb(224, 191, 163)",
+        "borderStyle": "solid",
+        "fillOnPage": 1.12,
+        "borderOnPage": 1.56,
+        "nameColor": "rgb(138, 74, 43)",
+        "nameOnFill": 5.45
+      },
+      {
+        "sender": "user",
+        "fill": "rgb(255, 255, 255)",
+        "border": "rgb(216, 213, 204)",
+        "borderStyle": "solid",
+        "fillOnPage": 1.11,
+        "borderOnPage": 1.32,
+        "nameColor": "rgb(30, 33, 38)",
+        "nameOnFill": 16.14
+      }
+    ]
+  },
+  "reducedMotion": {
+    "matches": true,
+    "route": {
+      "name": "none",
+      "duration": "1e-05s",
+      "transition": "1e-05s"
+    },
+    "bubble": {
+      "name": "none",
+      "duration": "1e-05s",
+      "transition": "1e-05s"
+    },
+    "msg": {
+      "name": "none",
+      "duration": "1e-05s",
+      "transition": "1e-05s"
+    }
+  },
+  "exceptions": [],
+  "consoleErrors": []
+}
