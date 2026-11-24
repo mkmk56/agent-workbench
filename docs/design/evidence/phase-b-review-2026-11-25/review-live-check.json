@@ -1,0 +1,186 @@
+{
+  "captured_at": "2026-11-24T18:36:35.194Z",
+  "chatId": "e54c1ee1-3348-48e2-a511-46c71e157d0a",
+  "at1440": {
+    "welcome": {
+      "vw": 1440,
+      "vh": 900,
+      "h2": "群聊",
+      "recentCards": 0,
+      "recentTitles": [],
+      "meta": null,
+      "overflowX": 0
+    },
+    "filesLight": {
+      "cols": 4,
+      "cardCount": 2,
+      "picker": true,
+      "oldColumn": false,
+      "overflowX": 0
+    },
+    "about": {
+      "h1": "关于 Agent Workbench",
+      "visible": true,
+      "font": "24px",
+      "museLine": "Muse 是内置协调 Agent：读消息、拆任务并分配给 Claude 与 dsh。",
+      "selectedNav": "帮助（关于）"
+    },
+    "chatLight": {
+      "readingWidth": 800,
+      "readingMax": "800px",
+      "msgs": 149,
+      "bubbles": [
+        {
+          "fill": "rgb(233, 227, 214)",
+          "border": "rgb(209, 201, 182)",
+          "bw": "1px",
+          "bs": "solid"
+        },
+        {
+          "fill": "rgb(233, 227, 214)",
+          "border": "rgb(209, 201, 182)",
+          "bw": "1px",
+          "bs": "solid"
+        },
+        {
+          "fill": "rgb(233, 227, 214)",
+          "border": "rgb(209, 201, 182)",
+          "bw": "1px",
+          "bs": "solid"
+        },
+        {
+          "fill": "rgb(226, 235, 243)",
+          "border": "rgb(182, 200, 217)",
+          "bw": "1px",
+          "bs": "solid"
+        }
+      ],
+      "overflowX": 0
+    },
+    "drawer": {
+      "open": true,
+      "ariaModal": "true",
+      "role": "dialog",
+      "animation": "panel-in-right 0.18s",
+      "focusInside": true,
+      "removeW": 28,
+      "removeH": 28,
+      "avatarBg": "rgb(30, 33, 38)",
+      "avatarColor": "rgb(245, 243, 238)",
+      "avatarText": "U",
+      "identityColored": false
+    },
+    "drawerClose": {
+      "closed": true,
+      "focusBackOnTrigger": true,
+      "active": "chat-header__members-btn"
+    },
+    "settingsLight": {
+      "primaries": [
+        {
+          "text": "保存描述与公告",
+          "w": 128,
+          "top": 511,
+          "bottom": 539,
+          "inViewport": true
+        },
+        {
+          "text": "创建邀请码",
+          "w": 103,
+          "top": 1305,
+          "bottom": 1333,
+          "inViewport": false
+        }
+      ],
+      "saveButtons": [
+        {
+          "text": "保存群名",
+          "cls": "btn-secondary btn-sm",
+          "w": 70,
+          "h": 28
+        },
+        {
+          "text": "保存描述与公告",
+          "cls": "btn-primary btn-sm",
+          "w": 128,
+          "h": 28
+        },
+        {
+          "text": "在群聊里增删成员",
+          "cls": "btn-ghost btn-sm",
+          "w": 118,
+          "h": 28
+        },
+        {
+          "text": "保存分类",
+          "cls": "btn-secondary btn-sm",
+          "w": 70,
+          "h": 28
+        },
+        {
+          "text": "创建邀请码",
+          "cls": "btn-primary btn-sm",
+          "w": 103,
+          "h": 28
+        },
+        {
+          "text": "刷新",
+          "cls": "btn-ghost btn-sm",
+          "w": 66,
+          "h": 28
+        },
+        {
+          "text": "刷新",
+          "cls": "btn-ghost btn-sm",
+          "w": 66,
+          "h": 28
+        }
+      ],
+      "wakeMetaDisplay": "grid",
+      "overflowX": 0
+    },
+    "dark": {
+      "theme": "dark",
+      "bubbles": [
+        {
+          "fill": "rgb(27, 29, 32)",
+          "border": "rgb(46, 50, 55)"
+        },
+        {
+          "fill": "rgb(27, 29, 32)",
+          "border": "rgb(46, 50, 55)"
+        },
+        {
+          "fill": "rgb(27, 29, 32)",
+          "border": "rgb(46, 50, 55)"
+        }
+      ],
+      "bodyBg": "rgb(9, 10, 11)"
+    }
+  },
+  "at1024": {
+    "chatLight": {
+      "vw": 1024,
+      "vh": 768,
+      "sidebarWidth": 32,
+      "readingWidth": 800,
+      "overflowX": 0,
+      "theme": "light"
+    },
+    "settingsLight": {
+      "overflowX": 0,
+      "wakeMetaCols": "71.9062px 278.094px"
+    },
+    "filesLight": {
+      "cols": 2,
+      "overflowX": 0
+    }
+  },
+  "final": {
+    "theme": "light",
+    "href": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a/settings",
+    "vw": 1008,
+    "vh": 729
+  },
+  "console": []
+}

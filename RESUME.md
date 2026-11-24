@@ -1258,3 +1258,18 @@ dsh：
 - **schema v9（生产库快照实跑）**：用 `VACUUM INTO` 取生产库一致性快照（848 MB、logs 1,418,011 行、wake_events 108 行）后打开：v8 → v9 自动迁移，`throttle_reason` 列与 `idx_wake_events_throttle_replay` 索引补齐，六张表行数完全不变，`quick_check ok`，耗时 1.33 s。**部署提示**：当前生产库仍是 v8（引擎未重启，修复尚未生效），重启后首次启动即执行本次已验证的迁移；5 条修复前遗留的 `throttled` 行 `throttle_reason` 为 NULL，不会被重放（符合预期）。
 - **验证**：后端 `npm run typecheck` 60/0；`npm test` **161/162**，唯一失败仍为既有 P0-1 `security-isolation` TEMP 路径环境项。探针在 `workspace/dsh-xr2/`（gitignored）。
 - **约束核对**：只读 + 测试验证；仅追加本文件与 `DAILY_LOG.md`；未改业务代码、未安装/替换 `app.asar`、未 push、未重启引擎；生产库只做只读快照，未写生产数据。
+
+## XIV 2026-11-25：交叉评审 前端 Phase B + 动效 + 主题切换（d2a4e2b / 51c013c / c355284）
+
+> 执行：claude（引擎内评审任务，只读 + 测试验证）；仓库 `C:\Claude\agent-workbench`，分支 `gui/group-chat-upgrade`，HEAD `c355284`。评审对象 `d2a4e2b`（Phase B + 浅色气泡 + 动效）、`51c013c`（像素溶解主题切换）、`c355284`（仅文档回滚记录）。`gui/src` 自 `c355284` 起无后续改动。**总 verdict：PASS**（一项非阻断时序观察，见末尾）。
+
+- **P2 逐项 PASS**：P2-1 说明条 live 5.06:1（亮）/ 5.16:1（暗）；P2-2 关于页「本地 v0.1.0 · 远端 尚未检查 · 频道 稳定」，不再同时宣称 0.2.0 最新；P2-3 文件页 1440 下 4 列、群聊改工具条下拉、原 240px 侧列已移除、卡片动作一行；P2-4 `.content` 为 flex 列、空态居中（discover centerY 326/900=36%）；P2-5 按审计「本阶段记录、不强制实现」未做窗口化；P2-6 任务表首屏 40 行 +「显示更多 40 条」；P2-7 日志 live 12px / `max-height 520px` / `resize:vertical` / `overflow-wrap:anywhere`，并有 all/out/warn/system 筛选、搜索、复制日志；P2-8 三级按钮，保存键 70/128/118px 紧凑，1440 视口内每屏 1 个 primary（邀请码 primary 在 y≈1305，折叠外）；P2-9 关于页可见 h1（24px）且唯一；P2-10 抽屉 `aria-modal="true"`、180ms transform/opacity、Tab 圈定、Esc 关闭、焦点归还触发按钮，头部「…」菜单键盘完整；P2-11 `.chat-reading` live 800px；P2-12 设置/关于有 `is-selected` + `aria-current="page"`；P2-13 统一 `EmptyState`/`LoadingState`（7 处引用）；P2-14 头像 `--avatar-ink` 中性底（live `rgb(30,33,38)` / `rgb(245,243,238)`），不再消费引擎身份色，移除键 28×28。
+- **浅色气泡 PASS**：live 四方 fill/border 分别为 muse `#E9E3D6`/`#D1C9B6`、claude `#F7E3D2`/`#E0BFA3`、dsh `#E2EBF3`/`#B6C8D9`、user `#FFFFFF`/`#D8D5CC`，均 1px solid；名字色对比度 8.99 / 5.45 / 6.58 / 16.14（≥4.5:1）。暗色 token 与 `bf0ef7d` 逐字节一致，live 仍为 `#1B1D20` 等；失败态排除、撤回态保留虚线。
+- **动效 PASS**：Toast 常量 380/34/1、最多 3、peek 14、gap 10、退出 220ms `cubic-bezier(0.4,0,1,1)` +X60、4s 自动消失（`lib/toast.ts` + 单测 + 现有证据）；新消息入场 170ms 且仅追加到尾部的行触发（`message-entrance` 7 单测）；路由淡入 live 50ms 时 opacity 0、350ms 时 1（`route-fade-in 0.2s`）；按钮 150ms 颜色 / 70ms active `scale(0.98)`；发送/加载 opacity 脉冲；HUD 状态 180ms。无 `transition: all`、无 `scale(0)`、无 `ease-in`（新增部分）；各段均有 `prefers-reduced-motion` 覆写。
+- **主题切换 PASS**：live 亮→暗 flip 342ms、暗→亮 331ms，像素数 18/17、滑块 0↔24px、冷/暖辉光互换；`role="switch"` + `aria-checked`，焦点保持。reduced-motion 用全新会话（模拟媒体 + reload）复验：点击后 120ms 内主题已翻转、phase idle、`transition-duration: 1e-05s`、像素 `transform: none`。
+- **c355284 回滚核查**：回滚的是「主题切换时页面背景颜色淡入」（追加项 C 第 4 步），**不是**路由淡入；路由淡入仍存在并 live 验证通过。回滚理由（全页颜色过渡把主线程卡约 2s）与本次观察一致——主题翻转本身就有约 160ms 的重渲染停顿，颜色过渡放大后回退合理，不影响验收。
+- **P1-4 旧版 HUD 未动**：`bf0ef7d..HEAD` 对 HUD 仅新增状态 key 与 180ms 状态淡入；悬浮卡 live 仍 `left:104px`、`pointer-events:none`、无延迟/重定位逻辑。
+- **验证**：`npm run typecheck` PASS；`npm test` **165/165 PASS**；`npm run build` PASS（仅既有 chunk 体积告警）。CDP 在运行中的本地 `gui/dist`（9222）以 `Emulation.setDeviceMetricsOverride` 实测 1440×900 与 1024×768、亮+暗：无横向溢出、控制台 0 error / 0 exception。独立证据与 live 指标：`docs/design/evidence/phase-b-review-2026-11-25/`。
+- **观察（非阻断）**：主题切换用 `transitionend` 端到端实测静止在 **913ms（暗→亮）/ 930ms（亮→暗）**，略高于 900ms 上限，也高于文档的 708/714ms（后者疑似只统计像素阶段，未计滑块/辉光）。功能与观感无问题；若要严格落在 700–900ms，可把滑块 420ms 缩到 ~380ms 或缩短 idle 延时，或把验收口径改成「像素阶段 700–900ms」。Toast 未再经 UI 独立触发（现有真实生产者都会写剪贴板/下载文件），以单测 + 代码常量 + dsh 证据核对。
+- **约束核对**：只读 + 测试验证；仅追加本文件、`DAILY_LOG.md` 与评审证据；未改业务代码，未安装/替换 `app.asar`、未 electron-builder、未 push、未重启引擎；未碰后端 `src/`、Token 层、暗色气泡配色、P1-4 HUD。
+- **回执说明**：群结论卡被 epoch 3 的消息预算挡住（`reached the agent message budget (20)`），未能在群里发出；以本节与 task_status 为准。

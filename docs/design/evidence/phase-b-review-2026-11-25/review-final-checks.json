@@ -1,0 +1,93 @@
+{
+  "welcome": {
+    "vw": 1440,
+    "vh": 900,
+    "h2": "群聊",
+    "desc": "从左侧选择一个群聊，或新建一个。Muse 会读消息、拆任务并分配给 Claude 与 dsh。",
+    "recentCards": 4,
+    "recentTitles": [
+      "Muse 派发7 分钟前[交叉评审 · 前端 Phase B + 动效 ",
+      "Phase6 验收 TestB 交叉核查 08:15:482 天前[D1",
+      "Phase6 验收 TestI UI 13:37:562 天前compo",
+      "Phase6 验收 TestI UI 13:30:572 天前[dsh "
+    ],
+    "meta": "23 个群聊 · 完整列表在左侧",
+    "actionText": "新建群聊",
+    "overflowX": 0
+  },
+  "discoverLight": {
+    "theme": "light",
+    "color": "rgb(95, 101, 110)",
+    "bg": "rgb(232, 239, 243)",
+    "fs": "12px",
+    "icon": "rgb(74, 106, 128)",
+    "text": "仅本机可见，不对外发布。本页只读：GUI 不代 Agent ",
+    "contrast": "5.06"
+  },
+  "discoverDark": {
+    "theme": "dark",
+    "color": "rgb(146, 152, 161)",
+    "bg": "rgb(28, 40, 51)",
+    "fs": "12px",
+    "icon": "rgb(107, 140, 168)",
+    "text": "仅本机可见，不对外发布。本页只读：GUI 不代 Agent ",
+    "contrast": "5.16"
+  },
+  "tasks": {
+    "rows": 40,
+    "showMore": "显示更多 40 条",
+    "totalText": null,
+    "overflowX": 0
+  },
+  "taskDetail": {
+    "href": "#/tasks/a8068ac3-535a-46ea-a0d8-361af98d2f03",
+    "log": {
+      "fs": "12px",
+      "maxHeight": "520px",
+      "resize": "vertical",
+      "wrap": "anywhere"
+    }
+  },
+  "aboutCopy": {
+    "local": "本地版本"
+  },
+  "aboutUpdateText": "本地版本\n0.1.0\n构建类型\n开发构建（Vite）\n平台\nWindows · x64\nElectron\n44.11.3\nNode\n24.22.2\nChromium\n152.0.7977.169\n更新源\nGitHub Releases（仅打包版可用）\n更新\n\n打包版启动后自动检查 GitHub Releases，也可手动检查。更新由 electron-updater 下载，并通过 NSIS 静默安装；开发构建不检查更新。\n\n安装包暂未签名，首次运行可能触发 Windows SmartScreen 提示。\n\n仅打包版可用\n检查更新\n\n本地 v0.1.0 · 远端 尚未检查 · 频道 稳定（stable）\n\n开发构建不检查更新；请使用打包版本验证更新流程。\n\n许可与第三方\n\nAgent Workbench 以 MIT 许可证发布。界面组件基于 Astryx（MIT）；品牌图标与字标为项目资产，",
+  "aboutLocalVersion": {
+    "label": "本地版本",
+    "value": "0.1.0"
+  },
+  "settleLightToDark": {
+    "start": "light",
+    "end": "dark",
+    "flipAtMs": 329,
+    "lastPixelActivityMs": 771,
+    "lastThumbMoveMs": 902,
+    "finalPhase": "idle"
+  },
+  "settleDarkToLight": {
+    "start": "dark",
+    "end": "light",
+    "flipAtMs": 331,
+    "lastPixelActivityMs": 824,
+    "lastThumbMoveMs": 907,
+    "finalPhase": "idle"
+  },
+  "routeFade": {
+    "at50ms": {
+      "name": "route-fade-in",
+      "dur": "0.2s",
+      "opacity": "0"
+    }
+  },
+  "routeFadeAt350": {
+    "opacity": "1",
+    "anim": "route-fade-in"
+  },
+  "final": {
+    "theme": "light",
+    "href": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a",
+    "vw": 1008,
+    "vh": 729
+  },
+  "console": []
+}

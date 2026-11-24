@@ -2183,3 +2183,17 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **schema v9**：生产库 `VACUUM INTO` 快照（848 MB / logs 141.8 万行）实跑 v8→v9：列+索引补齐、行数不变、`quick_check ok`、1.33 s。生产库当前仍 v8，引擎重启后才生效。
 - **验证**：`npm run typecheck` 60/0；`npm test` 161/162（唯一失败为既有 P0-1 环境项）。探针 `workspace/dsh-xr2/`（gitignored）。
 - **约束**：只读 + 测试；仅改 RESUME/DAILY_LOG；未碰业务代码、app.asar、push、引擎重启与生产数据（仅只读快照）。
+
+## 2026-11-25（周二）· 交叉评审 前端 Phase B + 动效 + 主题切换（d2a4e2b / 51c013c / c355284）
+
+- **总 verdict：PASS**（一项非阻断时序观察）。只读 + 测试验证，仅追加 RESUME/DAILY_LOG 与评审证据；HEAD `c355284`，`gui/src` 其后无改动。
+- **P2 全项 PASS**：1 对比度 5.06/5.16；2 版本文案本地/远端/频道一致；3 文件页 1440 四列 + 下拉、无旧侧列；4 flex 列 + 空态居中；5 按审计仅记录；6 40 行 + 显示更多；7 日志 12px/520px/resize/anywhere + 筛选/搜索/复制；8 三级按钮、视口内单 primary；9 可见 h1 24px；10 抽屉 aria-modal/180ms/焦点圈定/归还 + 菜单键盘；11 阅读列 800；12 导航选中态；13 统一状态组件；14 中性头像 + 28×28 移除键。
+- **浅色气泡**：四方浅底 + 1px 细边，名字对比度 8.99 / 5.45 / 6.58 / 16.14；暗色 token 逐字节未变。
+- **动效**：Toast 380/34/1、3 张、peek 14、gap 10、220ms 右滑退出、4s 自动消失；新消息 170ms 仅尾部追加；路由淡入 live 200ms；按钮 150/70ms；脉冲；HUD 180ms；无 transition:all / scale(0) / ease-in；reduced-motion 全覆盖。
+- **主题切换**：亮→暗 / 暗→亮 live flip 342/331ms，像素散开重组、辉光互换；reduced-motion 全新会话点击后 120ms 内翻转、无位移。
+- **c355284 回滚**：回滚的是主题切换的「页面背景颜色淡入」，不是路由淡入；路由淡入仍在且 live 通过。回滚理由成立（全页颜色过渡主线程约 2s；本次主题翻转本身已有约 160ms 停顿时可佐证）。
+- **P1-4**：HUD 旧行为未动（left 104px、pointer-events none），仅新增状态淡入。
+- **验证**：`npm run typecheck` PASS；`npm test` 165/165；`npm run build` PASS；CDP 9222 实测 1440×900 / 1024×768 亮+暗，0 溢出、0 error / 0 exception。证据 `docs/design/evidence/phase-b-review-2026-11-25/`。
+- **观察（非阻断）**：主题切换 `transitionend` 端到端 913/930ms，略超 900ms 且高于文档 708/714（后者疑似只算像素阶段）；建议缩滑块时长或修正验收口径。Toast 未经 UI 独立触发（避免写剪贴板），以单测/常量/证据核对。
+- **约束**：只读 + 测试；未改业务代码、未装/换 app.asar、未 push、未重启引擎；未碰后端 src/、Token 层、暗色气泡配色、P1-4。
+- **回执**：群结论卡被 epoch 3 消息预算挡住（20 条上限），未发出；verdict 以 RESUME 本节与 task_status 为准。
