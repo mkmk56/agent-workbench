@@ -2133,3 +2133,11 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - HUD（P1-4 回撤）：`left:104px`、无 inline left、无动画、`pointer-events:none`；指针进入 100ms 即出现，离开 80ms 仍在、400ms 消失（150ms 隐藏）——旧行为确认。
 - 待引擎重启后复验：P1-8 任务标题仍为 `<agent_reply>{...}` JSON；P1-10 状态收敛属后端。本任务未重启引擎，未标 PASS。
 - 约束：未 push、未改 env/GUI token/Task Scheduler、未删数据、未碰 D3/D4/D5；日志无 token 明文。截图 `docs/design/evidence/phase-a-deploy-2026-11-24/`。
+
+## 2026-11-25（周二）· Phase 6 遗留后端缺陷 D3/D4/D5 收尾
+
+- **D3**：`src/messages.js` `_routeFinishedTask` 增加 `(task_id, chat_id)` 去重；agent 已用 `send_chat_message`（无 `reply_to`）答复后不再自动补发 summary，origin 标记 answered。
+- **D4**：`src/wake.js` 新增 `replayThrottled()`（`_sweep` 调用）；`wake_events.throttle_reason`（schema v9）区分 min_interval 与日配额，min-interval 节流在窗口过后重放，日配额不重放；后者已达成的后续 run 会把旧事件标 merged。
+- **D5**：`src/store.js` `appendLog` 捕获 `logs(task_id,seq)` UNIQUE 冲突并回退到原子 `INSERT ... SELECT MAX(seq)+1`，不再崩溃且不丢日志。
+- **测试**：新增 D3/D5（`test/phase6-defects.test.js`）与 D4（`test/rea-phase3.test.js`）回归；schema 版本断言 8→9。后端 typecheck 60/0；npm test **161/162**，仅既有 P0-1 TEMP 环境项失败。
+- **约束**：仅改后端 src/test/docs；未碰 gui/、app.asar、引擎重启、env/token/Task Scheduler、生产数据；未 push。

@@ -1569,8 +1569,21 @@ export class MessageService {
       return;
     }
 
-    const parsed = parseAgentReply(task.summary);
     const replyChatId = origin.chat_id ?? chatId ?? null;
+    // D3: an agent may answer with send_chat_message without echoing reply_to,
+    // so taskReplyFrom (which matches reply_to) sees no answer and the engine
+    // posts the task summary a second time. One task speaks at most once in
+    // the origin chat: if it already posted there, its conclusion is in the
+    // stream and a second copy is pure noise.
+    if (replyChatId
+      && this.store.listMessages({ taskId, chatId: replyChatId, limit: 1 }).length > 0) {
+      this.store.updateMessage(origin.id, { status: 'answered' });
+      this.store.appendLog(taskId, 'system',
+        `message ${origin.id} already answered by this task in chat ${replyChatId}; no auto-reply`);
+      return;
+    }
+
+    const parsed = parseAgentReply(task.summary);
     // Legacy agents may still put host paths in <agent_reply>.files. In a chat
     // only real file_ids are accepted; paths are dropped instead of failing the
     // whole auto-reply.

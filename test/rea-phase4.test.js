@@ -84,7 +84,7 @@ test('Phase 4 migration adds kind/settings with a backup, preserves data and is 
   try {
     const dbPath = join(dir, 'workbench.db');
     store = new Store(dbPath, dir);
-    assert.equal(store.schemaVersion(), 8);
+    assert.equal(store.schemaVersion(), 9);
     const chatId = seedChat(store, { id: 'chat-mig' });
     const now = new Date().toISOString();
     store.insertChatMessageBundle({
@@ -109,7 +109,7 @@ test('Phase 4 migration adds kind/settings with a backup, preserves data and is 
 
     const backupDir = join(dir, 'backups');
     const first = runMigration({ dbPath, dataDir: dir, backupDir });
-    assert.equal(first.schema_version, 8);
+    assert.equal(first.schema_version, 9);
     assert.ok(existsSync(first.backup_path), 'a pre-migration snapshot exists');
     assert.match(first.backup_path, /\.pre-rea-phase4-/);
     assert.deepEqual(first.columns, { messages: ['kind'], chats: ['settings'] });
@@ -125,7 +125,7 @@ test('Phase 4 migration adds kind/settings with a backup, preserves data and is 
 
     // Re-running must not touch data and must not add a second ledger row.
     const second = runMigration({ dbPath, dataDir: dir, backupDir, backup: false });
-    assert.equal(second.schema_version, 8);
+    assert.equal(second.schema_version, 9);
     assert.equal(second.counts.messages, 1);
     assert.equal(second.counts.chats, 1);
     store = new Store(dbPath, dir);

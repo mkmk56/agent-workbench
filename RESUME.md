@@ -1198,3 +1198,14 @@ dsh：
 - **待引擎重启后复验（未标 PASS）**：P1-8 任务列表仍出现 `<agent_reply>{...}` 原始 JSON 标题（任务页 200 条中抽样 5 条），P1-10 三处 Agent 状态收敛属后端改动；本任务按约束未重启引擎，需 Muse 在引擎外部重启后复验。当前 presence 探针为 4 个在线点 / 0 个离线点，仅作记录。
 - **操作说明**：为让安装版独占 9222，关闭了先前由 `gui/` 本地 dev 构建占用的 Electron GUI（非引擎）；随后用 `Agent Workbench.exe --remote-debugging-port=9222 --remote-allow-origins=*` 启动安装版。
 - 约束核对：未 push、未重启引擎、未改 `engine.env`/GUI token/Task Scheduler、未删生产数据、未碰 D3/D4/D5、输出无 token 明文。
+
+## IX 2026-11-25：Phase 6 遗留后端缺陷 D3/D4/D5 收尾修复
+
+> 执行：Claude（引擎内任务，未重启引擎）；分支 `gui/group-chat-upgrade`，基线 HEAD `5b9b309`（未 push）。范围仅后端 `src/`、`test/` 与文档；`gui/` 由 dsh 并行修改，本任务未触碰。
+
+- **D3 重复 summary 已修**：`src/messages.js` `_routeFinishedTask` 在 `taskReplyFrom`（按 `reply_to` 匹配）之外，新增 `(task_id, chat_id)` 去重——同一任务在 origin 群已发过任意消息（含不带 `reply_to` 的 `send_chat_message`）就标记 origin `answered`、记录 `already answered by this task ... no auto-reply` 并跳过 auto-summary。回归：`test/phase6-defects.test.js` 新增 D3 用例。
+- **D4 wake throttle 吞重试已修**：`src/wake.js` 新增 `replayThrottled()`，由 `_sweep()` 每轮调用；`wake_events` 新增 `throttle_reason` 列（schema v9，store 迁移 9）。仅重放 `throttle_reason='min_interval'` 的事件：窗口未到继续 `throttled`，窗口过后重新走 `_handle` 的全部门禁（开关、活跃任务、日配额）；若后续事件已把该 agent 带入运行则标记 `merged`，避免冗余 run。日配额节流不重放（窗口是自然日）。回归：`test/rea-phase3.test.js` 新增 D4 用例。
+- **D5 logs 主键冲突崩溃已修**：`src/store.js` `appendLog` 捕获 `logs(task_id, seq)` 的 UNIQUE 冲突（`errcode 1555` / 消息匹配），回退到单条 `INSERT ... SELECT COALESCE(MAX(seq),0)+1`——SQLite 对整条语句持写锁，重试不会再撞同一 seq；日志行不丢、进程不退出。非 logs 冲突仍照常抛出。回归：`test/phase6-defects.test.js` 新增双 `Store` 并发写用例。
+- **schema 版本断言同步**：v9 使当前版本从 8 升到 9，更新 `rea-phase2/3/4/5`、`refactor-p1` 中“当前 schema 版本”断言（历史 v7/v8 ledger 行数与 inverse 断言不变）。
+- **验证**：后端 `npm run typecheck` 60 文件 0 失败；`npm test` **161/162**，唯一失败为既有环境性 P0-1 `security-isolation` TEMP 路径断言（与本次改动无关，改动前即失败）。未跑 GUI 测试（dsh 并行范围）。
+- **约束核对**：未安装/替换 `app.asar`、未 electron-builder、未 push、未重启引擎；未改 `engine.env`/GUI token/Task Scheduler；未删生产数据；未碰 P1-4 回撤、Token 层与 `gui/`。

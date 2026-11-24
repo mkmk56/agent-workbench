@@ -483,12 +483,69 @@ export class WakeService extends EventEmitter {
 
   _throttle(row, reason, extra = {}) {
     this.store.updateWakeEvent(row.id, {
-      status: WAKE_STATUS.THROTTLED, updated_at: this.now()
+      status: WAKE_STATUS.THROTTLED, throttle_reason: reason, updated_at: this.now()
     });
     this._log('wake_throttled', {
       event_id: row.id, agent_id: row.agent_id, chat_id: row.chat_id,
       kind: row.kind, reason, ...extra
     });
+  }
+
+  // D4: min-interval throttling used to swallow an event forever: a recovery
+  // message that arrived five minutes after the previous run was marked
+  // `throttled` and no later code path ever looked at it again. Re-evaluate
+  // those events once the interval has elapsed. `_handle` re-applies every
+  // gate (switch, active run, caps), so a replay cannot bypass the design's
+  // limits; it only stops a short window from becoming a permanent drop.
+  // Daily-cap throttles are deliberately excluded: their window is the local
+  // day, not a few minutes.
+  replayThrottled() {
+    if (!this.enabled) return 0;
+    const minInterval = Math.max(0, num(this.config.wakeMinIntervalMs, 10 * 60 * 1000));
+    if (minInterval <= 0) return 0;
+    const now = this.now();
+    // An event becomes eligible at most one interval after it was recorded;
+    // the extra sweep span tolerates a delayed sweep or a restart.
+    const lookback = minInterval + Math.max(60_000, num(this.config.wakeSweepMs, 60_000));
+    let rows = [];
+    try {
+      rows = this.store.listThrottledWakeEvents({
+        reason: 'min_interval', since: now - lookback, limit: 500
+      });
+    } catch (error) {
+      this._log('wake_throttle_replay_query_failed', { error: error.message });
+      return 0;
+    }
+    let replayed = 0;
+    for (const row of rows) {
+      const participant = participantForAgentId(row.agent_id);
+      if (!LOCAL_EXECUTORS.has(participant)) continue;
+      if (this.active.has(`${row.chat_id}:${participant}`)) continue;
+      const lastRun = this.store.lastWakeRunAt({ chatId: row.chat_id, agentId: row.agent_id });
+      if (lastRun !== null && now - lastRun < minInterval) continue;
+      // A later event that already reached this agent covers this message too:
+      // every wake run builds its context from the whole chat. Mark it merged
+      // instead of starting a redundant run.
+      const latest = this.store.lastWakeEvent({ chatId: row.chat_id, agentId: row.agent_id });
+      if (latest && Number(latest.seq) > Number(row.seq)
+        && [WAKE_STATUS.DELIVERED, WAKE_STATUS.MERGED, WAKE_STATUS.DISABLED].includes(latest.status)) {
+        this.store.updateWakeEvent(row.id, {
+          status: WAKE_STATUS.MERGED, updated_at: now
+        });
+        this._log('wake_throttle_replay_superseded', {
+          event_id: row.id, agent_id: row.agent_id, chat_id: row.chat_id,
+          by_event_id: latest.id
+        });
+        continue;
+      }
+      this._log('wake_throttle_replay', {
+        event_id: row.id, agent_id: row.agent_id, chat_id: row.chat_id,
+        seq: row.seq, created_at: row.created_at
+      });
+      this._handle(this.store.getWakeEvent(row.id) ?? row);
+      replayed += 1;
+    }
+    return replayed;
   }
 
   // Create one wake run. `attempt` is 1-based; a failure retry calls this again
@@ -770,6 +827,9 @@ export class WakeService extends EventEmitter {
     if (!this.started) return;
     this.lastSweepAt = this.now();
     try { this._prune(); } catch (error) { this._log('wake_prune_failed', { error: error.message }); }
+    // Replay before the unread-@ check so a delayed event that just woke does
+    // not also raise an "unread mention" notice.
+    try { this.replayThrottled(); } catch (error) { this._log('wake_throttle_replay_failed', { error: error.message }); }
     try { this._checkUnreadMentions(); } catch (error) { this._log('wake_unread_check_failed', { error: error.message }); }
   }
 

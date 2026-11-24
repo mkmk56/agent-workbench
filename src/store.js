@@ -36,6 +36,15 @@ const MESSAGE_DEFAULTS = Object.freeze({
   status: 'stored'
 });
 
+// D5: SQLITE_CONSTRAINT_PRIMARYKEY. node:sqlite reports the numeric errcode
+// (1555) and a generic `code` of ERR_SQLITE_ERROR, so the message is the only
+// portable way to say which table collided.
+function isLogSeqConflict(error) {
+  if (!error) return false;
+  if (error.errcode === 1555) return true;
+  return /UNIQUE constraint failed: logs\./i.test(String(error.message ?? ''));
+}
+
 // Shared DDL for the messages table. task_id is intentionally nullable so a
 // Muse coordination message belongs to a chat without pretending to be a task.
 const MESSAGES_DDL = `CREATE TABLE IF NOT EXISTS messages (
@@ -881,6 +890,19 @@ export class Store {
       + 'DROP TABLE IF EXISTS join_request_notices; '
       + 'DROP TABLE IF EXISTS join_requests; '
       + 'DROP TABLE IF EXISTS group_invites;', () => {});
+
+    // D4: a wake event held only by the min-interval window is replayed once
+    // that window elapses instead of staying throttled forever. The reason is
+    // persisted so the sweep can tell a short-window throttle apart from a
+    // daily-cap throttle (which must wait for the day boundary).
+    this._migrate(9, 'wake-throttle-reason',
+      'ALTER TABLE wake_events DROP COLUMN throttle_reason;', () => {
+        this._addColumnIfMissing('wake_events', 'throttle_reason', 'TEXT');
+        this.db.exec(
+          'CREATE INDEX IF NOT EXISTS idx_wake_events_throttle_replay '
+          + 'ON wake_events(status, throttle_reason, created_at)'
+        );
+      });
   }
 
   _migrate(version, name, inverse, fn) {
@@ -979,16 +1001,34 @@ export class Store {
   }
 
   appendLog(taskId, stream, line, ts = this._now()) {
+    const text = String(line);
     let seq = this.taskSeq.get(taskId);
     if (seq === undefined) {
       const row = this.db.prepare('SELECT MAX(seq) AS m FROM logs WHERE task_id = ?').get(taskId);
       seq = Number(row?.m ?? 0);
     }
     seq += 1;
+    try {
+      this.db.prepare('INSERT INTO logs (task_id, seq, ts, stream, line) VALUES (?, ?, ?, ?, ?)').run(
+        taskId, seq, ts, stream, text
+      );
+    } catch (error) {
+      if (!isLogSeqConflict(error)) throw error;
+      // D5: a second writer (for example an engine process that had not exited
+      // when its replacement started) can take this seq between our MAX() read
+      // and the INSERT. The old code let that UNIQUE violation escape and the
+      // whole engine exited. Recompute MAX(seq)+1 inside one INSERT...SELECT:
+      // SQLite holds the write lock for the whole statement, so the retry
+      // cannot collide again and the line is preserved, never dropped.
+      const info = this.db.prepare(
+        `INSERT INTO logs (task_id, seq, ts, stream, line)
+         SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ? FROM logs WHERE task_id = ?`
+      ).run(taskId, ts, stream, text, taskId);
+      const inserted = this.db.prepare('SELECT seq FROM logs WHERE rowid = ?')
+        .get(info.lastInsertRowid);
+      seq = Number(inserted?.seq ?? seq + 1);
+    }
     this.taskSeq.set(taskId, seq);
-    this.db.prepare('INSERT INTO logs (task_id, seq, ts, stream, line) VALUES (?, ?, ?, ?, ?)').run(
-      taskId, seq, ts, stream, String(line)
-    );
     appendFileSync(join(this.dataDir, `${taskId}.log`), `[${ts}] [${stream}] ${line}\n`, 'utf8');
     this.updateTask(taskId, { last_activity_at: ts });
     return seq;
@@ -2722,7 +2762,7 @@ export class Store {
   }
 
   updateWakeEvent(id, patch) {
-    const allowed = ['status', 'attempts', 'delivery_task_id', 'updated_at'];
+    const allowed = ['status', 'attempts', 'delivery_task_id', 'throttle_reason', 'updated_at'];
     const keys = Object.keys(patch).filter((key) => allowed.includes(key));
     if (keys.length === 0) return this.getWakeEvent(id);
     const sets = keys.map((key) => `${key} = ?`).join(', ');
@@ -2776,6 +2816,23 @@ export class Store {
     return this.db.prepare(
       `SELECT * FROM wake_events ${where} ORDER BY seq DESC LIMIT 1`
     ).get(...params) ?? null;
+  }
+
+  // D4: events held by a short throttle window. The caller re-applies every
+  // gate because eligibility depends on the wall clock, not just the row.
+  listThrottledWakeEvents({ reason = null, since = null, limit = 100 } = {}) {
+    const clauses = ["status = 'throttled'"];
+    const params = [];
+    if (reason) { clauses.push('throttle_reason = ?'); params.push(reason); }
+    if (since !== null && since !== undefined) {
+      clauses.push('created_at >= ?');
+      params.push(Number(since) || 0);
+    }
+    const n = Math.max(1, Math.min(1000, Number(limit) || 100));
+    return this.db.prepare(
+      `SELECT * FROM wake_events WHERE ${clauses.join(' AND ')}
+        ORDER BY created_at ASC, seq ASC LIMIT ?`
+    ).all(...params, n);
   }
 
   lastWakeRunAt({ chatId, agentId }) {

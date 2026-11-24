@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { rmSync } from 'node:fs';
+import { Store } from '../src/store.js';
+import { agentIdForParticipant } from '../src/agents.js';
 import {
   authClaude, authMaster, makeServices, seedChat, seedTask, tempDir
 } from './helpers.js';
@@ -82,5 +85,86 @@ test('D1: internal task auto-reply bypasses the 409 unread gate, ordinary agent 
     assert.doesNotMatch(logText, /auto-reply .* failed/);
   } finally {
     cleanup(dir, store);
+  }
+});
+
+/**
+ * D3: an agent that answers with send_chat_message but omits reply_to used to
+ * look unanswered to taskReplyFrom, so the engine posted the task summary a
+ * second time. Once the task has spoken in the origin chat, that summary is a
+ * duplicate and must not be sent.
+ */
+test('D3: a task that already posted in the chat is not auto-replied again', () => {
+  const dir = tempDir();
+  const services = makeServices(dir);
+  const { store, agents, chats, messages } = services;
+  try {
+    agents.ensureBuiltins();
+    const chatId = seedChat(store);
+    agents.addMember({ chatId, agentId: 'claude' });
+
+    const origin = chats.send({
+      auth: authMaster,
+      chat_id: chatId,
+      from: 'user',
+      to: 'muse',
+      body: '请核查日志',
+      mentions: ['claude']
+    });
+    const task = seedTask(store, { agent: 'claude', chatId, state: 'COMPLETED' });
+    store.setTaskThread(task.id, `chat:${chatId}`, origin.message_id);
+    store.updateTask(task.id, { summary: '核查结论：一切正常。' });
+
+    // The wake run consumed the context; mark it read so the agent may speak.
+    store.markInboxRead(
+      chatId, agentIdForParticipant('claude'), origin.seq, 'claude'
+    );
+
+    // The agent's own answer, deliberately without reply_to.
+    chats.send({
+      auth: authClaude,
+      chat_id: chatId,
+      from: 'claude',
+      to: 'muse',
+      task_id: task.id,
+      body: '我自己的核查结论：一切正常。'
+    });
+
+    messages.onTaskFinished(task.id);
+
+    const taskMessages = store.listMessages({ taskId: task.id, chatId, limit: 50 });
+    assert.equal(taskMessages.length, 1, 'the task summary was not posted a second time');
+    assert.equal(taskMessages[0].body, '我自己的核查结论：一切正常。');
+    assert.equal(store.getMessage(origin.message_id).status, 'answered');
+    const logText = store.getLogs(task.id).map((entry) => entry.line).join('\n');
+    assert.match(logText, /already answered by this task/);
+    assert.doesNotMatch(logText, /auto-reply to .* done/);
+  } finally {
+    cleanup(dir, store);
+  }
+});
+
+/**
+ * D5: the old engine exited on "UNIQUE constraint failed: logs.task_id,
+ * logs.seq" when a second writer took the next seq between appendLog's MAX()
+ * read and its INSERT. The retry must keep the line and never throw.
+ */
+test('D5: a concurrent writer that steals the next log seq neither crashes nor drops the line', () => {
+  const dir = tempDir('d5-');
+  const dbPath = join(dir, 'workbench.db');
+  const first = new Store(dbPath, dir);
+  const second = new Store(dbPath, dir);
+  try {
+    assert.equal(first.appendLog('task-d5', 'stdout', 'line-a1'), 1);
+    // second's cache is cold, so it reads MAX(seq)=1 and takes 2.
+    assert.equal(second.appendLog('task-d5', 'stdout', 'line-b1'), 2);
+    // first still believes the next seq is 2. The old code threw here.
+    assert.equal(first.appendLog('task-d5', 'stdout', 'line-a2'), 3);
+
+    const rows = first.getLogs('task-d5', 0, 10);
+    assert.deepEqual(rows.map((row) => row.seq), [1, 2, 3]);
+    assert.deepEqual(rows.map((row) => row.line), ['line-a1', 'line-b1', 'line-a2']);
+  } finally {
+    cleanup(dir, first, second);
   }
 });

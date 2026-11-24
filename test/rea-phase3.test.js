@@ -70,15 +70,16 @@ test('Phase 3 migration creates four tables, snapshots first and is rerunnable',
   let store = null;
   try {
     store = new Store(join(dir, 'workbench.db'), dir);
-    // Phase 4 adds schema v7 on top of the Phase 3 tables; the Phase 3 script
-    // reports whatever the current ledger says.
-    assert.equal(store.schemaVersion(), 8);
+    // Later phases add versions on top of the Phase 3 tables (v7 kind/settings,
+    // v8 community, v9 wake throttle reason); the Phase 3 script reports
+    // whatever the current ledger says.
+    assert.equal(store.schemaVersion(), 9);
     store.close();
     store = null;
 
     const backupDir = join(dir, 'backups');
     const first = runMigration({ dbPath: join(dir, 'workbench.db'), dataDir: dir, backupDir });
-    assert.equal(first.schema_version, 8);
+    assert.equal(first.schema_version, 9);
     assert.ok(existsSync(first.backup_path), 'pre-migration snapshot exists');
     assert.deepEqual(first.tables, ['agent_wake', 'checkins', 'listener_sessions', 'wake_events']);
 
@@ -97,7 +98,7 @@ test('Phase 3 migration creates four tables, snapshots first and is rerunnable',
     const second = runMigration({
       dbPath: join(dir, 'workbench.db'), dataDir: dir, backupDir, backup: false
     });
-    assert.equal(second.schema_version, 8);
+    assert.equal(second.schema_version, 9);
     assert.equal(second.counts.wake_events, 1);
     assert.equal(second.counts.agent_wake, 1);
     assert.equal(second.counts.checkins, 1);
@@ -221,6 +222,46 @@ test('10-minute throttle and per-agent coalescing hold under repeated @s', () =>
     h.clock.now += 11 * 60 * 1000;
     mention('fourth @claude after the interval');
     assert.equal(h.scheduler.calls.length, 2, 'wake resumes after 10 minutes');
+  } finally {
+    h.wake.stop();
+    cleanupDir(h.dir, h.store);
+  }
+});
+
+// D4: a recovery @ inside the min-interval window used to stay throttled
+// forever (nothing ever re-examined the row). The sweep now replays it once
+// the window has elapsed, so it is delayed rather than swallowed.
+test('D4: a min-interval throttled wake is replayed after the window', () => {
+  const h = makeHarness({ wakeMinIntervalMs: 10 * 60 * 1000 });
+  try {
+    const chatId = seedChat(h.store, { id: 'chat-throttle-replay' });
+    addAgent(h.store, chatId, 'claude');
+    const mention = (body) => h.chats.send({
+      chat_id: chatId, from: 'user', to: 'muse', body, mentions: ['claude']
+    });
+
+    mention('first @claude');
+    assert.equal(h.scheduler.calls.length, 1);
+    h.wake.onTaskFinished('task-1', 'COMPLETED');
+
+    h.clock.now += 5 * 60 * 1000;
+    mention('recovery @claude');
+    assert.equal(h.scheduler.calls.length, 1, 'still held by the interval');
+    let events = eventsFor(h.store, chatId);
+    assert.equal(events[1].status, 'throttled');
+    assert.equal(events[1].throttle_reason, 'min_interval');
+
+    // The sweep inside the window must not release it.
+    h.wake.replayThrottled();
+    assert.equal(h.scheduler.calls.length, 1);
+    assert.equal(eventsFor(h.store, chatId)[1].status, 'throttled');
+
+    // One interval after the previous run the same row is dispatched.
+    h.clock.now += 6 * 60 * 1000;
+    h.wake.replayThrottled();
+    assert.equal(h.scheduler.calls.length, 2, 'the held event was replayed');
+    events = eventsFor(h.store, chatId);
+    assert.equal(events[1].status, 'delivered');
   } finally {
     h.wake.stop();
     cleanupDir(h.dir, h.store);
