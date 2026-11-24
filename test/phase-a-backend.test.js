@@ -180,6 +180,10 @@ test('P1-10: deriveAgentStatus does not mutate the task and reports the raw stat
     state: 'WORKING',
     process_state: 'running',
     turn_state: 'working',
+    // Production tasks always carry the scheduler's stale window (default
+    // 10 min). Without it deriveState treats any elapsed millisecond as
+    // stale, so a clock tick between updated_at and now made this test flaky.
+    stale_after_ms: 10 * 60 * 1000,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
   };

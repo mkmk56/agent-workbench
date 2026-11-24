@@ -2140,4 +2140,5 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **D4**：`src/wake.js` 新增 `replayThrottled()`（`_sweep` 调用）；`wake_events.throttle_reason`（schema v9）区分 min_interval 与日配额，min-interval 节流在窗口过后重放，日配额不重放；后者已达成的后续 run 会把旧事件标 merged。
 - **D5**：`src/store.js` `appendLog` 捕获 `logs(task_id,seq)` UNIQUE 冲突并回退到原子 `INSERT ... SELECT MAX(seq)+1`，不再崩溃且不丢日志。
 - **测试**：新增 D3/D5（`test/phase6-defects.test.js`）与 D4（`test/rea-phase3.test.js`）回归；schema 版本断言 8→9。后端 typecheck 60/0；npm test **161/162**，仅既有 P0-1 TEMP 环境项失败。
+- **复验**：二次完整复跑暴露 `phase-a-backend.test.js` P1-10 用例的既有 flaky（夹具缺 `stale_after_ms`，跨 1ms 即判 STALE）；补生产默认值后确定性通过，`npm test` 161/162，唯一失败仍为 P0-1 环境项。
 - **约束**：仅改后端 src/test/docs；未碰 gui/、app.asar、引擎重启、env/token/Task Scheduler、生产数据；未 push。

@@ -1208,4 +1208,5 @@ dsh：
 - **D5 logs 主键冲突崩溃已修**：`src/store.js` `appendLog` 捕获 `logs(task_id, seq)` 的 UNIQUE 冲突（`errcode 1555` / 消息匹配），回退到单条 `INSERT ... SELECT COALESCE(MAX(seq),0)+1`——SQLite 对整条语句持写锁，重试不会再撞同一 seq；日志行不丢、进程不退出。非 logs 冲突仍照常抛出。回归：`test/phase6-defects.test.js` 新增双 `Store` 并发写用例。
 - **schema 版本断言同步**：v9 使当前版本从 8 升到 9，更新 `rea-phase2/3/4/5`、`refactor-p1` 中“当前 schema 版本”断言（历史 v7/v8 ledger 行数与 inverse 断言不变）。
 - **验证**：后端 `npm run typecheck` 60 文件 0 失败；`npm test` **161/162**，唯一失败为既有环境性 P0-1 `security-isolation` TEMP 路径断言（与本次改动无关，改动前即失败）。未跑 GUI 测试（dsh 并行范围）。
+- **复验与 flaky 修正（同日二次复跑）**：完整复跑时 `test/phase-a-backend.test.js` 的 P1-10 用例偶发失败——夹具未带 `stale_after_ms`，`deriveState` 按 0 处理，`updated_at` 与 `now` 跨 1ms 就误判 STALE；与 D3/D4/D5 无关，属既有 flaky。夹具补 `stale_after_ms: 10 * 60 * 1000`（与 `STALE_AFTER_MS` 默认一致）后确定性通过；复跑 `npm test` **161/162**，唯一失败仍为 P0-1 环境项。
 - **约束核对**：未安装/替换 `app.asar`、未 electron-builder、未 push、未重启引擎；未改 `engine.env`/GUI token/Task Scheduler；未删生产数据；未碰 P1-4 回撤、Token 层与 `gui/`。
