@@ -42,6 +42,32 @@
   box-shadow: -18px 0 40px rgb(0 0 0 / 28%);
 }
 
+/* Motion red line (DESIGN_PLAN §3): side panels enter with transform+opacity
+ * only, 180ms ease-out. They unmount on close, so a dismissed panel never
+ * lingers; no layout properties are animated. */
+@keyframes panel-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.inspector,
+.members-drawer {
+  animation: panel-in-right 180ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inspector,
+  .members-drawer {
+    animation: none;
+  }
+}
+
 .inspector__resize {
   position: absolute;
   top: 0;
@@ -95,7 +121,7 @@
 
 .inspector__title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text);
   overflow: hidden;
@@ -105,7 +131,7 @@
 
 .inspector__meta {
   margin: 4px 0 0;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
 }
 
@@ -145,7 +171,7 @@
   grid-template-columns: max-content 1fr;
   gap: 6px 12px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .inspector__kv dt {
@@ -167,7 +193,7 @@
 
 .inspector__section-title {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -189,7 +215,7 @@
   border: 1px solid var(--error);
   border-radius: var(--radius-md);
   background: var(--error-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   color: var(--error-on-subtle);
 }
 
@@ -214,7 +240,7 @@
   background: var(--surface-subtle);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .inspector__followup textarea:focus-visible {
@@ -236,7 +262,7 @@
   align-items: center;
   gap: 6px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
@@ -250,7 +276,7 @@
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   cursor: pointer;
 }
 
@@ -261,7 +287,7 @@
 .inspector__fold-hint,
 .inspector__hint {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
 }
 
@@ -292,7 +318,7 @@
   background: var(--surface-subtle);
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
 }
 
 .inspector__log-search:focus-visible {
@@ -335,7 +361,7 @@
   border: 1px solid var(--warning-text);
   border-radius: var(--radius-sm);
   background: var(--warning-subtle);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--warning-text);
 }
 
@@ -382,7 +408,7 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text);
 }
@@ -439,9 +465,15 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-  font-size: 11px;
+  /* P1-6 / P2-14: neutral ink tile in both themes (same recipe as the status
+   * strip and chat list). Identity is glyph + name + tag, never the engine's
+   * per-agent colour. */
+  background: var(--avatar-ink);
+  color: #f5f3ee;
+  font-size: var(--font-size-meta);
+  font-weight: 600;
+  line-height: 1;
+  text-transform: uppercase;
   overflow: hidden;
 }
 
@@ -460,7 +492,7 @@
 }
 
 .members-drawer__name {
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -468,7 +500,7 @@
 }
 
 .members-drawer__meta {
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
@@ -478,19 +510,48 @@
   padding: 1px 6px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--font-size-meta);
   color: var(--text-secondary);
 }
 
+/* P1-6: 26×26 hit area (the icon stays 13px) so the destructive action is
+ * reachable without pixel hunting; hover/focus show the danger edge. */
 .members-drawer__remove {
   flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.members-drawer__remove:hover,
+.members-drawer__remove:focus-visible {
+  border-color: var(--error);
+  background: var(--error-subtle);
+  color: var(--error-on-subtle);
+}
+
+.members-drawer__remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.members-drawer__remove:disabled {
+  cursor: not-allowed;
+  opacity: var(--btn-disabled-opacity);
 }
 
 .members-drawer__confirm {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--error-text);
 }
 
@@ -509,7 +570,7 @@
 }
 
 .members-drawer__field label {
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
 }
 
@@ -520,7 +581,7 @@
   background: var(--surface-subtle);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .members-drawer__field input:focus-visible {
@@ -541,7 +602,7 @@
   background: var(--surface-subtle);
   color: var(--text-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   cursor: pointer;
 }
 
@@ -564,7 +625,7 @@
 .members-drawer__hint,
 .members-drawer__note {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
 }
 
@@ -574,7 +635,7 @@
   border: 1px solid var(--error);
   border-radius: var(--radius-sm);
   background: var(--error-subtle);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--error-on-subtle);
 }
 
@@ -585,7 +646,7 @@
   align-items: center;
   gap: 10px;
   margin: 6px 0 2px;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
 }
 
@@ -624,7 +685,7 @@
   border-color: var(--border);
   background: var(--surface-subtle);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   text-align: center;
 }
 
@@ -632,7 +693,7 @@
   padding: 0 6px;
   border: 1px solid var(--border-subtle);
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
 }
 
@@ -664,7 +725,7 @@
   border: 1px solid var(--warning-text);
   border-radius: var(--radius-md);
   background: var(--warning-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   color: var(--warning-text);
 }
 
@@ -739,7 +800,7 @@
   border: 1px solid var(--error);
   border-radius: var(--radius-md);
   background: var(--error-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   color: var(--error-on-subtle);
 }
 
@@ -751,24 +812,25 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface);
+  box-shadow: var(--elev-1);
 }
 
 .chat-settings-card__title {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
   color: var(--text);
 }
 
 .chat-settings-card__hint {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
 }
 
 .chat-settings-card__ok {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--success-text);
 }
 
@@ -779,7 +841,7 @@
 }
 
 .chat-settings-field label {
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
 }
 
@@ -791,7 +853,7 @@
   background: var(--surface-subtle);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .chat-settings-field textarea {
@@ -814,26 +876,62 @@
   gap: 6px;
 }
 
+/* P1-1: the wake card is a compact card per agent — head line with the agent
+ * name and its switch, then the six read-only fields as a 2×3 aligned grid
+ * (dt/dd are direct grid children, so every value column lines up). */
 .chat-settings-wake__row {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 10px 12px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--surface-subtle);
 }
 
+.chat-settings-wake__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
 .chat-settings-wake__name {
-  font-size: 12px;
+  font-size: var(--font-size-body);
+  line-height: var(--leading-body);
+  font-weight: 600;
   color: var(--text);
 }
 
 .chat-settings-wake__meta {
-  flex: 1;
-  min-width: 0;
-  font-size: 11px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+  font-size: var(--font-size-meta);
+  line-height: var(--leading-meta);
   color: var(--text-muted);
+}
+
+.chat-settings-wake__meta dt {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.chat-settings-wake__meta dd {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Narrow cards (one field pair per row) stay aligned instead of squeezing. */
+@media (max-width: 1180px) {
+  .chat-settings-wake__meta {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
 }
 
 .chat-settings-wake__switch {
@@ -843,13 +941,14 @@
   align-items: center;
   gap: 5px;
   flex: none;
+  min-height: 24px;
   padding: 2px 10px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
   color: var(--text-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   cursor: pointer;
 }
 
@@ -864,9 +963,15 @@
   opacity: 0.6;
 }
 
+.chat-settings-wake__switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .chat-settings-wake__error {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
+  line-height: var(--leading-meta);
   color: var(--error-text);
 }
 
@@ -886,7 +991,7 @@
   padding: 3px 8px;
   border: 1px solid var(--border-subtle);
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-secondary);
 }
 
@@ -924,7 +1029,7 @@
   background: var(--surface);
   color: var(--text-muted);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--font-size-meta);
   cursor: pointer;
 }
 
@@ -947,7 +1052,7 @@
   border-left: 2px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-secondary);
 }
 

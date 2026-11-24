@@ -60,6 +60,11 @@ export function AboutPage() {
           <div className="about__meta">
             <h1 className="sr-only">Agent Workbench</h1>
             <p className="about__tagline">AI 编程智能体的任务控制台</p>
+            {/* P1-9 (scheme A): "Muse" is the coordinator Agent inside the
+                product, not a second product name. */}
+            <p className="about__note">
+              Muse 是内置协调 Agent：读消息、拆任务并分配给 Claude 与 dsh。
+            </p>
             <div className="about__version">
               <AppBadge tone="neutral" label={`v${info.version}`} />
               <AppStatus

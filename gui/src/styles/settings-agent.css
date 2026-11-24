@@ -12,7 +12,7 @@
   display: block;
   padding: 6px 0;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 20px;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -34,14 +34,14 @@
 
 .agent-admin__source {
   margin: 0 0 12px;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--text-muted);
 }
 
 .agent-admin__error {
   margin: 0 0 12px;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--error-text);
   overflow-wrap: anywhere;
@@ -49,7 +49,7 @@
 
 .agent-admin__empty {
   padding: 12px 0;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--text-secondary);
 }
@@ -89,7 +89,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   line-height: 20px;
 }
@@ -106,8 +106,8 @@
   flex-wrap: wrap;
   gap: 2px 12px;
   margin-top: 2px;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
   color: var(--text-secondary);
 }
 
@@ -128,8 +128,8 @@
 }
 
 .agent-admin__readonly {
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
   color: var(--text-muted);
 }
 
@@ -146,14 +146,14 @@
 }
 
 .agent-admin__confirm-text {
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 16px;
   color: var(--warning-text);
 }
 
 .agent-admin__note {
   margin: 12px 0 0;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   line-height: 17px;
   color: var(--text-muted);
 }
@@ -202,8 +202,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
   color: var(--text-secondary);
 }
 
@@ -261,7 +261,7 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--text);
   cursor: pointer;
@@ -306,7 +306,7 @@
 }
 
 .agent-admin__result-line {
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--success-text);
 }
@@ -314,7 +314,7 @@
 .agent-admin__result-token {
   padding: 6px 8px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--text);
   background: var(--surface);

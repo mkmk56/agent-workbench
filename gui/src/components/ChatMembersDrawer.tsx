@@ -202,11 +202,12 @@ export function ChatMembersDrawer({
         <ul className="members-drawer__list">
           {members.map((member) => (
             <li key={member.agent_id} className="members-drawer__row">
-              <span
-                className="members-drawer__avatar"
-                aria-hidden="true"
-                style={member.color != null ? { background: member.color } : undefined}
-              >
+              {/* P1-6 / P2-14: the avatar tile is neutral ink in both themes.
+                  Member identity is carried by glyph, name and role tag — the
+                  engine's per-agent identity colour is no longer consumed by
+                  the UI (its light fills measured 1.16–1.91:1 under the
+                  initial, below AA). */}
+              <span className="members-drawer__avatar" aria-hidden="true">
                 {member.display_name.slice(0, 1)}
               </span>
               <span className="members-drawer__identity">

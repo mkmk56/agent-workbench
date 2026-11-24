@@ -66,7 +66,7 @@ const FILTER_LABELS: Record<ListFilter, string> = {
  * start from the "+ 新建会话" text link at the foot of the list.
  *
  * The column is freely resizable (drag the 8px separator, ←/→ ±16px, Home or
- * double-click = 336px) and collapsible (12px strip). Width and collapsed
+ * double-click = 336px) and collapsible (32px track). Width and collapsed
  * state are a view-layer preference in localStorage — never ChatStore, the
  * engine or the database. ≤1180px defaults to 280px, ≤1080px auto-collapses.
  */
@@ -384,8 +384,10 @@ export function ChatSidebar({ route }: { route: Route }) {
   };
 
   if (layout.collapsed) {
-    // Collapsed: a 12px clickable strip is all that is left of the column. The
-    // rail keeps its place and the chat area takes the freed width.
+    // Collapsed: a 32px clickable track keeps the session list discoverable
+    // (P1-5 — the old 12px strip was below the 24px hit-target floor and read
+    // as a dead gutter). The rail keeps its place and the chat area takes the
+    // freed width.
     return (
       <aside
         id="chat-sidebar-column"
@@ -401,7 +403,7 @@ export function ChatSidebar({ route }: { route: Route }) {
           title="展开会话列表（⌘B / Ctrl+B）"
           onClick={toggleCollapsed}
         >
-          <PanelLeftOpen size={12} aria-hidden="true" />
+          <PanelLeftOpen size={16} aria-hidden="true" />
         </button>
       </aside>
     );

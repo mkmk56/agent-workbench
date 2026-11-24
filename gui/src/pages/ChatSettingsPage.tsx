@@ -310,63 +310,53 @@ export function ChatSettingsPage({ id }: { id: string }) {
           <ul className="chat-settings-wake">
             {rows.map((row) => (
               <li key={row.agent} className="chat-settings-wake__row">
-                <span className="chat-settings-wake__name">{AGENT_LABELS[row.agent]}</span>
-                <button
-                  type="button"
-                  className={`chat-settings-wake__switch${row.status?.enabled === true ? ' is-on' : ''}`}
-                  aria-pressed={row.status?.enabled === true}
-                  disabled={wakeBusy === row.agent || row.status == null}
-                  onClick={() => void toggleWake(row)}
-                >
-                  <Power
-                    size={12}
-                    weight={row.status?.enabled === true ? 'Filled' : 'Outline'}
-                    aria-hidden="true"
-                  />
-                  {row.status == null
-                    ? '不可用'
-                    : row.status.enabled
-                      ? '已开启'
-                      : '已关闭'}
-                </button>
+                <div className="chat-settings-wake__head">
+                  <span className="chat-settings-wake__name">{AGENT_LABELS[row.agent]}</span>
+                  <button
+                    type="button"
+                    className={`chat-settings-wake__switch${row.status?.enabled === true ? ' is-on' : ''}`}
+                    aria-pressed={row.status?.enabled === true}
+                    disabled={wakeBusy === row.agent || row.status == null}
+                    onClick={() => void toggleWake(row)}
+                  >
+                    <Power
+                      size={12}
+                      weight={row.status?.enabled === true ? 'Filled' : 'Outline'}
+                      aria-hidden="true"
+                    />
+                    {row.status == null
+                      ? '不可用'
+                      : row.status.enabled
+                        ? '已开启'
+                        : '已关闭'}
+                  </button>
+                </div>
                 <dl className="chat-settings-wake__meta">
-                  <div>
-                    <dt>唤醒类型</dt>
-                    <dd>{formatWakeKinds(row.status?.wake_kinds ?? []) || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>今日唤醒</dt>
-                    <dd>{row.status?.today_runs ?? 0} 次</dd>
-                  </div>
-                  <div>
-                    <dt>连续失败</dt>
-                    <dd>{row.status?.consecutive_failures ?? 0}</dd>
-                  </div>
-                  <div>
-                    <dt>最近事件</dt>
-                    <dd>
-                      {row.status?.last_event != null
-                        ? `${wakeKindLabel(row.status.last_event.kind)} · ` +
-                          wakeEventStatusLabel(row.status.last_event.status)
-                        : '无'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>check-in 间隔</dt>
-                    <dd>
-                      {row.checkin != null
-                        ? `${row.checkin.every_minutes} 分钟（只读）`
-                        : '未记录'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>最近 check-in</dt>
-                    <dd>
-                      {row.checkin?.last_checkin_at != null
-                        ? formatRelative(row.checkin.last_checkin_at)
-                        : '无'}
-                    </dd>
-                  </div>
+                  <dt>唤醒类型</dt>
+                  <dd>{formatWakeKinds(row.status?.wake_kinds ?? []) || '—'}</dd>
+                  <dt>今日唤醒</dt>
+                  <dd>{row.status?.today_runs ?? 0} 次</dd>
+                  <dt>连续失败</dt>
+                  <dd>{row.status?.consecutive_failures ?? 0}</dd>
+                  <dt>最近事件</dt>
+                  <dd>
+                    {row.status?.last_event != null
+                      ? `${wakeKindLabel(row.status.last_event.kind)} · ` +
+                        wakeEventStatusLabel(row.status.last_event.status)
+                      : '无'}
+                  </dd>
+                  <dt>check-in 间隔</dt>
+                  <dd>
+                    {row.checkin != null
+                      ? `${row.checkin.every_minutes} 分钟（只读）`
+                      : '未记录'}
+                  </dd>
+                  <dt>最近 check-in</dt>
+                  <dd>
+                    {row.checkin?.last_checkin_at != null
+                      ? formatRelative(row.checkin.last_checkin_at)
+                      : '无'}
+                  </dd>
                 </dl>
                 {row.error != null && (
                   <span className="chat-settings-wake__error">{row.error}</span>

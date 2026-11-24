@@ -4,8 +4,8 @@
  * Run with: npm run test:layout   (node --test, no new dependencies)
  *
  * These pin the numbers the task fixes: 260–480px range, 8px drag steps,
- * ±16px keyboard steps, 336px reset, 12px collapsed strip, ≤1180px → 280px,
- * ≤1080px auto-collapse, and the localStorage fallback rules.
+ * ±16px keyboard steps, 336px reset, 32px collapsed track (P1-5), ≤1180px →
+ * 280px, ≤1080px auto-collapse, and the localStorage fallback rules.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -74,7 +74,8 @@ test('keyboard arrows move ±16px, Home returns the 336px default', () => {
   assert.equal(CHAT_SIDEBAR_DEFAULT_WIDTH, 336);
 });
 
-test('collapsed column is the 12px strip, expanded is the real width', () => {
+test('collapsed column is the 32px track, expanded is the real width', () => {
+  assert.equal(CHAT_SIDEBAR_COLLAPSED_WIDTH, 32);
   assert.equal(chatSidebarColumnWidth({ width: 400, collapsed: true }), CHAT_SIDEBAR_COLLAPSED_WIDTH);
   assert.equal(chatSidebarColumnWidth({ width: 400, collapsed: false }), 400);
 });

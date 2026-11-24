@@ -25,7 +25,7 @@
 
 .files-page__count {
   margin: 0 0 8px;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--text-muted);
 }
@@ -43,7 +43,7 @@
 
 .files-page__upload-title {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--text-secondary);
 }
@@ -68,7 +68,7 @@
   min-width: 0;
   /* File names are never cut with an ellipsis (task §5): the row wraps. */
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--text);
 }
@@ -89,8 +89,8 @@
 }
 
 .files-page__upload-percent {
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -98,7 +98,7 @@
 
 .files-page__notice {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--success-text);
 }
@@ -110,8 +110,8 @@
 
 /* Card: uploader + date line, and the two-step delete confirm. */
 .file-card__origin {
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
   color: var(--text-muted);
 }
 

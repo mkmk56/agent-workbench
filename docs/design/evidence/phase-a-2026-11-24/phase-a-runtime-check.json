@@ -1,0 +1,93 @@
+{
+  "started_at": "2026-11-24T06:38:38.861Z",
+  "hudSlot": {
+    "x": 47.5,
+    "y": 456
+  },
+  "hudAt110ms": null,
+  "hudAt430ms": {
+    "left": 268,
+    "right": 548,
+    "top": 342.5
+  },
+  "hudGeometry": {
+    "popoverRight": 548,
+    "sidebarRight": 560,
+    "coversSidebarOnly": true
+  },
+  "hudAfterLeave80ms": null,
+  "hudAfterFocus60ms": {
+    "left": 268,
+    "right": 548,
+    "top": 342.5
+  },
+  "hudAfterBlur60ms": null,
+  "chats": {
+    "hash": "#/chats",
+    "theme": "light",
+    "fontSizes": {
+      "12px": 81,
+      "10px": 3,
+      "14px": 7,
+      "13px": 18,
+      "20px": 2
+    },
+    "overflowX": 0,
+    "sidebar": 464
+  },
+  "inbox": {
+    "hash": "#/inbox",
+    "theme": "light",
+    "fontSizes": {
+      "12px": 334,
+      "10px": 3,
+      "14px": 4,
+      "24px": 1,
+      "13px": 48
+    },
+    "overflowX": 0,
+    "sidebar": null
+  },
+  "settings": {
+    "hash": "#/settings",
+    "theme": "light",
+    "fontSizes": {
+      "12px": 160,
+      "10px": 3,
+      "14px": 24,
+      "24px": 1,
+      "13px": 41,
+      "11px": 27,
+      "20px": 2
+    },
+    "overflowX": 0,
+    "sidebar": null
+  },
+  "at1024": {
+    "column": 32,
+    "button": {
+      "w": 31,
+      "h": 768
+    },
+    "title": "展开会话列表（⌘B / Ctrl+B）",
+    "overflowX": 0
+  },
+  "membersDrawer": {
+    "remove": {
+      "w": 26,
+      "h": 26
+    },
+    "avatar": {
+      "bg": "rgb(30, 33, 38)",
+      "color": "rgb(245, 243, 238)",
+      "fontSize": "12px",
+      "inline": null
+    }
+  },
+  "reducedMotion": {
+    "transitionDuration": "1e-05s",
+    "transitionProperty": "none"
+  },
+  "errors": [],
+  "finished_at": "2026-11-24T06:38:54.238Z"
+}

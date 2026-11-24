@@ -137,7 +137,13 @@ export function GlobalNav({
     <nav className="nav-rail" aria-label="全局导航">
       <span className="nav-rail__mark" title={`Agent Workbench v${appInfo.version}`}>
         <img src={appMark} alt="" draggable={false} />
-        <span className="nav-rail__wordmark">muse</span>
+        {/* P1-9 (scheme A): the rail carries the product name, not the
+            coordinator Agent's name; two lines are the only way the wordmark
+            fits the 96px rail at the 12px meta floor. */}
+        <span className="nav-rail__wordmark">
+          <span>Agent</span>
+          <span>Workbench</span>
+        </span>
       </span>
       {ENTRIES.map((entry) => (
         <button
@@ -154,7 +160,7 @@ export function GlobalNav({
       ))}
 
       <div className="nav-rail__hud">
-        <AgentHud engine={engine} />
+        <AgentHud engine={engine} routeKey={`${route.name}:${'id' in route ? route.id : ''}`} />
       </div>
 
       <div className="nav-rail__spacer" />

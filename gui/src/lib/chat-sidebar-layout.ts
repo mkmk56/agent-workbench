@@ -6,7 +6,8 @@
  *
  * Spec (task book §4):
  *  - drag 260–480px in 8px steps, keyboard ←/→ ±16px, Home / double-click = 336px
- *  - collapsed keeps a 12px clickable strip; width + collapsed survive a restart
+ *  - collapsed keeps a 32px clickable track (P1-5: 12px was not discoverable
+ *    and failed the ≥24px hit-target floor); width + collapsed survive a restart
  *  - ≤1180px defaults to 280px, ≤1080px auto-collapses
  */
 
@@ -16,7 +17,7 @@ export const CHAT_SIDEBAR_MIN_WIDTH = 260;
 export const CHAT_SIDEBAR_MAX_WIDTH = 480;
 export const CHAT_SIDEBAR_DRAG_STEP = 8;
 export const CHAT_SIDEBAR_KEY_STEP = 16;
-export const CHAT_SIDEBAR_COLLAPSED_WIDTH = 12;
+export const CHAT_SIDEBAR_COLLAPSED_WIDTH = 32;
 export const CHAT_SIDEBAR_NARROW_WIDTH = 280;
 export const CHAT_SIDEBAR_NARROW_BREAKPOINT = 1180;
 export const CHAT_SIDEBAR_COLLAPSE_BREAKPOINT = 1080;
@@ -43,7 +44,7 @@ export function clampChatSidebarWidth(width: number): number {
   return Math.min(CHAT_SIDEBAR_MAX_WIDTH, Math.max(CHAT_SIDEBAR_MIN_WIDTH, round(width)));
 }
 
-/** Width the grid column should use right now (collapsed = the 12px strip). */
+/** Width the grid column should use right now (collapsed = the 32px track). */
 export function chatSidebarColumnWidth(layout: ChatSidebarLayout): number {
   return layout.collapsed
     ? CHAT_SIDEBAR_COLLAPSED_WIDTH

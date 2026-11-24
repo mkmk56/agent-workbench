@@ -44,7 +44,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .discover-search input:focus-visible {
@@ -62,7 +62,7 @@
   align-items: center;
   gap: 6px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .discover-filter__label {
@@ -76,7 +76,7 @@
   background: var(--surface);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .discover-filter select:focus-visible {
@@ -87,7 +87,7 @@
 .discover-toolbar__count {
   margin-left: auto;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .discover-banner {
@@ -100,7 +100,7 @@
   border-radius: var(--radius-md);
   background: var(--info-subtle);
   color: var(--info-text);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
 }
 
@@ -119,13 +119,13 @@
   border-radius: var(--radius-md);
   background: var(--error-subtle);
   color: var(--error-on-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .discover-status {
   margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .discover-empty {
@@ -143,7 +143,7 @@
 .discover-empty p {
   margin: 0;
   max-width: 460px;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 19px;
 }
 
@@ -180,7 +180,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
@@ -191,7 +191,7 @@
   border-radius: 9999px;
   background: var(--surface-subtle);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   line-height: 17px;
 }
 
@@ -202,7 +202,7 @@
   -webkit-line-clamp: 3;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
 }
 
@@ -220,19 +220,19 @@
 
 .discover-card__meta dt {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
 }
 
 .discover-card__meta dd {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
 }
 
 .discover-footnote {
   margin: 0;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
 }
 
 /* ---------- [4.2] chat settings: visibility / category / invites / joins ---------- */
@@ -289,14 +289,14 @@
 }
 
 .visibility-option__label {
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
 }
 
 .visibility-option__hint {
   color: var(--text-muted);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
 }
 
 .chat-settings-row {
@@ -314,7 +314,7 @@
   background: var(--surface-subtle);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .chat-settings-select:focus-visible {
@@ -334,7 +334,7 @@
   flex-direction: column;
   gap: 4px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
 }
 
 .invite-create-form input,
@@ -346,7 +346,7 @@
   background: var(--surface-subtle);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .invite-created {
@@ -361,7 +361,7 @@
 
 .invite-created__label {
   color: var(--success-text);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
 }
 
@@ -381,7 +381,7 @@
   background: var(--surface);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   overflow-wrap: anywhere;
   user-select: all;
 }
@@ -422,21 +422,21 @@
   align-items: center;
   gap: 6px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
 }
 
 .invite-row__meta,
 .join-request-row__meta {
   color: var(--text-muted);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
 }
 
 .join-request-row__message {
   color: var(--text-secondary);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
 
@@ -448,8 +448,8 @@
   border-radius: 9999px;
   background: var(--surface);
   color: var(--text-secondary);
-  font-size: 10px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
   white-space: nowrap;
 }
 
@@ -501,7 +501,7 @@
   background: var(--surface);
   color: var(--text-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   cursor: pointer;
 }
 
@@ -542,14 +542,14 @@
   gap: 6px;
   margin: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
 .community-block__hint {
   margin: 0;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   line-height: 17px;
 }
 
@@ -582,14 +582,14 @@
 
 .community-row__title {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
 }
 
 .community-row__meta {
   color: var(--text-muted);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
 
@@ -607,7 +607,7 @@
 .community-empty {
   margin: 0;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
 }
 
 .community-error {
@@ -620,7 +620,7 @@
   border-radius: var(--radius-md);
   background: var(--error-subtle);
   color: var(--error-on-subtle);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
 }
 
 .community-toolbar {
@@ -642,7 +642,7 @@
   border-radius: var(--radius-md);
   background: var(--info-subtle);
   color: var(--info-text);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
 }
 
@@ -655,8 +655,8 @@
   display: block;
   margin-top: 2px;
   color: var(--error-text);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
 }
 
 .join-banner__actions {
@@ -689,7 +689,7 @@
   align-items: center;
   gap: 6px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
 }
 
@@ -698,7 +698,7 @@
   border-radius: 9999px;
   background: var(--accent-subtle);
   color: var(--accent-text);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   line-height: 17px;
 }
 
@@ -722,7 +722,7 @@
 .chat-new-form__row .chat-new-form__select {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   padding: 5px 7px;
 }
 

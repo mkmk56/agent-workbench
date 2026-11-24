@@ -482,53 +482,74 @@ export function InboxPage() {
         ) : wake.chats.length === 0 ? (
           <p className="wake-panel__status">这个 Agent 还没有可唤醒的群聊。</p>
         ) : (
-          <ul className="wake-list" aria-label={`${agent} 的群聊唤醒开关`}>
-            {wake.chats.map((row) => (
-              <li key={row.chat_id} className={`wake-row${row.enabled ? '' : ' is-disabled'}`}>
-                <span className="wake-row__name" title={row.chat_id}>
-                  {row.name ?? row.chat_id}
-                </span>
-                <span className="wake-row__event">最后事件：{lastEventText(row.last_event)}</span>
-                <span className="wake-row__kinds">
-                  可唤醒：{row.wake_kinds.length > 0 ? formatWakeKinds(row.wake_kinds) : '—'}
-                </span>
-                <span className="wake-row__runs">
-                  今日唤醒 <strong>{row.today_runs}</strong> 次
-                </span>
-                <span
-                  className={`wake-row__failures${row.consecutive_failures > 0 ? ' is-bad' : ''}`}
-                >
-                  连续失败 <strong>{row.consecutive_failures}</strong>
-                </span>
-                {row.disabled_at != null && (
-                  <span className="wake-row__disabled-at">
-                    {formatRelative(row.disabled_at)}禁用
+          <div className="wake-table">
+            {/* P1-7: the wake list is tabular data (one row per chat, the same
+                six measures in every row). A visible column header makes the
+                numbers comparable instead of a run-on sentence. */}
+            <div className="wake-row wake-row--head" aria-hidden="true">
+              <span>群</span>
+              <span>最后事件</span>
+              <span>触发类型</span>
+              <span className="wake-row__num">今日唤醒</span>
+              <span className="wake-row__num">连续失败</span>
+              <span className="wake-row__control-head">开关</span>
+            </div>
+            <ul className="wake-list" aria-label={`${agent} 的群聊唤醒开关`}>
+              {wake.chats.map((row) => (
+                <li key={row.chat_id} className={`wake-row${row.enabled ? '' : ' is-disabled'}`}>
+                  <span className="wake-row__name" title={row.chat_id}>
+                    <span className="wake-row__name-text">{row.name ?? row.chat_id}</span>
+                    {row.disabled_at != null && (
+                      <span className="wake-row__disabled-at">
+                        {formatRelative(row.disabled_at)}禁用
+                      </span>
+                    )}
                   </span>
-                )}
-                <span className="wake-row__control">
-                  {canManage ? (
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={row.enabled}
-                      aria-label={`${row.name ?? row.chat_id} 的自动唤醒`}
-                      title={
-                        row.enabled
-                          ? '关闭自动唤醒（仅群主可切换）'
-                          : '开启自动唤醒（仅群主可切换）'
-                      }
-                      className={`switch wake-toggle${row.enabled ? ' is-on' : ' is-off'}`}
-                      disabled={wakeBusy != null}
-                      onClick={() => void toggleWake(row)}
-                    />
-                  ) : null}
-                  <span className={`wake-row__state${row.enabled ? '' : ' is-off'}`}>
-                    {row.enabled ? '已开启' : '已禁用'}
+                  <span className="wake-row__event">
+                    <span className="sr-only">最后事件：</span>
+                    {lastEventText(row.last_event)}
                   </span>
-                </span>
-              </li>
-            ))}
-          </ul>
+                  <span className="wake-row__kinds">
+                    <span className="sr-only">可唤醒类型：</span>
+                    {row.wake_kinds.length > 0 ? formatWakeKinds(row.wake_kinds) : '—'}
+                  </span>
+                  <span className="wake-row__runs wake-row__num">
+                    <span className="sr-only">今日唤醒</span>
+                    <strong>{row.today_runs}</strong>
+                    <span className="wake-row__unit"> 次</span>
+                  </span>
+                  <span
+                    className={`wake-row__failures wake-row__num${row.consecutive_failures > 0 ? ' is-bad' : ''}`}
+                  >
+                    <span className="sr-only">连续失败</span>
+                    <strong>{row.consecutive_failures}</strong>
+                  </span>
+                  <span className="wake-row__control">
+                    {canManage ? (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={row.enabled}
+                        aria-label={`${row.name ?? row.chat_id} 的自动唤醒`}
+                        title={
+                          row.enabled
+                            ? '关闭自动唤醒（仅群主可切换）'
+                            : '开启自动唤醒（仅群主可切换）'
+                        }
+                        className={`switch wake-toggle${row.enabled ? ' is-on' : ' is-off'}`}
+                        disabled={wakeBusy != null}
+                        onClick={() => void toggleWake(row)}
+                      />
+                    ) : (
+                      <span className={`wake-row__state${row.enabled ? '' : ' is-off'}`}>
+                        {row.enabled ? '已开启' : '已禁用'}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {inbox != null && !canManage && (

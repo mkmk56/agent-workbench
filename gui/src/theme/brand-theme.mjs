@@ -133,6 +133,14 @@ export function createBrandTheme() {
       '--color-success': ['#4A7D64', '#5A9A7A'],
       '--color-success-muted': ['#E3F1EA', '#1F3A2F'],
       '--color-on-success': ['#F5F3EE', '#101214'],
+      /* Semantic positive accent (GUI visual upgrade 2026-11-23): the vivid
+       * green from the user's approved reference image (Live badge, +32%,
+       * chart). Dark value #28D070 measured from the reference; light value
+       * deepened so text clears WCAG AA on paper (6.3:1 on --bg). Use ONLY
+       * for Live status / positive change / positive chart lines — never as
+       * decoration or brand colour. Distinct from desaturated --color-success.
+       * Badge backgrounds reuse --color-success-muted. */
+      '--color-accent-positive': ['#166534', '#28D070'],
       '--color-warning': ['#B98A3E', '#C99A4B'],
       '--color-warning-muted': ['#FCF0DC', '#3A2E1B'],
       '--color-on-warning': ['#1E2126', '#101214'],
@@ -182,12 +190,23 @@ export function createBrandTheme() {
       '--radius-element': '8px',
       '--radius-container': '12px',
       '--radius-page': '12px',
+      /* Card radius for the new card language (recent-session cards, settings
+       * cards): matches --radius-xl in brand.css. */
+      '--radius-card': '16px',
       '--radius-chat': '12px',
       '--radius-full': '9999px',
 
       '--font-family-body': UI_FONT,
       '--font-family-heading': UI_FONT,
       '--font-family-code': MONO_FONT,
+      /* Type scale (GUI visual upgrade 2026-11-23, P1-2): 9 steps -> 5.
+       * title 24 = 2xl, heading 20 = xl; md 14 fills below lg.
+       * NOTE: --font-size-sm/xs deliberately NOT defined (2026-11-24):
+       * Astryx owns those names (sm 12 / xs 10); use brand.css
+       * --font-size-secondary (13) / --font-size-meta (12) instead.
+       * --font-size-lg (16px) stays for Astryx internals; app pages converge
+       * on the five steps above and stop using 10/11px for semantic text. */
+      '--font-size-md': '0.875rem',
       '--font-size-lg': '1rem',
       '--font-size-xl': '1.25rem',
       '--font-size-2xl': '1.5rem',

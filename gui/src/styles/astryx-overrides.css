@@ -19,7 +19,7 @@
   background: transparent;
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -30,7 +30,7 @@
 .astryx-button[data-size="sm"] {
   height: 28px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
 }
 
 .astryx-button[data-size="lg"] {
@@ -138,7 +138,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   box-shadow: none;
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   transition: border-color 120ms ease-out, box-shadow 120ms ease-out;
 }
 
@@ -167,7 +167,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
 
 .search-field .astryx-text-input {
   height: 32px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .token-field {
@@ -204,7 +204,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   background: transparent;
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   line-height: 22px;
   resize: vertical;
 }
@@ -226,7 +226,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
 .composer-field .astryx-text-area textarea {
   min-height: 56px;
   max-height: 120px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 20px;
 }
 
@@ -257,7 +257,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
   white-space: nowrap;
   box-shadow: none;
@@ -266,7 +266,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
 .astryx-segmented-control[data-size="sm"] .astryx-segmented-control-item {
   height: 22px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
 }
 
 .astryx-segmented-control-item:hover {
@@ -326,7 +326,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   border: 0;
   border-radius: var(--radius-sm);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -378,7 +378,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   align-items: flex-start;
   padding: 10px 12px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
 }
 
@@ -422,7 +422,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .astryx-table th,
@@ -432,7 +432,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   border-bottom: 1px solid var(--border);
   background: var(--surface-subtle);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
@@ -496,7 +496,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
 
 .astryx-empty-state .astryx-empty-state-title {
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
 }
 
@@ -523,7 +523,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -572,7 +572,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   width: auto;
   height: 32px;
   padding: 0 30px 0 10px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .preview__path {
@@ -584,7 +584,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   padding: 32px 16px;
   color: var(--text-muted);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   text-align: center;
 }
 
@@ -598,7 +598,7 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
 }
 

@@ -237,9 +237,10 @@ html[data-theme="dark"] .hud {
  * Rendered once, via a React portal to document.body, fixed-positioned (see
  * AgentHud): the rail has overflow-y: auto, which clips any descendant —
  * fixed included — to the 96px rail, so a card rendered inside the rail
- * never paints at all. The portal escapes the rail entirely; `top` is set
- * inline from the hovered slot's bounding rect (clamped to the viewport),
- * and the card is pointer-transparent so it never blocks clicks on the
+ * never paints at all. The portal escapes the rail entirely; `top`/`left` are
+ * set inline from the hovered slot's bounding rect (P1-4: on chat routes the
+ * card sits inside the session-list column so the message column stays
+ * readable). The card is pointer-transparent so it never blocks clicks on the
  * session list. Do NOT move this back inside .hud-slot. */
 .hud-popover {
   position: fixed;
@@ -247,7 +248,6 @@ html[data-theme="dark"] .hud {
   z-index: 80;
   display: block;
   width: 280px;
-  max-width: calc(100vw - 120px);
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -256,6 +256,24 @@ html[data-theme="dark"] .hud {
   color: var(--text);
   transform: translateY(-50%);
   pointer-events: none;
+  /* P1-4 presentation: fade only — the card's own translateY(-50%) does the
+   * vertical centring, so motion must not touch transform here. */
+  animation: hud-popover-in 150ms var(--ease-out);
+}
+
+@keyframes hud-popover-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-popover {
+    animation: none;
+  }
 }
 
 .hud-popover__head {
@@ -277,7 +295,7 @@ html[data-theme="dark"] .hud {
 }
 
 .hud-popover__name {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
@@ -289,7 +307,7 @@ html[data-theme="dark"] .hud {
   margin-left: auto;
   padding: 0 8px;
   border-radius: var(--radius-sm);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -321,7 +339,7 @@ html[data-theme="dark"] .hud {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-  font-size: 12px;
+  font-size: var(--font-size-meta);
   line-height: 18px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -332,8 +350,8 @@ html[data-theme="dark"] .hud {
   align-items: flex-start;
   gap: 6px;
   margin-top: 8px;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
   color: var(--error-text);
 }
 
@@ -347,8 +365,8 @@ html[data-theme="dark"] .hud {
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 4px 8px;
   margin: 10px 0 0;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
 }
 
 .hud-popover__meta dt {
@@ -366,8 +384,8 @@ html[data-theme="dark"] .hud {
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--border);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
   color: var(--text-muted);
 }
 

@@ -32,6 +32,7 @@ import {
 } from '../lib/chat-panels';
 import { invalidateChatFileIndex, useChatFileIndex } from '../lib/chat-file-index';
 import { mergeMessageFiles } from '../lib/chat-files';
+import { formatRelative } from '../lib/labels';
 import type { MentionRequest, MenuPoint } from '../lib/mention-menu';
 import { navigate } from '../lib/router';
 import type { ChatAgentId, ChatMember } from '../types';
@@ -191,6 +192,23 @@ export function ChatPage({ chatId }: { chatId: string | null }) {
     [chats, chatId],
   );
 
+  // P0-1 (scheme B): the welcome screen keeps only 3–5 recent sessions as a
+  // light entry point; the full list stays in the session column. Newest
+  // activity first, archived chats excluded (the store already omits them,
+  // but the invariant is cheap to hold here too).
+  const recentChats = useMemo(
+    () =>
+      [...chats]
+        .filter((item) => item.status !== 'archived')
+        .sort(
+          (left, right) =>
+            (Date.parse(right.last_message_at ?? '') || 0) -
+            (Date.parse(left.last_message_at ?? '') || 0),
+        )
+        .slice(0, 4),
+    [chats],
+  );
+
   const onSent = useCallback(async () => {
     if (chatId != null) {
       invalidateChatFileIndex(chatId);
@@ -236,59 +254,113 @@ export function ChatPage({ chatId }: { chatId: string | null }) {
   if (chatId == null) {
     return (
       <section className="chat-page chat-page--welcome">
-        <div className="chat-empty">
-          <span className="chat-empty__icon" aria-hidden="true">
-            <MessagesSquare size={40} strokeWidth={1.4} />
-          </span>
-          <h2 className="chat-empty__title">群聊</h2>
-          <p className="chat-empty__desc">
-            从左侧选择一个群聊，或新建一个。Muse 会读消息、拆任务并分配给 Claude 与 dsh。
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={creating}
-            onClick={() => {
-              setCreating(true);
-              setCreateError(null);
-              void createChat()
-                .then(async (result) => {
-                  setCreating(false);
-                  if (!result.ok) {
-                    setCreateError(result.error);
-                    return;
-                  }
-                  await fetchChats();
-                  navigate(`/chats/${encodeURIComponent(result.data.chat_id)}`);
-                })
-                .catch(() => {
-                  setCreating(false);
-                  setCreateError('新建群聊失败。');
-                });
-            }}
-          >
-            <Plus size={15} aria-hidden="true" />
-            {creating ? '正在新建…' : '新建群聊'}
-          </button>
-          {createError != null && (
-            <p className="chat-inline-error" role="alert">
-              <CircleAlert size={14} aria-hidden="true" />
-              {createError}
+        <div className="chat-welcome">
+          <div className="chat-empty">
+            <span className="chat-empty__icon" aria-hidden="true">
+              <MessagesSquare size={40} strokeWidth={1.4} />
+            </span>
+            <h2 className="chat-empty__title">群聊</h2>
+            <p className="chat-empty__desc">
+              从左侧选择一个群聊，或新建一个。Muse 会读消息、拆任务并分配给 Claude 与 dsh。
             </p>
-          )}
-        </div>
-        <div className="chat-page__list">
-          {chats.map((item) => (
             <button
-              key={item.chat_id}
               type="button"
-              className="chat-page__list-row"
-              onClick={() => navigate(`/chats/${encodeURIComponent(item.chat_id)}`)}
+              className="btn btn-primary"
+              disabled={creating}
+              onClick={() => {
+                setCreating(true);
+                setCreateError(null);
+                void createChat()
+                  .then(async (result) => {
+                    setCreating(false);
+                    if (!result.ok) {
+                      setCreateError(result.error);
+                      return;
+                    }
+                    await fetchChats();
+                    navigate(`/chats/${encodeURIComponent(result.data.chat_id)}`);
+                  })
+                  .catch(() => {
+                    setCreating(false);
+                    setCreateError('新建群聊失败。');
+                  });
+              }}
             >
-              <span className="chat-page__list-name">{item.name}</span>
-              <span className="chat-page__list-preview">{item.last_message_preview ?? '—'}</span>
+              <Plus size={15} aria-hidden="true" />
+              {creating ? '正在新建…' : '新建群聊'}
             </button>
-          ))}
+            {createError != null && (
+              <p className="chat-inline-error" role="alert">
+                <CircleAlert size={14} aria-hidden="true" />
+                {createError}
+              </p>
+            )}
+          </div>
+
+          {recentChats.length > 0 && (
+            <section className="chat-welcome__recent" aria-labelledby="chat-recent-title">
+              <div className="chat-welcome__recent-head">
+                <h3 id="chat-recent-title" className="chat-welcome__recent-title">
+                  最近会话
+                </h3>
+                <span className="chat-welcome__recent-meta">
+                  {chats.length} 个群聊 · 完整列表在左侧
+                </span>
+              </div>
+              <ul className="chat-recent">
+                {recentChats.map((item) => {
+                  const unread = item.unread ?? 0;
+                  const members = Object.keys(item.agents ?? {});
+                  return (
+                    <li key={item.chat_id}>
+                      <button
+                        type="button"
+                        className="chat-recent__card"
+                        onClick={() => navigate(`/chats/${encodeURIComponent(item.chat_id)}`)}
+                      >
+                        <span className="chat-recent__top">
+                          <span className="chat-recent__name">
+                            {item.needs_muse && (
+                              <span className="chat-recent__flag" aria-label="等 Muse 回复" />
+                            )}
+                            {item.name}
+                          </span>
+                          {item.last_message_at != null && (
+                            <span className="chat-recent__time">
+                              {formatRelative(item.last_message_at)}
+                            </span>
+                          )}
+                        </span>
+                        <span className="chat-recent__preview">
+                          {item.last_message_preview ?? '还没有消息'}
+                        </span>
+                        <span className="chat-recent__foot">
+                          <span className="chat-recent__members" aria-hidden="true">
+                            {members.slice(0, 3).map((agent) => (
+                              <span key={agent} className="chat-recent__member">
+                                {agent.slice(0, 1)}
+                              </span>
+                            ))}
+                            {members.length > 3 && (
+                              <span className="chat-recent__member">+{members.length - 3}</span>
+                            )}
+                          </span>
+                          {unread > 0 && (
+                            <span
+                              className="chat-recent__unread"
+                              aria-label={`${unread} 条未读消息`}
+                            >
+                              {unread > 99 ? '99+' : unread}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
         </div>
       </section>
     );
