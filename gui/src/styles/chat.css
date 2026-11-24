@@ -319,6 +319,20 @@
   position: relative;
 }
 
+/* P2-10: the header menu and profile popover get the same 150ms opacity +
+ * transform entrance as the avatar menu; nothing animates layout. */
+.chat-header__popover,
+.chat-header__menu {
+  animation: menu-in 150ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-header__popover,
+  .chat-header__menu {
+    animation: none;
+  }
+}
+
 .chat-header__popover {
   position: absolute;
   top: calc(100% + 6px);
@@ -618,6 +632,20 @@
 /* ---------------------------------------------------------------
  * 4. Message stream
  * ------------------------------------------------------------- */
+/* P2-11: one reading column for the stream, system rows, day separators,
+ * attachment cards and the composer. 800px keeps long paragraphs near 70
+ * characters at the 14px body step without moving the scrollbar inwards. */
+.chat-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  width: 100%;
+  max-width: var(--reading-col);
+  min-height: 0;
+  margin-inline: auto;
+}
+
 .chat-stream-wrap {
   display: flex;
   flex-direction: column;
@@ -668,6 +696,35 @@
   align-items: flex-start;
   gap: 10px;
   max-width: 100%;
+}
+
+/* Motion pass (2026-11-25): a message that arrives while the reader is
+ * already on the chat rises 4px and fades in over 170ms. One-shot, so an
+ * animation is the honest tool; it only touches opacity + transform. */
+.chat-msg--enter {
+  animation: chat-msg-enter 170ms var(--ease-out);
+}
+
+@keyframes chat-msg-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes chat-msg-enter-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .chat-msg--user {
@@ -960,6 +1017,7 @@
   cursor: not-allowed;
 }
 
+/* P2-8: send is the one primary action of the chat screen. */
 .chat-composer__send {
   flex: none;
   display: inline-flex;
@@ -967,10 +1025,10 @@
   gap: 6px;
   height: 32px;
   padding: 0 14px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--btn-primary-bg);
   border-radius: 999px;
-  background: var(--surface-hover);
-  color: var(--text);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
   font-size: var(--font-size-secondary);
   line-height: 20px;
   font-weight: 600;
@@ -978,12 +1036,18 @@
 }
 
 .chat-composer__send:hover {
-  background: var(--border-strong);
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
 }
 
 .chat-composer__send:disabled {
-  opacity: 0.55;
+  opacity: var(--btn-disabled-opacity);
   cursor: not-allowed;
+}
+
+.chat-composer__send:disabled:hover {
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
 }
 
 .chat-composer__send:focus-visible {
@@ -1093,8 +1157,7 @@
   text-align: center;
 }
 
-.chat-empty--welcome,
-.chat-empty--inline {
+.chat-empty--welcome {
   margin: auto;
 }
 
@@ -1177,57 +1240,55 @@
 
 /* ---------------------------------------------------------------
  * 10. Group-chat upgrade (Muse): decision A — no identity colours,
- *    EXCEPT chat bubbles (user decision 2026-11-18, grill Q2/Q4).
- *    Sender name is body colour in light (see .chat-msg__sender);
- *    avatars are ink tiles (see .chat-avatar--muse/--claude/--dsh);
- *    in dark, agent bubbles carry a restrained identity tint and the
- *    sender name takes the agent colour (rules below). Light keeps the
- *    blend. File cards, attachment bar, @mentions, thinking indicator,
+ *    EXCEPT chat bubbles (user decision 2026-11-18, widened 2026-11-25
+ *    to light mode: both themes now draw bubbles with a fill + hairline
+ *    border). Sender name takes the agent's bubble-name token in both
+ *    themes; avatars are ink tiles (see .chat-avatar--muse/--claude/--dsh).
+ *    File cards, attachment bar, @mentions, thinking indicator,
  *    files page below.
  * ------------------------------------------------------------- */
 
-/* Agent messages blend into the workspace: no bubble chrome. User
- * messages keep the neutral panel (.chat-msg--user .chat-bubble).
- * Failed bubbles are excluded — .chat-bubble--failed keeps its red
- * border/fill (this rule's 0,4,0 specificity would otherwise eat it). */
-.chat-msg:not(.chat-msg--user) .chat-bubble:not(.chat-bubble--failed) {
-  background: transparent;
-  border-color: transparent;
-  padding: 0;
-}
-
-/* Dark only: bubbles-only identity colours (user decision 2026-11-18).
- * Tokens: --color-bubble-* in src/theme/brand-theme.mjs. Light keeps the
- * blend above. Failed bubbles stay excluded. */
-html[data-theme="dark"] .chat-msg[data-sender="muse"] .chat-bubble:not(.chat-bubble--failed) {
+/* Bubbles-only identity colours, in BOTH themes (user decision 2026-11-25:
+ * light must show bubbles too; before this, light agent messages were a
+ * transparent blend with no chrome at all). Tokens: --color-bubble-* in
+ * src/theme/brand-theme.mjs, which owns the [light, dark] pairs. The user's
+ * own message keeps its white panel; failed bubbles are excluded —
+ * .chat-bubble--failed keeps its red border/fill (this rule's 0,4,0
+ * specificity would otherwise eat it). Recalled bubbles keep their dashed
+ * border + muted italic text and only pick up the fill/border colour.
+ *
+ * Dark is byte-for-byte the same treatment it had before (the rules used to
+ * be scoped to html[data-theme="dark"], now they are theme-agnostic and the
+ * dark token values did not move). */
+.chat-msg[data-sender="muse"] .chat-bubble:not(.chat-bubble--failed) {
   background: var(--color-bubble-muse-fill);
   border-color: var(--color-bubble-muse-border);
   padding: 12px 16px;
 }
-html[data-theme="dark"] .chat-msg[data-sender="muse"] .chat-msg__sender {
+.chat-msg[data-sender="muse"] .chat-msg__sender {
   color: var(--color-bubble-muse-name);
 }
-html[data-theme="dark"] .chat-msg[data-sender="claude"] .chat-bubble:not(.chat-bubble--failed) {
+.chat-msg[data-sender="claude"] .chat-bubble:not(.chat-bubble--failed) {
   background: var(--color-bubble-claude-fill);
   border-color: var(--color-bubble-claude-border);
   padding: 12px 16px;
 }
-html[data-theme="dark"] .chat-msg[data-sender="claude"] .chat-msg__sender {
+.chat-msg[data-sender="claude"] .chat-msg__sender {
   color: var(--color-bubble-claude-name);
 }
-html[data-theme="dark"] .chat-msg[data-sender="dsh"] .chat-bubble:not(.chat-bubble--failed) {
+.chat-msg[data-sender="dsh"] .chat-bubble:not(.chat-bubble--failed) {
   background: var(--color-bubble-dsh-fill);
   border-color: var(--color-bubble-dsh-border);
   padding: 12px 16px;
 }
-html[data-theme="dark"] .chat-msg[data-sender="dsh"] .chat-msg__sender {
+.chat-msg[data-sender="dsh"] .chat-msg__sender {
   color: var(--color-bubble-dsh-name);
 }
-html[data-theme="dark"] .chat-msg[data-sender="user"] .chat-bubble:not(.chat-bubble--failed) {
+.chat-msg[data-sender="user"] .chat-bubble:not(.chat-bubble--failed) {
   background: var(--color-bubble-user-fill);
   border-color: var(--color-bubble-user-border);
 }
-html[data-theme="dark"] .chat-msg[data-sender="user"] .chat-msg__sender {
+.chat-msg[data-sender="user"] .chat-msg__sender {
   color: var(--color-bubble-user-name);
 }
 
@@ -1995,41 +2056,6 @@ html[data-theme="dark"] .chat-msg[data-sender="user"] .chat-msg__sender {
   min-height: 0;
 }
 
-.files-page__chats {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: none;
-  width: 240px;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.files-page__chat {
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text);
-  font-size: var(--font-size-secondary);
-  line-height: 20px;
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.files-page__chat:hover {
-  background: var(--surface-hover);
-}
-
-.files-page__chat.is-active {
-  background: var(--accent-subtle);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-
 .files-page__list {
   flex: 1;
   min-width: 0;
@@ -2038,36 +2064,11 @@ html[data-theme="dark"] .chat-msg[data-sender="user"] .chat-msg__sender {
 
 .files-page__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.files-page__status {
-  padding: 24px 8px;
-  font-size: var(--font-size-secondary);
-  line-height: 20px;
-  color: var(--text-secondary);
-  text-align: center;
-}
-
-.files-page__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 48px 16px;
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.files-page__empty p {
-  margin: 0;
-  font-size: var(--font-size-secondary);
-  line-height: 20px;
-  color: var(--text-secondary);
 }
 
 .files-page__error {
@@ -2086,6 +2087,11 @@ html[data-theme="dark"] .chat-msg[data-sender="user"] .chat-msg__sender {
 @media (prefers-reduced-motion: reduce) {
   .chat-thinking__dots span {
     animation: none;
+  }
+
+  /* Motion pass: keep the cross-fade, drop the 4px rise. */
+  .chat-msg--enter {
+    animation: chat-msg-enter-fade 170ms ease-out;
   }
 
   .chat-item__archive {
@@ -2107,8 +2113,9 @@ html[data-theme="dark"] .chat-msg[data-sender="user"] .chat-msg__sender {
  * ------------------------------------------------------------- */
 
 /* @ mentions take the mentioned agent's identity colour. The tokens are
- * [light, dark] pairs whose light value is body ink, so the light theme keeps
- * decision A while the dark theme shows the identity hue. */
+ * [light, dark] pairs: light used to fall back to body ink, but since
+ * 2026-11-25 it carries the deepened identity hue (measured >= 6.1:1 on
+ * --bg, >= 5.5:1 inside a bubble), so both themes show the hue. */
 .chat-mention--muse {
   background: transparent;
   color: var(--color-bubble-muse-name);
@@ -2130,9 +2137,11 @@ html[data-theme="dark"] .chat-mention--dsh {
   box-shadow: inset 0 -1px 0 currentColor;
 }
 
-/* Quoted message block (MESSAGE_PROTOCOL.md §3). The rail and the name use the
- * quoted agent's bubble tokens; the light theme falls back to the neutral rail
- * because those border tokens are transparent there. */
+/* Quoted message block (MESSAGE_PROTOCOL.md §3). The name uses the quoted
+ * agent's bubble-name token in both themes; the left rail takes the identity
+ * border colour in dark only (light keeps the neutral --border-strong rail —
+ * its light border tokens are washes tuned for a full bubble, too pale to
+ * carry a 2px rail on paper). */
 .chat-quote {
   display: flex;
   flex-direction: column;
@@ -2197,6 +2206,10 @@ html[data-theme="dark"] .chat-quote--dsh {
   min-height: 0;
   padding: 20px 24px;
   overflow-y: auto;
+}
+
+.inbox-page > .state-view {
+  margin: auto;
 }
 
 .inbox-page__tabs {
@@ -2265,21 +2278,6 @@ html[data-theme="dark"] .chat-quote--dsh {
   border-radius: 9999px;
   font-size: var(--font-size-meta);
   line-height: 18px;
-}
-
-.inbox-page__status,
-.inbox-page__empty {
-  padding: 32px 12px;
-  color: var(--text-secondary);
-  font-size: var(--font-size-secondary);
-  text-align: center;
-}
-
-.inbox-page__empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
 }
 
 .inbox-page__error {
@@ -2464,7 +2462,8 @@ html[data-theme="dark"] .chat-quote--dsh {
   line-height: 20px;
 }
 
-/* Identity name colours: light falls back to ink, dark shows the hue. */
+/* Identity name colours: both themes use the identity hue (light values are
+ * the deepened AA-safe versions, see brand-theme.mjs). */
 .profile-card--muse .profile-card__name {
   color: var(--color-bubble-muse-name);
 }

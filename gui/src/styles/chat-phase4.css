@@ -291,10 +291,26 @@
   color: var(--text-muted);
 }
 
+/* P2-7: the log viewer is a resizable 12px mono panel (drag its bottom edge)
+ * instead of a fixed 260px strip at 11px. It never animates height: resize is
+ * a user gesture only. */
 .inspector__logs {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
+  height: 260px;
+  min-height: 140px;
+  max-height: 60vh;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
 }
 
 .inspector__log-toolbar {
@@ -326,19 +342,6 @@
   outline-offset: 1px;
 }
 
-.inspector__logs ol {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  max-height: 260px;
-  overflow-y: auto;
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-
 .inspector__log-time {
   color: var(--text-muted);
   margin-right: 6px;
@@ -351,7 +354,7 @@
 
 .inspector__logs-empty {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
 }
 
@@ -520,8 +523,10 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  /* P2-10 leftover: 28px hit target (icon stays 13px) so the destructive
+   * control is comfortable to hit without enlarging the row. */
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -781,9 +786,13 @@
   gap: 8px;
 }
 
+/* P2-4: four cards at 1600px spread into a 4-up row and squeeze the wake
+ * card's 2x3 grid; cap the columns and centre the block instead. */
 .chat-settings-page__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(330px, 420px));
+  justify-content: center;
+  width: 100%;
   gap: 14px;
   align-items: start;
 }
@@ -813,6 +822,12 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--elev-1);
+}
+
+/* P2-8: a flex column stretches every child, which is why the save buttons
+ * read as full-width grey bars. Save stays a compact control in the block. */
+.chat-settings-card > .btn {
+  align-self: flex-start;
 }
 
 .chat-settings-card__title {

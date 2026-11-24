@@ -261,6 +261,9 @@ export function AgentHud({ engine }: { engine: EngineStatus | null }) {
                 </span>
                 {STATE_ICONS[slot.state] != null && (
                   <span
+                    // Re-keyed by state so the fade-in only replays on a real
+                    // state change (motion pass, 2026-11-25).
+                    key={slot.state}
                     className={`hud-slot__state hud-slot__state--${slot.state}`}
                     aria-hidden="true"
                   >

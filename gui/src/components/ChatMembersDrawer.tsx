@@ -6,7 +6,7 @@ import {
   Users,
   X,
 } from '../ui/icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { addChatMember, removeChatMember, type ChatMember } from '../lib/chat';
 import { memberRoleLabel, setChatRole } from '../lib/community';
 import { formatRelative } from '../lib/labels';
@@ -72,19 +72,59 @@ export function ChatMembersDrawer({
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [roleBusy, setRoleBusy] = useState<string | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
 
   // The GUI holds the human token; a group with an owner row is owner-managed.
   // This only decides what is drawn — the engine re-checks every mutation.
   const isOwner = useMemo(() => members.some((member) => member.role === 'owner'), [members]);
 
+  // P2-10: a modal drawer — Esc closes, Tab cycles inside, focus moves to the
+  // first control on open and returns to the trigger on close. Motion is the
+  // 180ms transform/opacity entrance already defined in chat-phase4.css; no
+  // layout property is animated.
   useEffect(() => {
+    const previous =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const drawer = drawerRef.current;
+    const focusables = (): HTMLElement[] => {
+      if (drawer == null) {
+        return [];
+      }
+      return Array.from(
+        drawer.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         onClose();
+        return;
+      }
+      if (event.key !== 'Tab') {
+        return;
+      }
+      const items = focusables();
+      if (items.length === 0) {
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
+    focusables()[0]?.focus();
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      previous?.focus();
+    };
   }, [onClose]);
 
   const present = useMemo(() => new Set(members.map((member) => member.agent_id)), [members]);
@@ -160,7 +200,13 @@ export function ChatMembersDrawer({
   return (
     <>
       <div className="chat-scrim" aria-hidden="true" onClick={onClose} />
-      <aside className="members-drawer" role="dialog" aria-label="群成员">
+      <aside
+        ref={drawerRef}
+        className="members-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="群成员"
+      >
         <header className="members-drawer__head">
           <h2>
             <Users size={15} aria-hidden="true" />

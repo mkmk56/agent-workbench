@@ -184,18 +184,28 @@ export function GlobalNav({
           icon={mode === 'light' ? <Moon size={16} /> : <Sun size={16} />}
           onClick={onToggleTheme}
         />
-        <AppIconButton
-          label="设置"
+        {/* P2-12: settings/about carry the same selected treatment as the six
+            section entries, so the rail always shows the current section. */}
+        <button
+          type="button"
+          className={`nav-rail__icon${route.name === 'settings' ? ' is-selected' : ''}`}
           title="设置"
-          icon={<SettingsIcon size={16} />}
+          aria-label="设置"
+          aria-current={route.name === 'settings' ? 'page' : undefined}
           onClick={() => navigate('/settings')}
-        />
-        <AppIconButton
-          label="帮助"
-          title="帮助"
-          icon={<Info size={16} />}
+        >
+          <SettingsIcon size={16} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={`nav-rail__icon${route.name === 'about' ? ' is-selected' : ''}`}
+          title="帮助（关于）"
+          aria-label="帮助（关于）"
+          aria-current={route.name === 'about' ? 'page' : undefined}
           onClick={() => navigate('/about')}
-        />
+        >
+          <Info size={16} aria-hidden="true" />
+        </button>
       </div>
     </nav>
   );

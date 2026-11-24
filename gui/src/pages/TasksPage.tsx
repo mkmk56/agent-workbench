@@ -5,8 +5,9 @@ import {
   Server,
   Terminal,
 } from '../ui/icons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PageHead, Panel, RailCard } from '../components/Layout';
+import { EmptyState, LoadingState } from '../components/StateViews';
 import { startEngine, useAgentInfo, useEngineStatus, useTaskList } from '../lib/engine';
 import {
   ENGINE_STATE_LABELS,
@@ -21,7 +22,6 @@ import type { TaskRow, TaskStatus, Executor } from '../types';
 import {
   AppBadge,
   AppButton,
-  AppEmptyState,
   AppIconButton,
   AppSearch,
   AppSegmented,
@@ -34,6 +34,10 @@ type StatusFilter = 'all' | 'history' | TaskStatus;
 type ExecutorFilter = 'all' | Executor;
 
 const TERMINAL_STATUSES: TaskStatus[] = ['success', 'failed', 'cancelled'];
+
+/* P2-6: the engine returns up to 200 rows; draw the first page of them and
+ * extend on demand instead of rendering every row and button at once. */
+const PAGE_SIZE = 40;
 
 const STATUS_TONE = {
   running: 'running',
@@ -64,6 +68,7 @@ export function TasksPage({ scope }: { scope?: 'history' }) {
   const [executor, setExecutor] = useState<ExecutorFilter>('all');
   const [query, setQuery] = useState('');
   const [starting, setStarting] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const tasksState = useTaskList(200, 5_000);
   const engine = useEngineStatus(5_000);
@@ -101,6 +106,13 @@ export function TasksPage({ scope }: { scope?: 'history' }) {
       return true;
     });
   }, [executor, filter, query, tasksState.tasks]);
+
+  // A new filter/query starts from the first page again.
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [executor, filter, query]);
+
+  const visible = filtered.slice(0, visibleCount);
 
   const failures = tasksState.tasks.filter((task) => task.status === 'failed').slice(0, 3);
   const lastUpdated = tasksState.lastUpdated
@@ -218,9 +230,10 @@ export function TasksPage({ scope }: { scope?: 'history' }) {
           </div>
 
           {tasksState.loading && tasksState.tasks.length === 0 ? (
-            <AppEmptyState title="正在读取任务" description="正在从本地引擎加载任务列表…" />
+            <LoadingState label="正在从本地引擎加载任务列表…" />
           ) : tasksState.error && tasksState.tasks.length === 0 ? (
-            <AppEmptyState
+            <EmptyState
+              icon={<Server size={30} strokeWidth={1.6} />}
               title="无法读取任务列表"
               description={tasksState.error}
               action={
@@ -233,7 +246,8 @@ export function TasksPage({ scope }: { scope?: 'history' }) {
               }
             />
           ) : filtered.length === 0 ? (
-            <AppEmptyState
+            <EmptyState
+              icon={<Terminal size={30} strokeWidth={1.6} />}
               title={tasksState.tasks.length === 0 ? '还没有任务' : '没有匹配的任务'}
               description={
                 tasksState.tasks.length === 0
@@ -243,7 +257,7 @@ export function TasksPage({ scope }: { scope?: 'history' }) {
             />
           ) : (
             <Table
-              data={filtered}
+              data={visible}
               idKey="id"
               className="table task-table"
               density="compact"
@@ -330,8 +344,17 @@ export function TasksPage({ scope }: { scope?: 'history' }) {
 
           <div className="panel__footer">
             <span>
-              显示 {filtered.length} / {tasksState.tasks.length} 个任务
+              显示 {visible.length} / {filtered.length} 个任务
             </span>
+            {visible.length < filtered.length && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+              >
+                显示更多 {Math.min(PAGE_SIZE, filtered.length - visible.length)} 条
+              </button>
+            )}
             <span>自动刷新 5 秒 · 数据来自本地引擎</span>
           </div>
         </Panel>

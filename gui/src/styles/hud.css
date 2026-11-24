@@ -157,6 +157,20 @@ html[data-theme="dark"] .hud {
   border: 1px solid var(--hud-bg);
   border-radius: 50%;
   color: #1e2126;
+  /* Motion pass (2026-11-25): a state change fades the new badge in over
+   * 180ms. AgentHud re-keys the badge by state, so only a real change plays
+   * this; opacity is the only property that moves. */
+  animation: hud-state-in 180ms var(--ease-out, ease-out);
+}
+
+@keyframes hud-state-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .hud-slot__state--idle {
@@ -389,6 +403,11 @@ html[data-theme="dark"] .hud {
 @media (prefers-reduced-motion: reduce) {
   .hud-ring__arc--working {
     animation: none;
+  }
+
+  /* Opacity-only, so it survives the reduced-motion pass. */
+  .hud-slot__state {
+    animation-duration: 180ms !important;
   }
 
   .hud-slot__flash {

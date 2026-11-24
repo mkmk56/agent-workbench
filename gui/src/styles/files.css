@@ -6,7 +6,7 @@
  * existing token layer (brand.css / theme/brand.generated.css) — no new values.
  */
 
-/* Toolbar: search + sort + chat-list toggle. */
+/* Toolbar: chat picker + search + sort. */
 .files-page__toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -14,13 +14,33 @@
   gap: 8px;
 }
 
+/* P2-3: a compact picker replaces the 240px selector column. */
+.files-page__chat-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.files-page__chat-picker-label {
+  flex: none;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.files-page__chat-select {
+  width: auto;
+  min-width: 180px;
+  max-width: min(320px, 60vw);
+  height: 28px;
+  padding: 0 28px 0 9px;
+  font-size: var(--font-size-meta);
+}
+
 .files-page__search {
   width: 240px;
   max-width: 100%;
-}
-
-.files-page__toggle {
-  margin-left: auto;
 }
 
 .files-page__count {
@@ -103,11 +123,6 @@
   color: var(--success-text);
 }
 
-/* Chat selector: `hidden` must win over the column's display:flex. */
-.files-page__chats[hidden] {
-  display: none;
-}
-
 /* Card: uploader + date line, and the two-step delete confirm. */
 .file-card__origin {
   font-size: var(--font-size-meta);
@@ -132,11 +147,61 @@
   color: var(--error-on-subtle);
 }
 
-/* ≤900px: the 240px selector column collapses into a wrapping strip above the
- * list (§7.4 文件页 240px 选择器窄窗可折叠), so the page never scrolls
- * sideways. One card per row keeps the action buttons inside the viewport.
- * Descendant selectors keep these overrides ahead of chat.css regardless of
- * bundle order. */
+/* P2-3: every card is a two-row grid — icon + body on top, actions in one
+ * bottom row — so a long name grows the card body instead of stacking the
+ * buttons and breaking row alignment. */
+.files-page__grid > li {
+  display: flex;
+  min-width: 0;
+}
+
+.files-page .file-card {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-areas:
+    "thumb body"
+    "actions actions";
+  align-content: start;
+  align-items: start;
+  gap: 8px 10px;
+  height: 100%;
+}
+
+.files-page .file-card__thumb {
+  grid-area: thumb;
+}
+
+.files-page .file-card__body {
+  grid-area: body;
+}
+
+.files-page .file-card__actions {
+  grid-area: actions;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Empty/loading states fill the list region and sit in the middle instead of
+ * hugging the top of a mostly empty page (P2-4 + P2-13). */
+.files-page__list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.files-page__list > .state-view {
+  margin: auto;
+}
+
+/* ≤900px: the picker/search/sort strip wraps above the list so the page never
+ * scrolls sideways; cards keep one per row only when the grid runs out of
+ * room (the auto-fill track decides). */
 @media (max-width: 900px) {
   .files-page .page-head {
     flex-wrap: wrap;
@@ -147,36 +212,12 @@
     flex-wrap: wrap;
   }
 
-  .files-page .files-page__body {
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .files-page .files-page__chats {
-    flex-direction: row;
-    flex-wrap: wrap;
-    width: 100%;
-    max-height: 132px;
-    overflow-y: auto;
-    padding-bottom: 4px;
-  }
-
-  .files-page .files-page__chat {
-    flex: 0 1 auto;
+  .files-page__chat-select {
     max-width: 100%;
   }
 
   .files-page .files-page__grid {
-    grid-template-columns: 1fr;
-  }
-
-  .files-page .file-card {
-    flex-wrap: wrap;
-  }
-
-  .files-page .file-card__actions {
-    flex-direction: row;
-    flex-wrap: wrap;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   }
 }
 

@@ -467,6 +467,7 @@ export function MessageBubble({
   chatId,
   quoted,
   grouped = false,
+  entering = false,
   canRecall = false,
   onMentionAgent,
   onReply,
@@ -479,6 +480,12 @@ export function MessageBubble({
   quoted?: ChatMessage | null;
   /** Same sender within five minutes: the avatar/name are printed once. */
   grouped?: boolean;
+  /**
+   * Motion pass: this row arrived while the reader was already on the chat, so
+   * it plays the 150-180ms opacity + 4px entrance (opacity only under
+   * prefers-reduced-motion). The stream decides, not the bubble.
+   */
+  entering?: boolean;
   /** The engine only allows recall inside its window and only for the author. */
   canRecall?: boolean;
   /** Right-click on an agent avatar: open the "@ this agent" menu. */
@@ -515,6 +522,7 @@ export function MessageBubble({
     grouped ? 'chat-msg--grouped' : '',
     isSystem ? 'chat-msg--system' : '',
     recalled ? 'chat-msg--recalled' : '',
+    entering ? 'chat-msg--enter' : '',
   ]
     .filter(Boolean)
     .join(' ');

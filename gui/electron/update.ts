@@ -175,11 +175,24 @@ export class UpdateManager {
     });
 
     autoUpdater.on('update-not-available', (info: UpdateInfo) => {
+      // P2-2: "已是最新" used to print only the remote version, so a local
+      // 0.1.0 build could sit next to "当前已是最新版本（0.2.0）". Name both
+      // sides and the channel instead of claiming a version the app is not
+      // running.
+      const local = app.getVersion();
+      const remote = info.version;
+      const channelLabel = this.channel === 'prerelease' ? '预发布频道' : '稳定频道';
+      const message =
+        remote != null && remote !== local
+          ? `检查完成：本地 v${local}，${channelLabel}最新 v${remote}；当前频道暂无可安装的更新。`
+          : `已是最新：本地 v${local}，${channelLabel}最新 v${remote}。`;
       this.patch({
         phase: 'not-available',
-        availableVersion: null,
+        // Keep the remote version visible on the About page: it is the number
+        // the check compared, not an installable update.
+        availableVersion: info.version ?? null,
         releaseDate: null,
-        message: `当前已是最新版本（${info.version}）。`,
+        message,
         checkedAt: new Date().toISOString(),
         canDownload: false,
         canInstall: false,

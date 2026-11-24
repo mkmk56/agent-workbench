@@ -1,0 +1,289 @@
+{
+  "started_at": "2026-11-24T17:30:08.047Z",
+  "app_version": null,
+  "lightBubbles": {
+    "theme": "light",
+    "pageBg": "rgb(245, 243, 238)",
+    "rows": [
+      {
+        "sender": "muse",
+        "kind": "user",
+        "fill": "rgb(233, 227, 214)",
+        "border": "rgb(209, 201, 182)",
+        "borderStyle": "solid",
+        "padding": "12px 16px",
+        "radius": "8px",
+        "nameColor": "rgb(51, 58, 67)",
+        "nameOnPage": 10.37,
+        "textOnFill": 12.63,
+        "fillOnPage": 1.15,
+        "borderOnPage": 1.49,
+        "recalled": false,
+        "failed": false
+      },
+      {
+        "sender": "dsh",
+        "kind": "user",
+        "fill": "rgb(226, 235, 243)",
+        "border": "rgb(182, 200, 217)",
+        "borderStyle": "solid",
+        "padding": "12px 16px",
+        "radius": "8px",
+        "nameColor": "rgb(47, 85, 110)",
+        "nameOnPage": 7.16,
+        "textOnFill": 13.39,
+        "fillOnPage": 1.09,
+        "borderOnPage": 1.55,
+        "recalled": false,
+        "failed": false
+      },
+      {
+        "sender": "claude",
+        "kind": "user",
+        "fill": "rgb(247, 227, 210)",
+        "border": "rgb(224, 191, 163)",
+        "borderStyle": "solid",
+        "padding": "12px 16px",
+        "radius": "8px",
+        "nameColor": "rgb(138, 74, 43)",
+        "nameOnPage": 6.12,
+        "textOnFill": 12.97,
+        "fillOnPage": 1.12,
+        "borderOnPage": 1.56,
+        "recalled": false,
+        "failed": false
+      },
+      {
+        "sender": "muse",
+        "kind": "user",
+        "fill": "rgb(249, 229, 226)",
+        "border": "rgb(168, 90, 82)",
+        "borderStyle": "solid",
+        "padding": "12px 16px",
+        "radius": "8px",
+        "nameColor": "rgb(51, 58, 67)",
+        "nameOnPage": 10.37,
+        "textOnFill": 13.33,
+        "fillOnPage": 1.09,
+        "borderOnPage": 4.46,
+        "recalled": false,
+        "failed": true
+      },
+      {
+        "sender": "user",
+        "kind": "user",
+        "fill": "rgb(255, 255, 255)",
+        "border": "rgb(216, 213, 204)",
+        "borderStyle": "solid",
+        "padding": "12px 16px",
+        "radius": "8px",
+        "nameColor": "rgb(30, 33, 38)",
+        "nameOnPage": 14.56,
+        "textOnFill": 16.14,
+        "fillOnPage": 1.11,
+        "borderOnPage": 1.32,
+        "recalled": false,
+        "failed": false
+      }
+    ],
+    "totalRows": 147
+  },
+  "lightOverflowX": 0,
+  "routeFade": {
+    "name": "route-fade-in",
+    "duration": "0.2s",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+  },
+  "messageEnter": {
+    "before": "none",
+    "applied": {
+      "name": "chat-msg-enter",
+      "duration": "0.17s",
+      "easing": "cubic-bezier(0.22, 1, 0.36, 1)"
+    }
+  },
+  "darkBubbles": {
+    "theme": "dark",
+    "pageBg": "rgb(9, 10, 11)",
+    "rows": [
+      {
+        "sender": "muse",
+        "kind": "user",
+        "fill": "rgb(27, 29, 32)",
+        "border": "rgb(46, 50, 55)",
+        "borderStyle": "solid",
+        "padding": "12px 16px",
+        "radius": "8px",
+        "nameColor": "rgb(197, 203, 211)",
+        "nameOnPage": 12.13,
+        "textOnFill": 15.2,
+        "fillOnPage": 1.17,
+        "borderOnPage": 1.54,
+        "recalled": false,
+        "failed": false
+      },
+      {
+        "sender": "dsh",
+        "kind": "user",
+        "fill": "rgb(26, 31, 38)",
+        "border": "rgb(61, 78, 94)",
+        "borderStyle": "solid",
+        "padding": "12px 16px",
+        "radius": "8px",
+        "nameColor": "rgb(126, 150, 172)",
+        "nameOnPage": 6.46,
+        "textOnFill": 14.91,
+        "fillOnPage": 1.2,
+        "borderOnPage": 2.31,
+        "recalled": false,
+        "failed": false
+      },
+      {
+        "sender": "claude",
+        "kind": "user",
+        "fill": "rgb(36, 29, 25)",
+        "border": "rgb(92, 68, 54)",
+        "borderStyle": "solid",
+        "padding": "12px 16px",
+        "radius": "8px",
+        "nameColor": "rgb(192, 138, 107)",
+        "nameOnPage": 6.69,
+        "textOnFill": 14.94,
+        "fillOnPage": 1.19,
+        "borderOnPage": 2.2,
+        "recalled": false,
+        "failed": false
+      },
+      {
+        "sender": "muse",
+        "kind": "user",
+        "fill": "rgb(58, 35, 33)",
+        "border": "rgb(168, 90, 82)",
+        "borderStyle": "solid",
+        "padding": "12px 16px",
+        "radius": "8px",
+        "nameColor": "rgb(197, 203, 211)",
+        "nameOnPage": 12.13,
+        "textOnFill": 13.11,
+        "fillOnPage": 1.36,
+        "borderOnPage": 4.01,
+        "recalled": false,
+        "failed": true
+      },
+      {
+        "sender": "user",
+        "kind": "user",
+        "fill": "rgb(32, 34, 38)",
+        "border": "rgb(52, 56, 62)",
+        "borderStyle": "solid",
+        "padding": "12px 16px",
+        "radius": "8px",
+        "nameColor": "rgb(154, 160, 168)",
+        "nameOnPage": 7.52,
+        "textOnFill": 14.34,
+        "fillOnPage": 1.24,
+        "borderOnPage": 1.68,
+        "recalled": false,
+        "failed": false
+      }
+    ],
+    "totalRows": 147
+  },
+  "darkOverflowX": 0,
+  "buttonMotion": {
+    "transitionProperty": "background-color, border-color, box-shadow, color, transform",
+    "duration": "0.15s, 0.15s, 0.15s, 0.15s, 0.07s",
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1), cubic-bezier(0.22, 1, 0.36, 1)"
+  },
+  "taskHref": "#/tasks/662718c4-2d4b-483e-9904-bf019c271217",
+  "toastTriggered": true,
+  "toastSingle": {
+    "count": 1,
+    "cardCount": 1,
+    "title": "任务 ID 已复制",
+    "text": "#662718c4-2d4b-483e-9904-bf019c271217",
+    "radius": "20px",
+    "minHeight": "64px",
+    "width": 300,
+    "transform": "none",
+    "animation": "toast-fade-in"
+  },
+  "toastSpring": {
+    "clicked": true,
+    "sawTransform": true,
+    "settleMs": 271,
+    "samples": 30
+  },
+  "toastStack": {
+    "visibleRows": 3,
+    "totalRows": 3,
+    "rows": [
+      {
+        "index": 0,
+        "title": "任务 ID 已复制",
+        "leaving": false,
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "zIndex": "10",
+        "cardAnimation": "toast-fade-in",
+        "cardDuration": "0.18s"
+      },
+      {
+        "index": 1,
+        "title": "任务 ID 已复制",
+        "leaving": false,
+        "transform": "matrix(0.96, 0, 0, 0.96, 0, -14)",
+        "zIndex": "9",
+        "cardAnimation": "toast-fade-in",
+        "cardDuration": "0.18s"
+      },
+      {
+        "index": 2,
+        "title": "任务 ID 已复制",
+        "leaving": false,
+        "transform": "matrix(0.92, 0, 0, 0.92, 0, -28)",
+        "zIndex": "8",
+        "cardAnimation": "toast-fade-in",
+        "cardDuration": "0.18s"
+      }
+    ],
+    "rects": [
+      {
+        "top": 796,
+        "bottom": 880
+      },
+      {
+        "top": 784,
+        "bottom": 864
+      },
+      {
+        "top": 771,
+        "bottom": 849
+      }
+    ]
+  },
+  "toastAfterAutoDismiss": 0,
+  "toastDark": {
+    "count": 1,
+    "bg": "rgb(21, 23, 25)",
+    "color": "rgb(242, 243, 244)",
+    "border": "rgb(41, 45, 50)"
+  },
+  "reducedMotion": {
+    "messageAnimation": "chat-msg-enter-fade",
+    "routeAnimation": "none"
+  },
+  "narrow": {
+    "theme": "light",
+    "sidebarWidth": 32,
+    "overflowX": 0
+  },
+  "narrowToast": {
+    "left": 689,
+    "right": 989,
+    "width": 300,
+    "viewport": 1024
+  },
+  "finished_at": "2026-11-24T17:30:34.003Z",
+  "consoleErrors": [],
+  "exceptions": []
+}

@@ -42,6 +42,7 @@ import {
   writeInspectorLayout,
   type PanelStorage,
 } from '../lib/chat-panels';
+import { pushToast } from '../lib/toast';
 import { copyText } from '../lib/workbench';
 import type { LogEntry, LogStream, TaskStatus } from '../types';
 import { ConversationPanel } from './ConversationPanel';
@@ -175,11 +176,25 @@ export function TaskInspector({
 
   const copyPath = async (path: string) => {
     const ok = await copyText(path);
-    setNotice({
-      tone: ok ? 'success' : 'error',
-      title: ok ? '路径已复制' : '复制失败',
-      text: path,
-    });
+    // Motion pass: copy confirmations are toasts; failures stay inline.
+    if (ok) {
+      pushToast({ tone: 'success', title: '路径已复制', text: path });
+      return;
+    }
+    setNotice({ tone: 'error', title: '复制失败', text: path });
+  };
+
+  // P2-7: copy the current filter/search result in one go.
+  const copyLogs = async () => {
+    const text = filteredLogs
+      .map((entry) => `${entry.time} [${LOG_STREAM_LABELS[entry.stream]}] ${entry.message}`)
+      .join('\n');
+    const ok = await copyText(text.length > 0 ? text : '（暂无日志）');
+    if (ok) {
+      pushToast({ tone: 'success', title: '日志已复制', text: `已复制 ${filteredLogs.length} 行。` });
+      return;
+    }
+    setNotice({ tone: 'error', title: '复制失败', text: '无法访问系统剪贴板。' });
   };
 
   const runCancel = async () => {
@@ -561,7 +576,17 @@ export function TaskInspector({
                       onChange={(event) => setQuery(event.target.value)}
                     />
                   </label>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => void copyLogs()}
+                    disabled={filteredLogs.length === 0}
+                  >
+                    <Copy size={12} aria-hidden="true" />
+                    复制日志
+                  </button>
                 </div>
+                <p className="inspector__hint">拖动日志区下边缘可调整高度；长行自动换行。</p>
                 <div className="inspector__logs" role="log" ref={logRef}>
                   {filteredLogs.length === 0 ? (
                     <p className="inspector__logs-empty">

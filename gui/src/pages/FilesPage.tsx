@@ -1,13 +1,13 @@
 import {
   CircleAlert,
   Files,
-  PanelLeft,
   RefreshCw,
   Search,
   Upload,
 } from '../ui/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileCard } from '../components/FileCard';
+import { EmptyState, LoadingState } from '../components/StateViews';
 import {
   listChatFiles,
   listChatsOnce,
@@ -23,6 +23,7 @@ import {
   type FileSortKey,
 } from '../lib/file-list';
 import type { ChatUploadDraft, EngineResult } from '../types';
+import '../styles/chat.css';
 import '../styles/files.css';
 
 /**
@@ -114,7 +115,6 @@ export function FilesPage() {
   const [filesLoading, setFilesLoading] = useState(false);
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<FileSortKey>(FILE_SORT_DEFAULT);
-  const [selectorOpen, setSelectorOpen] = useState(true);
   const [uploads, setUploads] = useState<UploadRow[] | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
@@ -302,7 +302,32 @@ export function FilesPage() {
         </div>
       )}
 
+      {/* P2-3: the 240px chat column is gone. A compact picker in the toolbar
+          gives the grid the full width (>=3 columns at 1440) and card actions
+          move to a bottom row so every card in a row is the same height. */}
       <div className="files-page__toolbar">
+        <label className="files-page__chat-picker">
+          <span className="files-page__chat-picker-label">群聊</span>
+          <select
+            className="select files-page__chat-select"
+            aria-label="选择群聊"
+            value={selectedId ?? ''}
+            disabled={chatsLoading || chats.length === 0}
+            onChange={(event) => {
+              setSelectedId(event.target.value);
+              setUploadNotice(null);
+            }}
+          >
+            {chats.length === 0 && (
+              <option value="">{chatsLoading ? '正在读取群聊…' : '还没有群聊'}</option>
+            )}
+            {chats.map((chat) => (
+              <option key={chat.chat_id} value={chat.chat_id}>
+                {chat.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="search files-page__search">
           <Search size={14} className="icon" aria-hidden="true" />
           <span className="sr-only">搜索文件名</span>
@@ -327,73 +352,43 @@ export function FilesPage() {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm files-page__toggle"
-          aria-expanded={selectorOpen}
-          aria-controls="files-page-chats"
-          onClick={() => setSelectorOpen((open) => !open)}
-        >
-          <PanelLeft size={14} aria-hidden="true" />
-          {selectorOpen ? '收起群聊' : '展开群聊'}
-        </button>
       </div>
 
       <div className="files-page__body">
-        <nav
-          id="files-page-chats"
-          className="files-page__chats"
-          aria-label="群聊"
-          hidden={!selectorOpen}
-        >
-          {chatsLoading ? (
-            <p className="files-page__status" role="status">
-              正在读取群聊…
-            </p>
-          ) : chats.length === 0 ? (
-            <p className="files-page__status">还没有群聊。</p>
-          ) : (
-            chats.map((chat) => (
-              <button
-                key={chat.chat_id}
-                type="button"
-                className={`files-page__chat${chat.chat_id === selectedId ? ' is-active' : ''}`}
-                onClick={() => {
-                  setSelectedId(chat.chat_id);
-                  setUploadNotice(null);
-                }}
-                aria-current={chat.chat_id === selectedId}
-              >
-                {chat.name}
-              </button>
-            ))
-          )}
-        </nav>
-
         <div className="files-page__list">
-          {selected == null ? (
-            <p className="files-page__status">先选择一个群聊。</p>
+          {chatsLoading && chats.length === 0 ? (
+            <LoadingState label="正在读取群聊…" />
+          ) : chats.length === 0 ? (
+            <EmptyState
+              icon={<Files size={30} strokeWidth={1.6} />}
+              title="还没有群聊"
+              description="先在群聊里创建会话，再回来上传和查看文件。"
+            />
+          ) : selected == null ? (
+            <EmptyState
+              icon={<Files size={30} strokeWidth={1.6} />}
+              title="先选择一个群聊"
+              description="用上方的群聊选择器切换，文件网格会显示该群的全部附件。"
+            />
           ) : filesLoading ? (
-            <p className="files-page__status" role="status">
-              正在读取「{selected.name}」的文件…
-            </p>
+            <LoadingState label={`正在读取「${selected.name}」的文件…`} />
           ) : filesError != null ? (
             <p className="files-page__error" role="alert">
               <CircleAlert size={14} aria-hidden="true" />
               文件读取失败：{filesError}
             </p>
           ) : files.length === 0 ? (
-            <div className="files-page__empty">
-              <Files size={28} strokeWidth={1.6} aria-hidden="true" />
-              <p>「{selected.name}」还没有上传文件。</p>
-              <p>点“上传文件”选择文件，或直接在群聊里拖入附件，都会显示在这里。</p>
-            </div>
+            <EmptyState
+              icon={<Files size={30} strokeWidth={1.6} />}
+              title={`「${selected.name}」还没有上传文件`}
+              description="点“上传文件”选择文件，或直接在群聊里拖入附件，都会显示在这里。"
+            />
           ) : filtered.length === 0 ? (
-            <div className="files-page__empty">
-              <Files size={28} strokeWidth={1.6} aria-hidden="true" />
-              <p>没有匹配「{query.trim()}」的文件。</p>
-              <p>清空搜索框可以看到这个群聊的全部 {files.length} 个文件。</p>
-            </div>
+            <EmptyState
+              icon={<Files size={30} strokeWidth={1.6} />}
+              title={`没有匹配「${query.trim()}」的文件`}
+              description={`清空搜索框可以看到这个群聊的全部 ${files.length} 个文件。`}
+            />
           ) : (
             <>
               <p className="files-page__count">

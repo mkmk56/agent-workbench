@@ -38,9 +38,11 @@ import {
 import { useChatListView } from '../lib/chat-store';
 import { formatRelative } from '../lib/labels';
 import { navigate } from '../lib/router';
+import { pushToast } from '../lib/toast';
 import type { ChatSummary, ChatVisibility, Route } from '../types';
-import { AppButton, AppEmptyState } from '../ui/astryx';
+import { AppButton } from '../ui/astryx';
 import { SidebarStatusStrip } from './SidebarStatusStrip';
+import { EmptyState, LoadingState } from './StateViews';
 
 const MARKS: Record<string, string> = {
   muse: museMark,
@@ -292,6 +294,11 @@ export function ChatSidebar({ route }: { route: Route }) {
     try {
       const result = archived ? await archiveChat(chatId) : await unarchiveChat(chatId);
       if (result.ok) {
+        pushToast({
+          tone: 'success',
+          title: archived ? '群聊已归档' : '群聊已恢复',
+          text: archived ? '可在「已归档」筛选里找回。' : '已回到会话列表。',
+        });
         await refresh();
       } else {
         setArchivedError(result.error);
@@ -454,7 +461,7 @@ export function ChatSidebar({ route }: { route: Route }) {
 
       <div className="chat-list" role="list" aria-label="群聊">
         {listLoading && sourceChats.length === 0 ? (
-          <p className="chat-list__note">正在读取群聊…</p>
+          <LoadingState label="正在读取群聊…" variant="inline" />
         ) : listError != null && sourceChats.length === 0 ? (
           <div className="chat-list__error">
             <p className="chat-list__note">{listError}</p>
@@ -466,7 +473,8 @@ export function ChatSidebar({ route }: { route: Route }) {
             />
           </div>
         ) : sourceChats.length === 0 ? (
-          <AppEmptyState
+          <EmptyState
+            variant="inline"
             title="还没有群聊"
             description="点击「新建会话」创建第一个任务群聊。"
           />

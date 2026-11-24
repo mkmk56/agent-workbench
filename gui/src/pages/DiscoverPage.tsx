@@ -15,6 +15,7 @@ import {
   memberCountLabel,
 } from '../lib/community';
 import { formatRelative } from '../lib/labels';
+import { EmptyState, LoadingState } from '../components/StateViews';
 import type { ChatCategory, PublicChat } from '../types';
 import '../styles/community.css';
 
@@ -152,18 +153,21 @@ export function DiscoverPage() {
       )}
 
       {loading && chats.length === 0 ? (
-        <p className="discover-status" role="status">
-          正在读取本机公开群组…
-        </p>
+        <LoadingState label="正在读取本机公开群组…" />
       ) : chats.length === 0 ? (
-        <div className="discover-empty">
-          <Compass size={30} strokeWidth={1.6} aria-hidden="true" />
-          <p>
-            {query.trim().length > 0 || category !== ''
-              ? '没有符合条件的公开群组。'
-              : '还没有本机公开的群组。把某个群的可见性切到「本机公开」后会出现在这里。'}
-          </p>
-        </div>
+        <EmptyState
+          icon={<Compass size={30} strokeWidth={1.6} />}
+          title={
+            query.trim().length > 0 || category !== ''
+              ? '没有符合条件的公开群组'
+              : '还没有本机公开的群组'
+          }
+          description={
+            query.trim().length > 0 || category !== ''
+              ? '试试清空搜索词或换一个分类。'
+              : '把某个群的可见性切到「本机公开」后，它会出现在这里。'
+          }
+        />
       ) : (
         <ul className="discover-grid" aria-label="本机公开群组">
           {chats.map((chat) => (

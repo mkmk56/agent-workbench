@@ -348,8 +348,8 @@
 .conv-text.mono,
 .conv-break {
   font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 17px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
 }
 
 .conv-muted {

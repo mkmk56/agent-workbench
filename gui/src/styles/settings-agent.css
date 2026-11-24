@@ -96,7 +96,7 @@
 
 .agent-admin__id {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   font-weight: 400;
   color: var(--text-muted);
 }
@@ -291,7 +291,7 @@
 .agent-admin__chat-id {
   flex: 0 0 auto;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-size-meta);
   color: var(--text-muted);
 }
 

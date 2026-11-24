@@ -54,11 +54,18 @@ export function AboutPage() {
   return (
     <>
       <div className="about">
+        {/* P2-9: a real visible page title. The brand row below keeps the logo
+            and the tagline, and the h1 is no longer screen-reader-only. */}
+        <header className="page-head">
+          <div className="page-head__text">
+            <h1>关于 Agent Workbench</h1>
+            <p>版本、更新与第三方许可。</p>
+          </div>
+        </header>
         <div className="about__brand">
           <img className="logo about__logo logo--light" src={logoPrimary} alt="Agent Workbench" />
           <img className="logo about__logo logo--dark" src={logoInverse} alt="Agent Workbench" />
           <div className="about__meta">
-            <h1 className="sr-only">Agent Workbench</h1>
             <p className="about__tagline">AI 编程智能体的任务控制台</p>
             {/* P1-9 (scheme A): "Muse" is the coordinator Agent inside the
                 product, not a second product name. */}
@@ -88,7 +95,7 @@ export function AboutPage() {
             <h2 id="build-title">构建信息</h2>
             <dl className="meta-list">
               <div className="meta-row">
-                <dt>版本</dt>
+                <dt>本地版本</dt>
                 <dd className="mono">{info.version}</dd>
               </div>
               <div className="meta-row">
@@ -165,6 +172,14 @@ export function AboutPage() {
                 />
               )}
             </div>
+            {/* P2-2: the three numbers the check actually compares are now
+                visible together, so "已是最新" can never sit next to a
+                different version number without an explanation. */}
+            <p className="about__update-meta">
+              本地 v{info.version} · 远端{' '}
+              {updates.update.availableVersion ?? (updates.update.checkedAt != null ? '无更高版本' : '尚未检查')} ·
+              频道 {updates.update.channel === 'prerelease' ? '预发布（prerelease）' : '稳定（stable）'}
+            </p>
             {updates.update.phase === 'downloading' && (
               <p className="field__hint" style={{ marginTop: 8 }}>
                 {updates.update.progressPercent ?? 0}% ·{' '}

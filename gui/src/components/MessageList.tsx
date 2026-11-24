@@ -5,11 +5,13 @@ import {
 } from '../ui/icons';
 import { useEffect, useMemo, useRef } from 'react';
 import { buildChatStream, type StreamItem } from '../lib/chat-panels';
+import { entranceKeys } from '../lib/message-entrance';
 import type { ChatMessage, ChatStatus } from '../lib/chat';
 import { AGENT_STATE_LABELS } from '../lib/chat';
 import type { MenuPoint } from '../lib/mention-menu';
 import type { ChatAgentId } from '../types';
 import { MessageBubble } from './MessageBubble';
+import { EmptyState, LoadingState } from './StateViews';
 
 const THINKING_STATES = new Set(['working', 'starting', 'waiting']);
 
@@ -73,11 +75,18 @@ export function MessageList({
   const stick = useRef(true);
   const lastCount = useRef(0);
   const pendingRestore = useRef<{ height: number; top: number } | null>(null);
+  // Motion pass: which stream rows already existed, so only genuinely new
+  // messages play the 150-180ms entrance. `lastKey` anchors "new" to the tail,
+  // which keeps "load earlier" prepends from animating in.
+  const seenKeys = useRef<Set<string>>(new Set());
+  const lastRenderedKey = useRef<string | null>(null);
 
   useEffect(() => {
     stick.current = true;
     lastCount.current = 0;
     pendingRestore.current = null;
+    seenKeys.current = new Set();
+    lastRenderedKey.current = null;
   }, [chatId]);
 
   useEffect(() => {
@@ -134,6 +143,19 @@ export function MessageList({
     [visibleMessages, hideSystem],
   );
 
+  // A row animates in only if it appeared after the row that was previously
+  // last on screen: the first paint of a chat, a chat switch and prepended
+  // history all stay still. Cleared after every stream, so each message plays
+  // the entrance exactly once. (Pure helper, unit-tested.)
+  const entering = entranceKeys(stream, lastRenderedKey.current, seenKeys.current);
+
+  useEffect(() => {
+    for (const item of stream) {
+      seenKeys.current.add(item.key);
+    }
+    lastRenderedKey.current = stream.length > 0 ? stream[stream.length - 1].key : null;
+  }, [stream]);
+
   // reply_to carries the message id (MESSAGE_PROTOCOL.md §3); older engines only
   // sent the seq, so both are indexed. A miss simply means "not loaded yet".
   const quotedIndex = useMemo(() => {
@@ -179,9 +201,7 @@ export function MessageList({
           </div>
         )}
         {loading && messages.length === 0 ? (
-          <p className="chat-stream__status" role="status">
-            正在读取消息…
-          </p>
+          <LoadingState label="正在读取消息…" variant="inline" />
         ) : stream.length > 0 ? (
           <>
             {stream.map((item) =>
@@ -195,6 +215,7 @@ export function MessageList({
                   message={item.message}
                   chatId={chatId}
                   grouped={item.grouped}
+                  entering={entering.has(item.key)}
                   onMentionAgent={onMentionAgent}
                   onReply={onReply}
                   onOpenTask={onOpenTask}
@@ -231,19 +252,16 @@ export function MessageList({
               })}
           </>
         ) : error == null ? (
-          <div className="chat-empty chat-empty--inline">
-            <span className="chat-empty__icon" aria-hidden="true">
-              <MessageSquare size={32} strokeWidth={1.6} />
-            </span>
-            <h2 className="chat-empty__title">
-              {needle.length > 0 ? '没有匹配的消息' : '还没有消息'}
-            </h2>
-            <p className="chat-empty__desc">
-              {needle.length > 0
+          <EmptyState
+            variant="inline"
+            icon={<MessageSquare size={32} strokeWidth={1.6} />}
+            title={needle.length > 0 ? '没有匹配的消息' : '还没有消息'}
+            description={
+              needle.length > 0
                 ? `本群聊已加载的消息里没有 “${searchQuery.trim()}”。`
-                : '在下方发送第一条消息，Muse 会读完后拆分任务并分配给 Agent。'}
-            </p>
-          </div>
+                : '在下方发送第一条消息，Muse 会读完后拆分任务并分配给 Agent。'
+            }
+          />
         ) : null}
       </div>
     </div>

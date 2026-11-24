@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ChatFile } from '../lib/chat';
 import { downloadChatFile, previewChatFile, readChatFile } from '../lib/chat';
 import { fileKindOf, isHistoricalFile } from '../lib/chat-files';
+import { pushToast } from '../lib/toast';
 
 /**
  * Preview / download behaviour shared by the flat file card (Files page) and
@@ -91,7 +92,15 @@ export function useChatFileActions(chatId: string, file: ChatFile): ChatFileActi
     setDownloadLoading(false);
     if (!result.ok) {
       setError(result.error);
+      return;
     }
+    // Success feedback used to be silence: the file card just stopped
+    // loading. The toast says where the bytes went.
+    pushToast({
+      tone: 'success',
+      title: '附件已保存',
+      text: result.data.savedPath,
+    });
   };
 
   return {

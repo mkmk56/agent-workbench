@@ -9,6 +9,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { InlineCode, Notice, RailCard } from '../components/Layout';
 import { ConversationPanel } from '../components/ConversationPanel';
+import { EmptyState, LoadingState } from '../components/StateViews';
 import {
   cancelTask,
   respondApproval,
@@ -31,13 +32,13 @@ import {
   toTaskStatus,
 } from '../lib/labels';
 import { navigate } from '../lib/router';
+import { pushToast } from '../lib/toast';
 import { copyText } from '../lib/workbench';
 import type { LogEntry, LogStream, TaskStatus } from '../types';
 import {
   AlertDialog,
   AppBadge,
   AppButton,
-  AppEmptyState,
   AppIconButton,
   AppSearch,
   AppSegmented,
@@ -119,7 +120,7 @@ export function TaskDetailPage({ id }: { id: string }) {
             <p className="page-subtitle">正在从本地引擎读取任务状态与日志…</p>
           </div>
         </div>
-        <AppEmptyState title="连接引擎中" description="任务状态与日志来自引擎 task_status / task_logs。" />
+        <LoadingState label="连接引擎中：任务状态与日志来自引擎 task_status / task_logs。" />
       </>
     );
   }
@@ -135,7 +136,8 @@ export function TaskDetailPage({ id }: { id: string }) {
             </p>
           </div>
         </div>
-        <AppEmptyState
+        <EmptyState
+          icon={<AlertTriangle size={30} strokeWidth={1.6} />}
           title="无法打开这个任务"
           description={detail.error ?? '请返回任务列表，或检查任务 ID。'}
           action={
@@ -188,20 +190,23 @@ export function TaskDetailPage({ id }: { id: string }) {
       .map((entry) => `${entry.time} ${LOG_STREAM_LABELS[entry.stream]} ${entry.message}`)
       .join('\n');
     const ok = await copyText(text);
-    setNotice({
-      tone: ok ? 'success' : 'error',
-      title: ok ? '日志已复制' : '复制失败',
-      text: ok ? `已复制 ${filteredLogs.length} 行。` : '无法访问系统剪贴板。',
-    });
+    // Motion pass: a copy confirmation is transient, so it is a toast, not a
+    // notice that stays in the page until dismissed. Failures still use the
+    // inline notice (they need the reader's attention).
+    if (ok) {
+      pushToast({ tone: 'success', title: '日志已复制', text: `已复制 ${filteredLogs.length} 行。` });
+      return;
+    }
+    setNotice({ tone: 'error', title: '复制失败', text: '无法访问系统剪贴板。' });
   };
 
   const copyTaskId = async () => {
     const ok = await copyText(`#${task.task_id}`);
-    setNotice({
-      tone: ok ? 'success' : 'error',
-      title: ok ? '任务 ID 已复制' : '复制失败',
-      text: `#${task.task_id}`,
-    });
+    if (ok) {
+      pushToast({ tone: 'success', title: '任务 ID 已复制', text: `#${task.task_id}` });
+      return;
+    }
+    setNotice({ tone: 'error', title: '复制失败', text: `#${task.task_id}` });
   };
 
   const sendFollowup = async () => {

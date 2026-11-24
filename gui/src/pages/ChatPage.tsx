@@ -402,24 +402,44 @@ export function ChatPage({ chatId }: { chatId: string | null }) {
           撤回失败：{recallError}
         </p>
       )}
-      <MessageList
-        chatId={chatId}
-        messages={mergedMessages}
-        status={status}
-        loading={messagesLoading}
-        error={messagesError}
-        searchQuery={searchQuery}
-        hideSystem={hideSystem}
-        hasMore={hasMore}
-        loadingEarlier={loadingEarlier}
-        onRetry={() => void refreshMessages()}
-        onLoadEarlier={() => void loadEarlier()}
-        onMentionAgent={openAvatarMenu}
-        onReply={startReply}
-        onOpenTask={openTask}
-        onRecall={(message) => void handleRecall(message)}
-        canRecall={canRecall}
-      />
+      {/* P2-11: the message column (system rows, day separators, attachment
+          cards and the composer) is one 800px reading column centred in the
+          main area; the header and banners stay full width. */}
+      <div className="chat-reading">
+        <MessageList
+          chatId={chatId}
+          messages={mergedMessages}
+          status={status}
+          loading={messagesLoading}
+          error={messagesError}
+          searchQuery={searchQuery}
+          hideSystem={hideSystem}
+          hasMore={hasMore}
+          loadingEarlier={loadingEarlier}
+          onRetry={() => void refreshMessages()}
+          onLoadEarlier={() => void loadEarlier()}
+          onMentionAgent={openAvatarMenu}
+          onReply={startReply}
+          onOpenTask={openTask}
+          onRecall={(message) => void handleRecall(message)}
+          canRecall={canRecall}
+        />
+        {/*
+          key={chatId}: switching chats remounts the composer so the draft and the
+          queue are re-read from that chat's own storage instead of one chat's
+          queue being written under another chat's key.
+        */}
+        <Composer
+          key={chatId}
+          chatId={chatId}
+          status={status}
+          onSent={onSent}
+          mentionRequest={mentionRequest}
+          replyTo={replyTo}
+          onClearReply={() => setReplyTo(null)}
+        />
+      </div>
+
       {avatarMenu != null && (
         <AgentMentionMenu
           key={avatarMenu.seq}
@@ -429,20 +449,6 @@ export function ChatPage({ chatId }: { chatId: string | null }) {
           onClose={closeAvatarMenu}
         />
       )}
-      {/*
-        key={chatId}: switching chats remounts the composer so the draft and the
-        queue are re-read from that chat's own storage instead of one chat's
-        queue being written under another chat's key.
-      */}
-      <Composer
-        key={chatId}
-        chatId={chatId}
-        status={status}
-        onSent={onSent}
-        mentionRequest={mentionRequest}
-        replyTo={replyTo}
-        onClearReply={() => setReplyTo(null)}
-      />
 
       {inspectorTaskId != null && (
         <TaskInspector

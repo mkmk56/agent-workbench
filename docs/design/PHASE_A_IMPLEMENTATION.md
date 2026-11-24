@@ -54,3 +54,63 @@
 ## 5. 回撤记录（2026-11-24）
 
 用户查看 Phase A 前后对比截图后决定：HUD 悬浮卡（P1-4）不采用方案 B，保持改动前行为。已回撤 `components/AgentHud.tsx`、`styles/hud.css` 中的 P1-4 表现层改动（260ms 延迟出现、离开立即隐藏、按会话列重定位、150ms 淡入），恢复 c61b5f9 之前的实现：固定 `left: 104px`、`max-width: calc(100vw - 120px)`、`pointer-events: none`、离开/失焦 150ms 后隐藏、焦点立即显示、无动画；`GlobalNav.tsx` 不再向 `AgentHud` 传 `routeKey`。P0-1、P1-1、P1-3、P1-5、P1-6、P1-7、P1-9、P1-2 与 Token 层均未改动。§3 中 HUD 相关运行数据与 `evidence/phase-a-2026-11-24/` 截图是回撤前的历史记录。
+
+## 6. Phase B 实施记录（2026-11-25，P2 打磨）
+
+依据 `docs/design/GUI_AUDIT.md` §5 与 `DESIGN_PLAN.md` §4 Phase B。基线 HEAD `5b9b309`（Claude 的 D3/D4/D5 在 `93dfbe9`/`d793cf5`）。**只动 gui/ 与设计文档**，未碰后端 `src/`。
+
+| 项 | 实现 | 证据（CDP 实测，2026-11-25） |
+|---|---|---|
+| P2-3 文件页 | 去掉 240px 群聊列，改顶部工具条内紧凑下拉（`.files-page__chat-picker`）；卡片动作改底部一行；1440 下 4 列等高卡 | `filesPicker=1`、`filesGrid=4`、`cardActionsDirection=row`、`cardHeights=[183]` |
+| P2-4 留白/重心 | `.content` 改 flex 列 + 页面级空态居中（空态不再贴着工具条） | `stateViews` 在各页按需出现，`overflowX=0` |
+| P2-8 按钮三级 | Primary 深墨填充（`--btn-primary-*`）、Secondary 描边、Ghost 纯文字；禁用整控件降透明度并去掉 hover/active；保存类按钮不再全宽灰底 | 群设置保存按钮宽 70/128/118px，`bg` 分别为白/深墨/透明；主按钮 `rgb(30,33,38)` |
+| P2-9 About 可见标题 | 品牌区可见 `h1`（24px/32px），保留 `sr-only` 语义 | `aboutH1 = 关于 Agent Workbench / 248×32 / 24px` |
+| P2-10 弹层动效与焦点 | 抽屉 `panel-in-right 180ms`；头像菜单 `menu-in 150ms`；`role=dialog` + `aria-modal=true` + 焦点圈定 + Esc/关闭后焦点归还 | `drawer.ariaModal=true`、`focusInside=true`、`animation=panel-in-right 0.18s`；`drawerEscape.open=false`、`menuEscape.focusLabel=更多操作` |
+| P2-11 阅读列 | `.chat-page` 主列 `max-width: var(--reading-col)`（800px） | `readingCol=800`、`readingVar=800px`、`bubbleMax=min(720px, 78%)` |
+| P2-12 导航选中态 | 设置/帮助改为真按钮，与六个分区同一套选中语言 | `navSelected=设置`、`navSelected=帮助（关于）`、`navSelectedCount=1` |
+| P2-13 空/加载态 | `components/StateViews.tsx` 统一 `page` / `inline` 两档 | 各页 `stateViews` 计数一致 |
+| P2-14 头像去身份色 | 成员抽屉头像用中性 `--avatar-ink` 底，不再消费引擎 `member.color` | `avatar.bg=rgb(30,33,38)`、`inline=null` |
+| P2-1 深色说明条 | 「发现」说明条提亮到 `--text-secondary` | `contrast=5.06`（原 4.24） |
+| P2-2 版本文案 | 关于页改为「本地 v0.1.0 · 远端 尚未检查 · 频道 稳定（stable）」 | `aboutUpdate` 原文 |
+| P2-6/P2-7 性能 | 按计划只记录：任务表首屏 40/200 并分页加载；日志等宽字号 11→12px | `tasksFooter=显示 40 / 200 个任务`、任务行 40、等宽元素 `fs=12px`（全页仅 10px 的 HUD 计数徽标保留） |
+
+未改动：P1-4 回撤后的旧版 HUD（固定 `left:104px`、`pointer-events:none`、150ms 隐藏、无淡入）、Token 层、暗色气泡配色、P1-9 字标。
+
+## 7. 追加项 A：浅色模式气泡可见（2026-11-25 用户改决定）
+
+2026-11-18 的 grill Q2/Q4 决定是「浅色 agent 消息融入页面、无气泡外壳」。用户 2026-11-25 改主意：浅色也要看到气泡。改动只在 `brand-theme.mjs` 的 `--color-bubble-*` 浅色值与 `chat.css` §10 的级联，**暗色 token 一个字节没动**。
+
+| 发送者 | 浅色 fill | 浅色 hairline border | 浅色名字色 | 名字在页面底 | 名字在本气泡底 | 正文在气泡底 | fill vs 页面 | border vs 页面 |
+|---|---|---|---|---|---|---|---|---|
+| Muse | `#E9E3D6` | `#D1C9B6` | `#333A43` | 10.37:1 | 8.99:1 | 12.63:1 | 1.15 | 1.49 |
+| Claude | `#F7E3D2` | `#E0BFA3` | `#8A4A2B` | 6.12:1 | 5.45:1 | 12.97:1 | 1.12 | 1.56 |
+| dsh | `#E2EBF3` | `#B6C8D9` | `#2F556E` | 7.16:1 | 6.58:1 | 13.39:1 | 1.09 | 1.55 |
+| 用户 | `#FFFFFF`（保持原白底面板） | `#D8D5CC`（不变） | `#1E2126`（不变） | 14.56:1 | 16.14:1 | 16.14:1 | — | 1.32 |
+
+- 浅色名字取深色 hue 的加深版（暗色的 `#C08A6B`/`#7E96AC` 在新 fill 上只有 2.9:1/2.8:1，不能用）。全部文本用途（气泡内正文、muted 引用、@ 提及、引用块、成员卡）均 ≥4.5:1；最紧的是 Muse 气泡内 muted 文本 4.57:1。
+- 级联：原来的「浅色透明融合」规则（`.chat-msg:not(.chat-msg--user) .chat-bubble`）删除，per-sender 规则从 `html[data-theme="dark"]` 前缀改为两主题通用；特异性与顺序不变，所以**暗色渲染结果逐项相同**（实测 `muse #1B1D20`、`claude #241D19`、`dsh #1A1F26`、`user #202226`，边框/名字色全部与改前一致）。
+- 失败态不变：`.chat-bubble--failed` 仍走 `--error-subtle` + `--error` 边框（浅色实测 `rgb(249,229,226)` / `rgb(168,90,82)`）。撤回态仍是虚线边框 + muted 斜体，只跟随气泡底色。
+- 用户的自己的消息保持白底面板（fill/border/name 三个 token 未变）。
+
+## 8. 追加项 B：动效清单（同一批）
+
+红线自查：无 `transition: all`、无 `scale(0)`（用 `scale(0.98)`）、无 `ease-in`、无宽/高/边距/定位动画、全部 sub-300ms、`prefers-reduced-motion` 全量降级。
+
+| # | 项 | 实现 | 实测 |
+|---|---|---|---|
+| B1 | Toast 堆叠（唯一 authored moment） | `lib/toast.ts`（队列/max 3/逐条计时）+ `components/ToastStack.tsx`（真弹簧 rAF）+ `brand.css` §13 | 300px 卡、圆角 20、min-height 64；3 张时 `translateY(-14px)/-28px` + `scale(.96)/.92`，z-index 10/9/8；弹簧 stiffness 380 / damping 34 / mass 1 从 +12px 起振，**271ms 内静止**（含轮询延迟）；退出 220ms `cubic-bezier(0.4,0,1,1)` `translateX(60px)`；第 4 条即时淘汰最旧；4s 自动消失后 DOM 归零 |
+| B2 | 新消息入场 | `lib/message-entrance.ts`（纯函数选择器）+ `.chat-msg--enter` 170ms `opacity 0→1` + `translateY(4px)→0` | 只有「接在上一屏最后一行之后」的新行播放；首屏、load-earlier 前插、切群、重渲染都不播（7 条单测）；reduced-motion 换 `chat-msg-enter-fade`（只 opacity） |
+| B3 | 路由切换 200ms 淡入 | `AppFrame` 给页面包一层 `.content__route`（按 route+id 作 key），CSS `route-fade-in 200ms var(--ease-out)` | 实测 `animationName=route-fade-in`、`0.2s`、`cubic-bezier(0.22,1,0.36,1)`；reduced-motion 下 `animation=none` |
+| B4 | 按钮 hover 150ms + active scale 0.98 | `.btn` 与聊天/列表内按钮统一：颜色 150ms `--ease-out`、`transform` 70ms；`:active` `scale(0.98)` 且 `transition-duration:70ms`（按下快、松开慢） | 实测 `transitionDuration = 0.15s / 0.07s` |
+| B5 | 发送中/加载脉冲 + HUD 状态淡入 | `.chat-composer__send.is-sending`、`.state-view--loading .state-view__desc` 做 opacity 脉冲（1.4s 自定义 bezier）；HUD 状态徽标按 `state` 重挂 `hud-state-in 180ms` | 计算样式命中；reduced-motion 下 `animation:none`（HUD 只保留 opacity 淡入） |
+
+Toast 的真实生产者（不是演示代码）：任务详情「复制任务 ID / 复制日志」、任务检查器「复制路径 / 复制日志」由常驻 Notice 改为 toast（失败仍留 Notice）、附件下载成功、群聊归档/恢复成功。Toast 在聊天路由上抬到 84px，避开输入框发送键。
+
+## 9. 验证与证据（2026-11-25）
+
+- `npm run typecheck`：PASS（renderer + electron 两套，0 错）。
+- `npm test`：**165/165 PASS**（新增 `test/toast.test.ts` 6 条、`test/message-entrance.test.ts` 7 条）。
+- `npm run build`：PASS（仅既有 chunk 体积告警）。
+- CDP（本地 dist 构建，1440×900 / 1024×768，亮+暗）：浅色四方气泡 fill/border/名字色与对比度如上表；暗色四方数值与改前一致；1024 侧栏 32px、`overflowX=0`、toast 落在视口内（689–989 / 1024）；控制台 0 异常、0 未捕获异常。
+- 截图：`docs/design/evidence/motion-light-bubbles-2026-11-25/`（亮/暗聊天气泡、混合发送者、toast 堆叠 + 2× 放大、1024 视图）与 `docs/design/evidence/phase-b-2026-11-25/`（Phase B 全页，含 `phase-b-metrics.json`）。
+- 未做（如实记录）：新消息入场没有在真实群聊里靠「真有人发一条」触发过——该行为由 7 条单测锁定选择器、由 CDP 确认 CSS 动画名/时长；弹簧入场是逐帧测量「静止时刻」(271ms)，没有做帧级录屏。

@@ -2142,3 +2142,13 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **测试**：新增 D3/D5（`test/phase6-defects.test.js`）与 D4（`test/rea-phase3.test.js`）回归；schema 版本断言 8→9。后端 typecheck 60/0；npm test **161/162**，仅既有 P0-1 TEMP 环境项失败。
 - **复验**：二次完整复跑暴露 `phase-a-backend.test.js` P1-10 用例的既有 flaky（夹具缺 `stale_after_ms`，跨 1ms 即判 STALE）；补生产默认值后确定性通过，`npm test` 161/162，唯一失败仍为 P0-1 环境项。
 - **约束**：仅改后端 src/test/docs；未碰 gui/、app.asar、引擎重启、env/token/Task Scheduler、生产数据；未 push。
+
+## 2026-11-25（周二）· GUI 视觉升级 Phase B + 追加项 A/B（浅色气泡、动效）
+
+- **分支/基线**：`gui/group-chat-upgrade`，起点 `d793cf5`（Claude 的 D3/D4/D5）。工作树里 21 个已改文件 + 新增 `components/StateViews.tsx`、`lib/toast.ts`、`components/ToastStack.tsx`、`lib/message-entrance.ts` 与两份测试，统一一次提交。
+- **Phase B**：P2-3 文件页去 240px 群聊列（工具条内 `.files-page__chat-picker`、卡片动作一行、1440 四列等高 183px）；P2-4 `.content` flex 列 + 空态居中；P2-8 按钮三级 + 禁用降透明（保存键宽 70/128/118px，不再全宽）；P2-9 About `h1` 24px；P2-10 抽屉 180ms + `aria-modal` + 焦点圈定/归还（Esc 后焦点回到「更多操作」）；P2-11 阅读列 800px（`bubbleMax=min(720px,78%)`）；P2-12 导航设置/帮助选中态；P2-13 `StateViews` 统一空/加载；P2-14 头像中性底 `rgb(30,33,38)`、无 inline 身份色；P2-1 说明条 4.24→5.06:1；P2-2 版本三行；P2-6/P2-7 记录（40/200 分页、等宽 12px）。
+- **追加项 A 浅色气泡**：`brand-theme.mjs` 浅色 `--color-bubble-*` 重定（muse `#E9E3D6`/`#D1C9B6`/`#333A43`；claude `#F7E3D2`/`#E0BFA3`/`#8A4A2B`；dsh `#E2EBF3`/`#B6C8D9`/`#2F556E`；用户三值不动），`chat.css` §10 删除「浅色透明融合」规则、per-sender 规则改两主题通用。实测：名字在填充上 5.45–8.99:1、在页面底 6.12–10.37:1；正文 12.63–13.39:1；填充与页面 1.09–1.15；边框 1.49–1.56。失败态仍是 `#F9E5E2` + `#A85A52`。**暗色逐项未变**（muse `#1B1D20`、claude `#241D19`、dsh `#1A1F26`、user `#202226`）。
+- **追加项 B 动效**：Toast 堆叠（`lib/toast.ts` + `ToastStack.tsx` + `brand.css` §13）——真弹簧 rAF（380/34/1、+12px、271ms 静止、250ms 硬停）、300px/圆角 20/最多 3 张/peek 14px、220ms 右滑 60px 退出、4s 自动消失、第 4 条淘汰最旧；新消息入场 170ms（选择器 `lib/message-entrance.ts`，7 条单测覆盖首屏/追加/前插/切群/重渲染）；路由 200ms 淡入；按钮 150ms 颜色 + 70ms active `scale(0.98)`；发送/加载 opacity 脉冲 + HUD 180ms 淡入。reduced-motion：保留 opacity、去位移，路由 `animation=none`。
+- **验证**：`npm run typecheck` 0 错；`npm test` **165/165**；`npm run build` PASS；CDP 1440×900 / 1024×768 亮+暗全部通过，`overflowX=0`、侧栏 32px、toast 落在视口内（689–989/1024）、控制台 0 error / 0 exception。
+- **证据**：`docs/design/evidence/phase-b-2026-11-25/`、`docs/design/evidence/motion-light-bubbles-2026-11-25/`（各含 metrics JSON）。
+- **约束**：未装/未换 `app.asar`、未 electron-builder、未 push、未重启引擎、未改 env/token/Task Scheduler、未删数据；未碰后端 `src/`、P1-4 旧 HUD 行为、Token 层与暗色气泡色。

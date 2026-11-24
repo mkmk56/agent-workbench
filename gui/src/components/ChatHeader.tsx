@@ -8,7 +8,7 @@ import {
   Users,
   X,
 } from '../ui/icons';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   normalizeAgentState,
   renameChat,
@@ -73,6 +73,67 @@ export function ChatHeader({
   const [showProfiles, setShowProfiles] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const menuRef = useRef<HTMLUListElement | null>(null);
+  const moreRef = useRef<HTMLButtonElement | null>(null);
+
+  // P2-10: the "..." menu is keyboard-complete — focus enters on open, the
+  // arrow keys / Home / End rove between items, and Esc closes it and returns
+  // focus to the trigger. Items unmount after selection, so no trailing focus.
+  useEffect(() => {
+    if (!showMenu) {
+      return;
+    }
+    const menu = menuRef.current;
+    const items = (): HTMLButtonElement[] =>
+      menu == null
+        ? []
+        : Array.from(menu.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
+    items()[0]?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowMenu(false);
+        moreRef.current?.focus();
+        return;
+      }
+      const list = items();
+      if (list.length === 0) {
+        return;
+      }
+      const index = list.indexOf(document.activeElement as HTMLButtonElement);
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        list[(index + 1) % list.length].focus();
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        list[(index - 1 + list.length) % list.length].focus();
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        list[0].focus();
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        list[list.length - 1].focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showMenu]);
+
+  // The profile popover closes on Esc as well (its close button owns the rest).
+  useEffect(() => {
+    if (!showProfiles) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowProfiles(false);
+        moreRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showProfiles]);
 
   const name = chat?.name ?? `群聊 #${chatId.slice(0, 8)}`;
 
@@ -281,8 +342,10 @@ export function ChatHeader({
             <button
               type="button"
               className="chat-header__more-btn"
+              ref={moreRef}
               aria-label="更多操作"
               aria-expanded={showMenu}
+              aria-haspopup="menu"
               onClick={() => {
                 setShowProfiles(false);
                 setShowMenu(!showMenu);
@@ -291,10 +354,11 @@ export function ChatHeader({
               <MoreHorizontal size={16} aria-hidden="true" />
             </button>
             {showMenu && (
-              <ul className="chat-header__menu">
+              <ul className="chat-header__menu" ref={menuRef} role="menu">
                 <li>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setShowMenu(false);
                       navigate(`/chats/${encodeURIComponent(chatId)}/settings`);
@@ -306,6 +370,7 @@ export function ChatHeader({
                 <li>
                   <button
                     type="button"
+                    role="menuitem"
                     disabled={chat == null || archiving}
                     onClick={() => void setArchived()}
                   >
@@ -315,6 +380,7 @@ export function ChatHeader({
                 <li>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setShowMenu(false);
                       startEditing();
@@ -326,6 +392,7 @@ export function ChatHeader({
                 <li>
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       setShowMenu(false);
                       setShowProfiles(true);

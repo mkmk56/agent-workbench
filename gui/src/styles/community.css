@@ -12,8 +12,19 @@
   gap: 14px;
   flex: 1;
   min-height: 0;
+  /* P2-4: bound the page instead of stretching a two-card grid across the
+   * full 1600px content shell. */
+  max-width: 1080px;
+  margin-inline: auto;
+  width: 100%;
   padding: 20px 24px 32px;
   overflow-y: auto;
+}
+
+/* Empty / loading / error panels sit in the middle of the free space rather
+ * than directly under the filter row. */
+.discover-page > .state-view {
+  margin: auto;
 }
 
 .discover-toolbar {
@@ -90,6 +101,9 @@
   font-size: var(--font-size-meta);
 }
 
+/* P2-1: the explanatory banner sits on --info-subtle; 12px --info-text was
+ * 4.24:1 in the dark theme. Body text takes --text-secondary (>=4.5:1 there)
+ * and the info hue stays on the border and the glyph. */
 .discover-banner {
   display: flex;
   align-items: flex-start;
@@ -99,7 +113,7 @@
   border: 1px solid var(--info);
   border-radius: var(--radius-md);
   background: var(--info-subtle);
-  color: var(--info-text);
+  color: var(--text-secondary);
   font-size: var(--font-size-meta);
   line-height: 18px;
 }
@@ -107,6 +121,7 @@
 .discover-banner svg {
   flex: none;
   margin-top: 2px;
+  color: var(--info-text);
 }
 
 .discover-error {
@@ -126,25 +141,6 @@
   margin: 0;
   color: var(--text-muted);
   font-size: var(--font-size-meta);
-}
-
-.discover-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 40px 16px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-lg);
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.discover-empty p {
-  margin: 0;
-  max-width: 460px;
-  font-size: var(--font-size-meta);
-  line-height: 19px;
 }
 
 .discover-grid {

@@ -161,21 +161,34 @@ export function createBrandTheme() {
       '--color-icon-red': ['#A85A52', '#A85A52'],
       /* Dark red text is lightened vs #A85A52 (3.80:1) for WCAG AA (5.60:1). */
       '--color-text-red': ['#8F443C', '#C07A72'],
-      /* Chat-bubble identity colours (user decision 2026-11-18, grill Q2/Q4):
-       * the ONLY override of decision A. Pairs are [light, dark]; light
-       * keeps decision A (transparent blend, body-colour names), dark uses
-       * the approved preview values. Body text on all four dark fills is
-       * #F2F3F4 (see chat.css §10). Avatars stay ink tiles (white glyph
-       * PNGs cannot be recoloured per agent). */
-      '--color-bubble-muse-fill': ['transparent', '#1B1D20'],
-      '--color-bubble-muse-border': ['transparent', '#2E3237'],
-      '--color-bubble-muse-name': ['#1E2126', '#C5CBD3'],
-      '--color-bubble-claude-fill': ['transparent', '#241D19'],
-      '--color-bubble-claude-border': ['transparent', '#5C4436'],
-      '--color-bubble-claude-name': ['#1E2126', '#C08A6B'],
-      '--color-bubble-dsh-fill': ['transparent', '#1A1F26'],
-      '--color-bubble-dsh-border': ['transparent', '#3D4E5E'],
-      '--color-bubble-dsh-name': ['#1E2126', '#7E96AC'],
+      /* Chat-bubble identity colours: the ONLY override of decision A.
+       * Pairs are [light, dark].
+       *
+       * 2026-11-25 (user changed their mind on the 2026-11-18 grill Q2/Q4
+       * answer): light agent bubbles are no longer a transparent blend — the
+       * user could not see bubbles at all in light mode. Every party now has a
+       * light fill + hairline border, the user's own message keeps its white
+       * panel, and the dark values are untouched.
+       *
+       * Light fills are warm/cool washes on the paper --bg #F5F3EE (1.09-1.15
+       * fill contrast, 1.47-1.56 border contrast) so the boundary is readable
+       * without turning the bubbles into coloured cards. Light names are the
+       * dark hues deepened until every text use clears WCAG AA on the new
+       * fills: name 5.45:1+ on its fill, 6.12:1+ on --bg, body text 12.6:1+,
+       * muted text 4.57:1+ (measured 2026-11-25, see
+       * docs/design/PHASE_A_IMPLEMENTATION.md §6). The dark #C08A6B / #7E96AC
+       * would be 2.9:1 / 2.8:1 on these fills and are used in dark only.
+       * Avatars stay ink tiles (white glyph PNGs cannot be recoloured per
+       * agent). */
+      '--color-bubble-muse-fill': ['#E9E3D6', '#1B1D20'],
+      '--color-bubble-muse-border': ['#D1C9B6', '#2E3237'],
+      '--color-bubble-muse-name': ['#333A43', '#C5CBD3'],
+      '--color-bubble-claude-fill': ['#F7E3D2', '#241D19'],
+      '--color-bubble-claude-border': ['#E0BFA3', '#5C4436'],
+      '--color-bubble-claude-name': ['#8A4A2B', '#C08A6B'],
+      '--color-bubble-dsh-fill': ['#E2EBF3', '#1A1F26'],
+      '--color-bubble-dsh-border': ['#B6C8D9', '#3D4E5E'],
+      '--color-bubble-dsh-name': ['#2F556E', '#7E96AC'],
       '--color-bubble-user-fill': ['#FFFFFF', '#202226'],
       '--color-bubble-user-border': ['#D8D5CC', '#34383E'],
       '--color-bubble-user-name': ['#1E2126', '#9AA0A8'],

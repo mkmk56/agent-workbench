@@ -678,7 +678,7 @@ export function Composer({
         </button>
         <button
           type="submit"
-          className="chat-composer__send"
+          className={`chat-composer__send${sending ? ' is-sending' : ''}`}
           disabled={!canSend}
           aria-label={sending ? '正在发送' : '发送'}
         >

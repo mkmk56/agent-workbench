@@ -1210,3 +1210,15 @@ dsh：
 - **验证**：后端 `npm run typecheck` 60 文件 0 失败；`npm test` **161/162**，唯一失败为既有环境性 P0-1 `security-isolation` TEMP 路径断言（与本次改动无关，改动前即失败）。未跑 GUI 测试（dsh 并行范围）。
 - **复验与 flaky 修正（同日二次复跑）**：完整复跑时 `test/phase-a-backend.test.js` 的 P1-10 用例偶发失败——夹具未带 `stale_after_ms`，`deriveState` 按 0 处理，`updated_at` 与 `now` 跨 1ms 就误判 STALE；与 D3/D4/D5 无关，属既有 flaky。夹具补 `stale_after_ms: 10 * 60 * 1000`（与 `STALE_AFTER_MS` 默认一致）后确定性通过；复跑 `npm test` **161/162**，唯一失败仍为 P0-1 环境项。
 - **约束核对**：未安装/替换 `app.asar`、未 electron-builder、未 push、未重启引擎；未改 `engine.env`/GUI token/Task Scheduler；未删生产数据；未碰 P1-4 回撤、Token 层与 `gui/`。
+
+## X 2026-11-25：GUI 视觉升级 Phase B + 追加项 A/B（浅色气泡、动效）
+
+> 执行：dsh（引擎内任务，未重启引擎、未装 app.asar）；分支 `gui/group-chat-upgrade`，基线 `d793cf5`。范围仅 `gui/` 与设计文档，未碰后端 `src/`。
+
+- **Phase B（P2 打磨）**：文件页去 240px 群聊列改工具条内下拉、卡片动作单行、1440 四列等高；`.content` 改 flex 列 + 空态居中；按钮三级（Primary 深墨 / Secondary 描边 / Ghost 文字，禁用整控件降透明，保存类不再全宽灰底）；About 可见 `h1` 24px；抽屉 180ms + `role=dialog`/`aria-modal` + 焦点圈定与归还；`.chat-page` 主列 `max-width: var(--reading-col)`=800px；导航设置/帮助改真按钮并带选中态；空/加载统一 `StateViews`；头像改中性 `--avatar-ink`；深色说明条 4.24→5.06:1；关于页版本三行文案。P2-6/P2-7 按计划只记录（任务表 40/200 分页、等宽 11→12px）。细节与实测值见 `docs/design/PHASE_A_IMPLEMENTATION.md` §6。
+- **追加项 A（用户改决定）**：浅色模式 agent 气泡由「透明融合」改为浅色填充 + hairline 边框（muse `#E9E3D6`/`#D1C9B6`、claude `#F7E3D2`/`#E0BFA3`、dsh `#E2EBF3`/`#B6C8D9`）；名字色改用加深版（`#333A43`/`#8A4A2B`/`#2F556E`），在填充上 ≥5.45:1、在页面底 ≥6.12:1；用户自己的消息仍白底 `#FFFFFF`/`#D8D5CC`/`#1E2126`；失败/撤回态不变。**暗色 token 未改动**：CDP 实测四方暗色 fill/border/name 与改前逐项相同。
+- **追加项 B（动效）**：Toast 堆叠（自写 store + 真弹簧 rAF，stiffness 380 / damping 34 / mass 1、+12px 入场、271ms 内静止；300px 卡、圆角 20、最多 3 张、peek 14px/gap 10px、220ms `cubic-bezier(0.4,0,1,1)` 右滑 60px 退出；聊天路由上抬 84px 避开发送键）；新消息入场 170ms `opacity + translateY(4px)`（只有「接在上一屏最后一行之后」的新行播放，选择器抽成 `lib/message-entrance.ts` 并被 7 条单测锁定）；路由 200ms 淡入；按钮 150ms 颜色 + 70ms `scale(0.98)` active；发送/加载 opacity 脉冲 + HUD 状态 180ms 淡入。全部 sub-300ms、只用 transform/opacity、无 `transition: all`、无 `scale(0)`、无 `ease-in`；`prefers-reduced-motion` 下保留 opacity、去掉位移（实测 `chat-msg-enter-fade` / `route-fade-in` 为 none）。
+- **Toast 真实来源**：任务详情/任务检查器的复制动作由常驻 Notice 改 toast、附件下载成功、群聊归档/恢复成功（失败仍留内联 Notice）。
+- **验证**：`npm run typecheck` PASS；`npm test` **165/165 PASS**（新增 `test/toast.test.ts` 6 条、`test/message-entrance.test.ts` 7 条）；`npm run build` PASS；CDP（本地 dist，1440×900 与 1024×768，亮+暗）浅色气泡/暗色回归/toast 堆叠与淘汰/自动消失/路由淡入/按钮时长/reduced-motion/侧栏 32px 全部按上表通过，控制台 0 异常。
+- **证据**：`docs/design/evidence/phase-b-2026-11-25/`（+`phase-b-metrics.json`）、`docs/design/evidence/motion-light-bubbles-2026-11-25/`（+`motion-light-bubbles-metrics.json`）。
+- **未做**：未安装/替换 `app.asar`（只在本地 dist 构建上验证）、未 electron-builder、未 push、未重启引擎；新消息入场没有靠真实群聊新消息触发（选择器有单测、CSS 动画经 CDP 确认）。

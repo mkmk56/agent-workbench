@@ -20,6 +20,7 @@ import {
 } from '../lib/chat';
 import { formatRelative } from '../lib/labels';
 import { countUnreadByChat } from '../lib/community';
+import { EmptyState, LoadingState } from '../components/StateViews';
 import { JOIN_NOTICES_POLL_MS, useJoinNotices } from '../lib/join-notices';
 import { useEngineEventSignal, useEngineEventsStatus } from '../lib/engine';
 import { navigate } from '../lib/router';
@@ -558,14 +559,13 @@ export function InboxPage() {
       </section>
 
       {loading && inbox == null ? (
-        <p className="inbox-page__status" role="status">
-          正在读取 Inbox…
-        </p>
+        <LoadingState label="正在读取 Inbox…" />
       ) : entries.length === 0 ? (
-        <div className="inbox-page__empty">
-          <Inbox size={28} strokeWidth={1.6} aria-hidden="true" />
-          <p>这个 Agent 还没有加入任何群聊，所以没有未读。</p>
-        </div>
+        <EmptyState
+          icon={<Inbox size={30} strokeWidth={1.6} />}
+          title="没有未读"
+          description="这个 Agent 还没有加入任何群聊，所以没有未读。"
+        />
       ) : (
         <ul className="inbox-list" aria-label={`${agent} 的未读群聊`}>
           {entries.map((entry) => {
