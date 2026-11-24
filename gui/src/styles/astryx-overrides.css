@@ -444,6 +444,11 @@ html[data-theme="dark"] .astryx-button[data-variant="destructive"]:hover {
   padding: 0 12px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
+  /* Astryx's cell class sets 16px inline-ish (StyleX); pin the body tier so
+   * table data stays on the five-step scale (P1-2). The task title link opts
+   * back up to the 14px body step in brand.css. */
+  font-size: var(--font-size-secondary);
+  line-height: var(--leading-secondary);
 }
 
 .astryx-table tbody tr:last-child td,

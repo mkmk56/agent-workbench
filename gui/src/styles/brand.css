@@ -1262,6 +1262,8 @@ html[data-theme="dark"] .select {
 .task-link {
   display: block;
   color: var(--text);
+  font-size: var(--font-size-body);
+  line-height: var(--leading-body);
   font-weight: 600;
 }
 

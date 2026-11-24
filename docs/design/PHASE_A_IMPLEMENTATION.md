@@ -23,8 +23,8 @@
 | P1-6 / P2-14 | `components/ChatMembersDrawer.tsx`、`styles/chat-phase4.css` | 移除按钮外框 26×26（图标仍 13px）；头像改中性 `--avatar-ink`（不再消费引擎 `member.color`），白字对比度同状态条/聊天列表一致 |
 | P1-7 | `pages/InboxPage.tsx`、`styles/chat.css` | 唤醒行改真表格网格式（群 / 最后事件 / 触发类型 / 今日唤醒 / 连续失败 / 开关），表头显式、数字右对齐、`sr-only` 供读屏；禁用时间并入群名单元格 |
 | P1-9 方案 A | `components/GlobalNav.tsx`、`pages/AboutPage.tsx`、`styles/brand.css` | 导航轨字标 "Agent Workbench"（96px 轨道内两行，12px meta 下限）；About 增加一行「Muse 是内置协调 Agent…」 |
-| P1-2 | `styles/*.css`、`styles/astryx-overrides.css` | 页面语义字号收敛到 5 档 token（24/20/14/13/12）；`*.css` 中硬编码 13/12/14px 全量替换为 `--font-size-*`。保留的 10/11px 仅剩：HUD 计数徽标（10px，16px 胶囊内）与等宽技术标识（`agent-admin__id` / `chat-id`、日志、`conv-text.mono`） |
-| 动效 | `styles/chat.css` | 头像菜单入场 150ms opacity + 4px translateY，`prefers-reduced-motion` 下 `animation: none`；最近会话卡仅过渡 border-color/background-color；抽屉沿用既有 180ms `panel-in-right`（150–200ms 区间） |
+| P1-2 | `styles/*.css`、`styles/astryx-overrides.css` | 页面语义字号收敛到 5 档 token（24/20/14/13/12）；`*.css` 中硬编码 13/12/14px 全量替换为 `--font-size-*`；Astryx 表格单元默认 16px 用 `.astryx-table td/.astryx-table-cell` 钉回 13px（任务标题链接回到 14px body）。保留的 10/11px 仅剩：HUD 计数徽标（10px，16px 胶囊内）与等宽技术标识（`agent-admin__id` / `chat-id`、日志、`conv-text.mono`） |
+| 动效 | `styles/chat-phase4.css`、`styles/chat.css`、`styles/hud.css` | 抽屉/检查器 `panel-in-right` 180ms、头像菜单 `menu-in` 150ms（opacity + 4px translateY）、HUD 卡 150ms 淡入；全部只动 transform/opacity、ease-out，`prefers-reduced-motion` 下 `animation: none`。最近会话卡仅过渡 border-color/background-color |
 
 未改动：气泡配色（`conversation.css` 仅字号）、HUD 行为、token 定义、D3/D4/D5、engine.env、GUI token、Task Scheduler；未引入依赖 / Tailwind / lucide / backdrop-filter / 渐变 / `transition: all` / 宽高位移动画。
 
@@ -33,8 +33,10 @@
 - `npm run typecheck`：PASS（renderer + electron 两套 tsconfig，0 错）。
 - `npm test`：**152/152 PASS**（layout + chat 两套，含新增 32px 折叠断言；Claude 的 P1-8/P1-10 测试同时在跑）。
 - `npm run build`：PASS（vite 5939 modules；仅有既有的 chunk 体积 / 懒加载告警）。
-- 运行时（CDP 9222，本地 dist 构建，`phase-a-runtime-check.json`）：
-  - HUD：110ms 未出现 → 430ms 已出现（left 268 / right 548，会话列 right 560）；移出 80ms 已隐藏；focus 60ms 立即出现、blur 60ms 立即隐藏。
+- 运行时（CDP 9222，本地 dist 构建，`phase-a-runtime-check.json` + `phase-a-metrics.json`）：
+  - HUD：真实指针 100ms 未出现 → 500ms 已出现（left 268 / right 548，会话列 right 560，不盖消息列）；移出 80ms 已隐藏；focus 立即出现、blur 立即隐藏。
+  - 字号（按渲染文本统计）：任务页 24/14/13/12（表格单元 `13px`，任务标题 `14px`），欢迎页 20/14/13/12；`16px` 语义文本 0；`10px` 仅 3 个 HUD 计数徽标；`11px` 仅设置页等宽 Agent/聊天 ID。
+  - 动效：成员抽屉/检查器 `panel-in-right 180ms`、头像菜单 `menu-in 150ms`、HUD 卡 `hud-popover-in 150ms`；均只动 transform/opacity，`prefers-reduced-motion` 下 `animation: none`。
   - 1024×768：侧栏列宽 32px、折叠按钮 31×768、`overflowX=0`。
   - 成员抽屉：移除按钮 26×26；头像无 inline style（中性深底 + 浅字）。
   - `prefers-reduced-motion: reduce`：最近会话卡 `transition-property: none`。

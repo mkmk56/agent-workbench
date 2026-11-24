@@ -1,5 +1,5 @@
 {
-  "captured_at": "2026-11-24T06:39:36.932Z",
+  "captured_at": "2026-11-24T06:46:34.926Z",
   "app": "local build from gui/group-chat-upgrade working tree (dist, 2026-11-24)",
   "pages": {
     "chats-welcome": {
@@ -7,13 +7,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 356,
-        "12px": 106,
+        "12px": 82,
         "10px": 3,
-        "16px": 3,
-        "13px": 40,
+        "14px": 5,
+        "13px": 30,
         "20px": 2
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 4,
       "welcomeListRows": 0,
       "recentCard": {
@@ -30,13 +31,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 2417,
-        "12px": 1322,
+        "12px": 1142,
         "10px": 3,
-        "16px": 3,
-        "13px": 41,
+        "14px": 1289,
+        "13px": 30,
         "20px": 1
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -49,13 +51,21 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 2442,
-        "12px": 1346,
+        "12px": 1181,
         "10px": 3,
-        "16px": 4,
-        "13px": 42,
-        "20px": 1
+        "14px": 1290,
+        "13px": 33,
+        "20px": 1,
+        "16px": 1
       },
+      "tableCellFs": null,
+      "sixteenSamples": [
+        {
+          "tag": "H3",
+          "cls": "",
+          "text": "添加成员"
+        }
+      ],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -72,7 +82,7 @@
       "sidebarWidth": 464,
       "mainLeft": 560,
       "wordmark": "AgentWorkbench",
-      "drawerMotion": "none 0s",
+      "drawerMotion": "panel-in-right 0.18s",
       "drawerTransform": "none"
     },
     "chat-settings": {
@@ -80,13 +90,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 76,
-        "12px": 90,
+        "12px": 91,
         "10px": 3,
-        "16px": 3,
         "24px": 1,
-        "13px": 18
+        "14px": 10,
+        "13px": 21
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -99,13 +110,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 136,
-        "12px": 624,
+        "12px": 477,
         "10px": 3,
-        "16px": 3,
         "24px": 1,
+        "14px": 1,
         "13px": 50
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 23,
@@ -119,13 +131,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 2272,
-        "12px": 2288,
+        "12px": 1251,
         "10px": 3,
-        "16px": 205,
         "24px": 1,
-        "13px": 216
+        "13px": 403,
+        "14px": 204
       },
+      "tableCellFs": "13px",
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -138,15 +151,15 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 233,
-        "12px": 324,
+        "12px": 235,
         "10px": 3,
-        "16px": 5,
         "24px": 1,
-        "13px": 59,
-        "20px": 1,
+        "13px": 50,
+        "14px": 14,
         "11px": 27
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -159,13 +172,13 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 43,
-        "12px": 20,
+        "12px": 10,
         "10px": 3,
-        "16px": 3,
         "24px": 1,
-        "13px": 1
+        "14px": 1
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -178,14 +191,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 48,
-        "12px": 63,
+        "12px": 30,
         "10px": 3,
-        "16px": 7,
         "24px": 1,
         "20px": 1,
         "13px": 4
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -198,13 +211,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 2423,
-        "12px": 1335,
+        "12px": 1153,
         "10px": 3,
-        "16px": 3,
-        "13px": 42,
+        "14px": 1289,
+        "13px": 31,
         "20px": 1
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -218,7 +232,7 @@
         "sidebarRight": 560,
         "mainLeft": 560,
         "coversMain": false,
-        "motion": "none 0s"
+        "motion": "hud-popover-in 0.15s"
       },
       "hudAfterBlur": false,
       "hudAt100ms": false,
@@ -230,13 +244,14 @@
       "theme": "dark",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 358,
-        "12px": 106,
+        "12px": 82,
         "10px": 3,
-        "16px": 3,
-        "13px": 40,
+        "14px": 5,
+        "13px": 30,
         "20px": 2
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 4,
       "welcomeListRows": 0,
       "recentCard": {
@@ -253,13 +268,14 @@
       "theme": "dark",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 2419,
-        "12px": 1322,
+        "12px": 1142,
         "10px": 3,
-        "16px": 3,
-        "13px": 41,
+        "14px": 1289,
+        "13px": 30,
         "20px": 1
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -272,13 +288,14 @@
       "theme": "dark",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 78,
-        "12px": 90,
+        "12px": 91,
         "10px": 3,
-        "16px": 3,
         "24px": 1,
-        "13px": 18
+        "14px": 10,
+        "13px": 21
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -291,13 +308,14 @@
       "theme": "dark",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 138,
-        "12px": 624,
+        "12px": 477,
         "10px": 3,
-        "16px": 3,
         "24px": 1,
+        "14px": 1,
         "13px": 50
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 23,
@@ -311,15 +329,15 @@
       "theme": "dark",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 233,
-        "12px": 324,
+        "12px": 235,
         "10px": 3,
-        "16px": 5,
         "24px": 1,
-        "13px": 59,
-        "20px": 1,
+        "13px": 50,
+        "14px": 14,
         "11px": 27
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -332,13 +350,13 @@
       "theme": "dark",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 43,
-        "12px": 20,
+        "12px": 10,
         "10px": 3,
-        "16px": 3,
         "24px": 1,
-        "13px": 1
+        "14px": 1
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -351,13 +369,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 138,
-        "12px": 624,
+        "12px": 477,
         "10px": 3,
-        "16px": 3,
         "24px": 1,
+        "14px": 1,
         "13px": 50
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 23,
@@ -371,13 +390,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 78,
-        "12px": 90,
+        "12px": 91,
         "10px": 3,
-        "16px": 3,
         "24px": 1,
-        "13px": 18
+        "14px": 10,
+        "13px": 21
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -390,13 +410,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 2130,
-        "12px": 1249,
+        "12px": 1084,
         "10px": 3,
-        "16px": 3,
         "20px": 1,
-        "13px": 7
+        "13px": 6,
+        "14px": 1288
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 0,
       "welcomeListRows": 0,
       "wakeRows": 0,
@@ -409,13 +430,14 @@
       "theme": "light",
       "overflowX": 0,
       "fontSizes": {
-        "14px": 69,
-        "12px": 32,
+        "12px": 23,
         "10px": 3,
-        "16px": 3,
         "20px": 2,
-        "13px": 6
+        "13px": 6,
+        "14px": 4
       },
+      "tableCellFs": null,
+      "sixteenSamples": [],
       "recentCards": 4,
       "welcomeListRows": 0,
       "recentCard": {
@@ -430,6 +452,6 @@
   },
   "themeAfter": "light",
   "chat_id_used": "e54c1ee1-3348-48e2-a511-46c71e157d0a",
-  "finished_at": "2026-11-24T06:40:21.198Z",
+  "finished_at": "2026-11-24T06:47:19.221Z",
   "logs": []
 }
