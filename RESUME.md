@@ -1247,3 +1247,14 @@ dsh：
 - **schema v9 迁移**：模拟 v8 库（删 ledger 9 行 + drop index/column）重开自动升到 v9，`throttle_reason` 列与 `idx_wake_events_throttle_replay` 索引均补齐。**观察（低，非阻断）**：ledger 里 v9 的 inverse `ALTER TABLE wake_events DROP COLUMN throttle_reason;` 在索引存在时会失败（SQLite 不允许 drop 被索引列，报 `error in index ... no such column: throttle_reason`）；当前无回滚脚本消费该 inverse（`test/rea-phase5.test.js` 只校验 v8），不影响运行时；若要可回滚，inverse 应先 `DROP INDEX`。
 - **验证**：后端 `npm run typecheck` 60 文件 0 失败；`npm test` **161/162**，唯一失败为既有环境性 P0-1 `security-isolation` TEMP 路径断言（`test/security-isolation.test.js:285`，`.tmp-sandbox` 工作区路径），与 93dfbe9 无关；无新增失败。评审探针在 `workspace/dsh-review-d3d4d5/`（gitignored）。
 - **约束核对**：未改业务代码、未安装/替换 `app.asar`、未 push、未重启引擎、未改 env/token/Task Scheduler、未删生产数据；本次仅追加本文件与 `DAILY_LOG.md`。
+
+## XIII 2026-11-25：交叉评审复跑（93dfbe9 独立复验）
+
+> 说明：同一评审任务的第二轮。第一轮已落文档提交 `7d1d341`（群消息疑被 epoch 预算丢弃，Muse 侧只看到 `d793cf5`）；本轮由 dsh 独立复验并补证据，**总 verdict 不变：PASS**，D4 仍带非阻断残余风险。评审对象 `93dfbe9`；`git diff --stat 93dfbe9 HEAD -- src` 为空（其后仅 `d793cf5` 测试夹具与 GUI/设计文档），当前代码即被评审代码。
+
+- **D3 PASS（复验三条路径）**：① 正常路径——任务未在群内发言 → 结论照常进群（与 D1 用例一致）；② 越界抑制——任务只在**另一个群**发言时，origin 群仍收到 summary（去重按 `(task_id, chat_id)`，未跨群误伤）；③ 幂等——同一 task 重复调用 `onTaskFinished` 仍只有 1 条消息。**边界观察（低，非阻断）**：任务在 origin 群唯一那条发言被撤回后，去重按行存在性仍判「已发言」，结论不再补发，群里只剩「（此消息已撤回）」；撤回窗口 2 分钟且仅作者/群主可撤回，实际触发面很小。
+- **D4 PASS（带残余风险，非阻断）**：逐分钟扫描实测重放机会窗口宽度≈**一个 sweep 周期**。事件在「上一 run + 最小间隔」后即可重放，但重放查询 lookback = 最小间隔 + `max(60s, wakeSweepMs)`（默认约 11 分钟）；稳态每分钟 sweep 恰好能接住（实测第 10 分钟 `_sweep()` 派发 1 次、此前各分钟 0 次）；若某次 sweep 被跳过超过一个周期（引擎停机/重启跨越），事件仍会永久停在 `throttled`（实测一次 12 分钟停顿后不再重放，后续 sweep 也救不回来）。门禁复验：run 活跃时重放跳过、run 结束后下一次 sweep 派发；唤醒开关关闭时事件转 `disabled` 且不派发；后续事件已 merged 时旧行转 `merged` 且不派发。**建议（非阻断）**：lookback 放宽到如 `max(2h, minInterval * 6)`——重放本身会重走 `_handle` 全部门禁，放宽不引入重复 run。
+- **D5 PASS（跨进程实测）**：4 个**真实进程**各写同一 task 50 行 → 200 行、seq 1..200 连续、无异常、无丢行、无重复行（审计里的崩溃场景正是跨进程）；进程内 4 连接 120 行同样连续。非 logs 约束仍照常抛出（`appendLog(null, ...)` 报 `NOT NULL constraint failed: logs.task_id`），证明只吸收 logs seq 冲突；显式事务内的冲突也能重试成功（`BEGIN … COMMIT` 正常）。冲突识别与驱动真实报错逐字一致：`UNIQUE constraint failed: logs.task_id, logs.seq`（errcode 1555）。
+- **schema v9（生产库快照实跑）**：用 `VACUUM INTO` 取生产库一致性快照（848 MB、logs 1,418,011 行、wake_events 108 行）后打开：v8 → v9 自动迁移，`throttle_reason` 列与 `idx_wake_events_throttle_replay` 索引补齐，六张表行数完全不变，`quick_check ok`，耗时 1.33 s。**部署提示**：当前生产库仍是 v8（引擎未重启，修复尚未生效），重启后首次启动即执行本次已验证的迁移；5 条修复前遗留的 `throttled` 行 `throttle_reason` 为 NULL，不会被重放（符合预期）。
+- **验证**：后端 `npm run typecheck` 60/0；`npm test` **161/162**，唯一失败仍为既有 P0-1 `security-isolation` TEMP 路径环境项。探针在 `workspace/dsh-xr2/`（gitignored）。
+- **约束核对**：只读 + 测试验证；仅追加本文件与 `DAILY_LOG.md`；未改业务代码、未安装/替换 `app.asar`、未 push、未重启引擎；生产库只做只读快照，未写生产数据。

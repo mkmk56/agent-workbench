@@ -2173,3 +2173,13 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **schema v9**：模拟 v8 库升级成功（列 + 索引补齐）。观察（低）：ledger 的 v9 inverse `DROP COLUMN throttle_reason` 在索引存在时失败——无回滚脚本消费，不影响运行时；建议 inverse 先 `DROP INDEX`。
 - **验证**：`npm run typecheck` 60/0；`npm test` **161/162**，唯一失败为既有 P0-1 环境项（`security-isolation` TEMP 路径），无新增失败。探针在 `workspace/dsh-review-d3d4d5/`（gitignored）。
 - **约束**：未改业务代码、未装/换 `app.asar`、未 push、未重启引擎、未改 env/token/Task Scheduler、未删数据。
+
+## 2026-11-25（周二）· 交叉评审复跑（93dfbe9 独立复验）
+
+- **总 verdict：PASS**（D4 带残余风险，非阻断）。第一轮文档提交 `7d1d341` 已存在（群消息疑被 epoch 预算丢弃）；本轮独立复验并补证据，`git diff --stat 93dfbe9 HEAD -- src` 仍为空。
+- **D3**：正常路径结论照进群；任务只在别的群发言时 origin 仍收到 summary（无跨群误伤）；重复 `onTaskFinished` 幂等。边界（低）：任务唯一那条发言被撤回后不再补发结论（2 分钟撤回窗口、仅作者/群主可撤回）。
+- **D4**：门禁复验全通过（活跃 run 跳过并延后、开关关闭转 disabled、后续事件已 merged 则旧行转 merged、日配额不重放）。实测重放机会窗口≈一个 sweep 周期：稳态第 10 分钟由 `_sweep()` 派发；一次 12 分钟停顿后事件永久停留 `throttled`。建议 lookback 放宽到 `max(2h, minInterval*6)`（重放已重走全部门禁，无副作用）。
+- **D5**：4 个真实进程各 50 行 → 200 行 seq 连续、无丢失无异常；非 logs 约束仍抛出；事务内冲突可重试；冲突识别与驱动报错逐字一致（errcode 1555）。
+- **schema v9**：生产库 `VACUUM INTO` 快照（848 MB / logs 141.8 万行）实跑 v8→v9：列+索引补齐、行数不变、`quick_check ok`、1.33 s。生产库当前仍 v8，引擎重启后才生效。
+- **验证**：`npm run typecheck` 60/0；`npm test` 161/162（唯一失败为既有 P0-1 环境项）。探针 `workspace/dsh-xr2/`（gitignored）。
+- **约束**：只读 + 测试；仅改 RESUME/DAILY_LOG；未碰业务代码、app.asar、push、引擎重启与生产数据（仅只读快照）。
