@@ -2163,3 +2163,13 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **验证**：`npm run typecheck` PASS、`npm test` 165/165、`npm run build` PASS。证据 `docs/design/evidence/motion-light-bubbles-2026-11-25/`（`theme-switch-frames.json`、`motion-regression-check.json`、开关亮/暗 + 8 张溶解帧 + toast 栈）。
 - **约束**：未装/未换 `app.asar`、未 electron-builder、未 push、未重启引擎、未改 env/token/Task Scheduler、未删数据；未碰后端 `src/`、P1-4 旧 HUD、Token 层与暗色气泡配色。
 - **第 4 步「页面背景淡入」评估后回退**：试过全页颜色过渡（临时挂 `is-theme-crossfade`，240ms ease-out），实测主线程阻塞约 2s（基线 rAF 73 帧/1.2s、最长 19ms；带过渡 17 帧/1.4s、最长帧间隔 2012ms；同一构建屏蔽该 class 后 66 帧、最长 150ms），缩窄选择器又会「背景淡、卡片跳」，故回退为主题瞬时切换（`<html data-theme>` 在像素散开时翻转），与任务表述的「页面背景同步（主题本身的切换）」一致；结论记在 `docs/design/PHASE_A_IMPLEMENTATION.md` §10.2。
+
+## 2026-11-25（周二）· 交叉评审 后端 D3/D4/D5（93dfbe9）
+
+- **总 verdict：PASS**（`src/` 自 93dfbe9 起无后续改动，`git diff --stat 93dfbe9 HEAD -- src` 为空）。只读 + 测试验证，仅追加 RESUME/DAILY_LOG。
+- **D3 PASS**：`_routeFinishedTask` 增加 `(task_id, chat_id)` 去重，任务已在 origin 群发过消息就不再自动补 summary；D1 用例仍覆盖“任务未发言 → 结论进群”的正常路径。观察：去重按行存在性，任务先发过进度/`held` 消息会抑制最终 summary（符合审计建议的口径，属取舍）。
+- **D4 PASS（残余限制）**：`throttle_reason`（schema v9）+ `replayThrottled()`（`_sweep` 调用）只重放 min-interval 节流，重新走全部门禁，日配额不重放；探针确认窗口内不派发、窗口后经 `_sweep` 派发。限制：重放查询带约 11 分钟 lookback，引擎停机/重启跨过窗口的节流行仍不会被重放（修复前是永久卡住，非回归）。
+- **D5 PASS**：`appendLog` 识别 `logs(task_id, seq)` UNIQUE 冲突后原子 `INSERT ... SELECT MAX(seq)+1` 重试；3 连接连续抢占探针 seq 1..5 连续、不丢行、不抛异常；非 logs 冲突仍抛出。
+- **schema v9**：模拟 v8 库升级成功（列 + 索引补齐）。观察（低）：ledger 的 v9 inverse `DROP COLUMN throttle_reason` 在索引存在时失败——无回滚脚本消费，不影响运行时；建议 inverse 先 `DROP INDEX`。
+- **验证**：`npm run typecheck` 60/0；`npm test` **161/162**，唯一失败为既有 P0-1 环境项（`security-isolation` TEMP 路径），无新增失败。探针在 `workspace/dsh-review-d3d4d5/`（gitignored）。
+- **约束**：未改业务代码、未装/换 `app.asar`、未 push、未重启引擎、未改 env/token/Task Scheduler、未删数据。
