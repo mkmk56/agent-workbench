@@ -1,0 +1,30 @@
+{
+  "captured_at": "2026-11-24T19:25:39.560Z",
+  "note": "detached demo node; no chat message written",
+  "normalStart": {
+    "name": "chat-msg-enter",
+    "duration": "0.17s",
+    "timing": "cubic-bezier(0.22, 1, 0.36, 1)",
+    "transform": "matrix(1, 0, 0, 1, 0, 4)",
+    "opacity": "0"
+  },
+  "normalAt60ms": {
+    "name": "chat-msg-enter",
+    "duration": "0.17s",
+    "transform": "matrix(1, 0, 0, 1, 0, 0.69627)",
+    "opacity": "0.825933"
+  },
+  "reducedStart": {
+    "name": "chat-msg-enter-fade",
+    "duration": "1e-05s",
+    "timing": "ease-out",
+    "transform": "none",
+    "opacity": "0"
+  },
+  "reducedAt60ms": {
+    "name": "chat-msg-enter-fade",
+    "duration": "1e-05s",
+    "transform": "none",
+    "opacity": "1"
+  }
+}

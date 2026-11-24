@@ -157,3 +157,26 @@ Toast 的真实生产者（不是演示代码）：任务详情「复制任务 I
 - 追加项 B 未受影响：路由 `route-fade-in 0.2s`、按钮 0.15s+0.07s；连点 4 次复制 → 栈内 3 张（0/−14/−28px、z 10/9/8、300px 宽、圆角 20、min-height 64），4s 后自动消失为 0；reduced-motion 下路由/气泡/消息条目 `animation-name: none`。
 - 证据：`docs/design/evidence/motion-light-bubbles-2026-11-25/` 新增 `1440x900-{light,dark}-06-theme-toggle.png`、`zoom-{light,dark}-theme-toggle.png`、`zoom-theme-dissolve-168/239/309/391/446/540/661/806ms.png`、`theme-switch-frames.json`（两个方向逐帧数据 + reduced-motion + 键盘）、`1440x900-light-07-toast-stack.png` 与 `motion-regression-check.json`。
 - 未做：没有录屏；溶解帧是单次切换的连拍（截图本身约 70ms 开销，文件名按实测落点命名，目标点记在 JSON 的 `dissolveFrameTimings`）。
+
+## 11. 收尾修复安装版验收（2026-11-25）
+
+对象：分支 `gui/group-chat-upgrade` HEAD `bdc4c32` 构建出的**安装版** `resources/app.asar`（不是本地 `gui/dist`）。基线旧包 86,179,311 B / sha256 `fd8c3f9a…`，新包 86,190,549 B / sha256 `422ac445…`；旧包备份 `app.asar.pre-cleanup-2026-11-24T19-20-14-080Z.bak`。生产库先 `VACUUM INTO` 备份（855,891,968 B，sha256 `c924085f…`，`quick_check ok`，schema v8）。引擎未重启。
+
+| 验收项 | 实测（CDP 9222，安装版） | Verdict |
+|---|---|---|
+| 欢迎态 + 最近会话 | 4 张卡（Muse 派发 + 3 个 Phase6 验收群）、`23 个群聊 · 完整列表在左侧` | PASS |
+| 字标 | 两行 `Agent` / `Workbench`，96px 轨道内 | PASS |
+| 收件箱表格式 | 23 条 `.inbox-row` + 23 行 6 列唤醒表（grid；该页按设计无 HTML `<table>`） | PASS |
+| 成员抽屉 | 4 行；头像中性 `rgb(30,33,38)` / `rgb(245,243,238)`、无 inline 身份色；移除键 28×28；`aria-modal=true` | PASS |
+| 群聊设置 grid | `.chat-settings-page__grid` display:grid，1440 下 2×420px（6 卡）；唤醒 meta 4 列 grid；保存键 70/128/70px | PASS |
+| 1024 侧栏 | 1024×768 下 32px、collapsed、4 卡、`overflowX=0`（亮+暗） | PASS |
+| HUD 旧行为（P1-4 回撤） | `left:104px` 固定、inline left 为空、`animation:none`、`pointer-events:none`；focus 立即出现，hover 100ms 出现，离开 80ms 仍在、400ms 消失 | PASS |
+| 浅色气泡 | 四方 fill + 1px border 可见；名字对比度 8.99 / 5.45 / 6.58 / 16.14；暗色 fill/token 未变（10.34 / 5.60 / 5.40 / 6.04） | PASS |
+| Toast 堆叠 | 4 连点 → 3 张，`0 / -14px·0.96 / -28px·0.92`、z 10/9/8、宽 300/288/276、圆角 20、min-height 64、4s 归零 | PASS |
+| 路由淡入 | `route-fade-in 0.2s cubic-bezier(0.22,1,0.36,1)`，60ms 时 opacity=0 | PASS |
+| 新消息入场 | live 注入演示节点（不写库）：`chat-msg-enter 0.17s`，`translateY(4px)→0`；reduced-motion 为 `chat-msg-enter-fade`、无 transform、瞬时 | PASS |
+| 像素溶解主题切换 | 暗→亮 flip 354ms、亮→暗 337ms；滑块 0↔24px 于 740ms 落定；像素完全散开（opacity 0）后重组、冷暖辉光互换；reduced-motion flip 31ms、无位移 | PASS |
+| 控制台 | 0 exception / 0 log error / 0 console error | PASS |
+| 后端 P1-8 / P1-10 / D3-D5 + schema v9 | 引擎启动早于 `93dfbe9`，未重启，库仍 v8；不标 PASS | 待引擎重启后复验 |
+
+说明：部署前 9222 上的实例是仓库 `gui/` 的 dev 构建，已停止并用安装版 exe 带 9222 重启，CDP target 确认为 `resources/app.asar/dist/index.html`。未发送群消息、未保存设置；打开会话可能推进已读游标（既有行为）。证据：`docs/design/evidence/cleanup-deploy-2026-11-25/`（截图 + `cleanup-metrics.json` / `theme-switch-timing.json` / `message-entrance.json` / `backend-pending.json`）。群结论卡因 epoch 3 的 agent 消息预算（20 条上限）未能发出，verdict 以上表与 task_status 为准。

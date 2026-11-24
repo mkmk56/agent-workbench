@@ -1286,3 +1286,21 @@ dsh：
 - **观察（非阻断，三条）**：① 主题切换端到端 881–903ms（负载下 949ms），处于 700–900ms 上限/略超；文档 §10.2 的 708/714ms 只统计像素阶段，未计滑块/辉光尾部。② 约 100ms 内二次点击只产生一次切换（`OUT_MS` 计时器被重启，第二次 toggle 意图被丢弃），验收未规定连点语义。③ reduced-motion 下 Toast 入场为 `animation:none`（直接出现），而 `ToastStack` 注释写「保留 opacity 交叉淡入」——行为可接受，属注释/实现口径不一致；另 `.files-page__upload-fill` 的 `width` 过渡来自 Phase 4 `f7ce53f`，非本批提交，严格读「禁 layout 动画」时属既有例外。
 - **验证**：`npm run typecheck` PASS；`npm test` **165/165 PASS**；`npm run build` PASS（仅既有 chunk 告警）。CDP 9222 对本地 `gui/dist` 实测 1440×900 与 1024×768、亮+暗：1024 侧栏 32px、`overflowX=0`、控制台 0 error / 0 exception。证据：`docs/design/evidence/phase-b-review2-2026-11-25/`（13 张截图 + `review2-metrics.json` / `review2-toast-console.json` / `review2-misc.json`）。
 - **约束核对**：只读 + 测试验证；仅追加本文件、`DAILY_LOG.md` 与新证据；未改业务代码，未安装/替换 `app.asar`、未 electron-builder、未 push、未重启引擎；未碰后端 `src/`、Token 层、暗色气泡配色、P1-4 HUD。CDP 打开会话可能推进当前 GUI 身份的已读游标（产品既有行为，见审计 §3），未发送消息、未创建任务、未保存设置。
+
+## XVI 2026-11-25：收尾修复 GUI 重装 + CDP 验收
+
+> 执行：claude（引擎内安装任务）；仓库 `C:\Claude\agent-workbench`，分支 `gui/group-chat-upgrade`，HEAD `bdc4c32`（已跟踪树干净）。目标：把 Phase B + 追加项 A/B/C 装进安装版 `app.asar`，并在安装版上做 CDP 验收；引擎不重启（由 Muse 外部执行）。
+
+- **部署前基线**：生产库在线快照 `data/backups/workbench.db.pre-cleanup-2026-11-24T19-19-31-354Z.bak`，855,891,968 B，sha256 `c924085f2e77356033c672aac19be1a758be5e3cdf564319c92768fe6c327c85`（`VACUUM INTO`，`quick_check ok`）。库仍为 schema v8（versions 1–8；v9 未应用）。引擎 PID 8048，启动于 2026-11-24T10:06:28Z，`/health` 200；未重启。
+- **构建**：`cd gui && npm run build` PASS（5945 modules；`dist/assets/index-w-SxX6Lp.js`、`index-3k_-WxxX.css`）。
+- **安装**：`@electron/asar` 3.4.1 离线重打包已安装 `app.asar`（12,264 条目；仅替换 `dist/` 11 项、`dist-electron/` 8 项、`package.json`；node_modules 12,241 项原样）。新包 **86,190,549 B**，sha256 `422ac445c361cb68827f4a6101d67cae65da9c50771b57f4cbf5f514f6530349`；旧包 86,179,311 B（sha256 `fd8c3f9a…`）备份为 `resources/app.asar.pre-cleanup-2026-11-24T19-20-14-080Z.bak`。安装后磁盘 sha256 与新包一致。
+- **验证对象澄清**：部署前 9222 上是仓库 `gui/` 的 dev 构建（`electron.exe .`，app-path=`gui`），不是安装版。已停止该实例，改用安装版 `%LOCALAPPDATA%\Programs\agent-workbench-gui\Agent Workbench.exe --remote-debugging-port=9222` 启动；CDP target 为 `file:///…/resources/app.asar/dist/index.html#/chats`，确保验收的是安装包而不是本地 dist。
+- **Phase A 原有项（安装版 live）**：欢迎态 4 张最近会话卡 + `23 个群聊` 元信息；字标两行 Agent / Workbench；收件箱 23 条 `.inbox-row` + 23 行 6 列唤醒表（grid，该页按设计无 HTML `<table>`）；成员抽屉 4 行、头像中性底 `rgb(30,33,38)` / 字色 `rgb(245,243,238)`、无 inline 身份色、移除键 28×28、`aria-modal=true`；群聊设置 `.chat-settings-page__grid` 为 grid（1440 下 2×420px、6 卡）、唤醒 meta 4 列 grid、保存键 70/128/70px；1024×768 侧栏 32px、collapsed、4 卡、`overflowX=0`（亮+暗）。HUD 旧行为：`left:104px`、无 inline left、`animation-name:none`、`pointer-events:none`，focus 立即出现，hover 100ms 已出现，离开 80ms 仍在、400ms 消失。
+- **浅色气泡**：四方 live fill/border 均可见且 1px solid（muse `#E9E3D6`/`#D1C9B6`、claude `#F7E3D2`/`#E0BFA3`、dsh `#E2EBF3`/`#B6C8D9`、user `#FFFFFF`/`#D8D5CC`）；名字在填充上对比度 **8.99 / 5.45 / 6.58 / 16.14**。暗色 fill 实测 `#1B1D20` / `#241D19` / `#1A1F26` / `#202226`，名字对比度 10.34 / 5.60 / 5.40 / 6.04；暗色 token 未变。
+- **动效**：Toast 连点 4 次 → 3 张（`0 / -14px·0.96 / -28px·0.92`、z 10/9/8、宽 300/288/276、圆角 20、min-height 64、视口内），4s 归零；路由 `route-fade-in 0.2s cubic-bezier(0.22,1,0.36,1)`，60ms 时 opacity=0；消息入场 live 注入演示节点：`.chat-msg--enter` = `chat-msg-enter 0.17s`、`translateY(4px)→0`，60ms 时 opacity=0.826；reduced-motion 为 `chat-msg-enter-fade`、无 transform、瞬时。未向生产库写消息。
+- **像素溶解主题切换**：干净 rAF 采样（不夹截图）：暗→亮 flip **354ms**、亮→暗 **337ms**；滑块 0↔24px、740ms 内落到终位；像素 opacity 最低 0（散开）、phase out→enter→idle、冷暖辉光互换；亮/暗终态为像素太阳/月亮（放大截图）。降级：`prefers-reduced-motion` 下 flip 31ms、phase idle、无位移。连拍截图（140/330/520/760ms）与逐帧时序存证据。
+- **控制台**：0 exception / 0 log error / 0 console error。
+- **待引擎重启后复验**：引擎启动早于 `93dfbe9`（2026-11-25 01:02:32 +0800），D3/D4/D5 与 schema v9 未生效（生产库仍 v8），P1-8 标题去 JSON 化与 P1-10 状态收敛同属后端。本任务不重启引擎，故这些项**不标 PASS**。P1-8 抽查 43 行任务未见 `<agent_reply>`/裸 JSON 标题，但不能据此认定修复已上线。
+- **证据**：`docs/design/evidence/cleanup-deploy-2026-11-25/`（14 张视图截图、10 张主题溶解帧/终态放大，`cleanup-metrics.json`、`theme-switch-timing.json`、`message-entrance.json`、`backend-pending.json`）。
+- **约束核对**：未重启引擎、未 push、未 electron-builder、未改 `engine.env`/GUI token/Task Scheduler、未删生产数据（仅 `VACUUM INTO` 备份）；未发送群消息、未保存设置；CDP 打开会话可能推进已读游标（既有行为）。为验收安装包，停止了旧的仓库 dev GUI 实例并以安装版重启，引擎进程未受影响。
+- **回执说明**：群结论卡被 epoch 3 的 agent 消息预算（20 条上限）挡住（`chat epoch 3 reached the agent message budget`），未发出；verdict 以本节与 task_status 为准。

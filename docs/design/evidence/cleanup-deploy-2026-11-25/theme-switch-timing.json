@@ -1,0 +1,45 @@
+{
+  "captured_at": "2026-11-24T19:24:33.411Z",
+  "result": {
+    "darkToLight": {
+      "from": "dark",
+      "expectedTo": "light",
+      "actualEnd": "light",
+      "stats": {
+        "frames": 72,
+        "maxRafDt": 46
+      },
+      "startTheme": "dark",
+      "endTheme": "light",
+      "themeFlipAtMs": 354,
+      "outPhaseLastAtMs": 309,
+      "enterPhaseLastAtMs": 359,
+      "settledAtMs": null,
+      "minPixelOpacity": 0,
+      "finalPhase": "idle",
+      "finalThumbX": 24,
+      "thumbStartX": 0,
+      "trailingIdleFrames": 51
+    },
+    "lightToDark": {
+      "from": "light",
+      "expectedTo": "dark",
+      "actualEnd": "dark",
+      "stats": {
+        "frames": 73,
+        "maxRafDt": 27
+      },
+      "startTheme": "light",
+      "endTheme": "dark",
+      "themeFlipAtMs": 337,
+      "outPhaseLastAtMs": 310,
+      "enterPhaseLastAtMs": 343,
+      "settledAtMs": null,
+      "minPixelOpacity": 0,
+      "finalPhase": "idle",
+      "finalThumbX": 0,
+      "thumbStartX": 24,
+      "trailingIdleFrames": 52
+    }
+  }
+}

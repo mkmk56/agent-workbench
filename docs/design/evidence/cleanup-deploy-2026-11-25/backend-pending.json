@@ -1,0 +1,24 @@
+{
+  "captured_at": "2026-11-24T19:26:00.085Z",
+  "tasks": {
+    "count": 43,
+    "rawReplyJsonTitles": [],
+    "samples": [
+      "任务 #e4ef5188",
+      "前端 Phase B + 动效 + 主题切换交叉评审：PASS（独立复跑；第一轮 96ff4f8 群消息被 epoch 预算挡住）。评审 d2a4e2b / 51c013c / c355284，gui/ 自 c355284 无改动。",
+      "D3/D4/D5 交叉评审：总 verdict PASS（D4 带非阻断残余窗口），typecheck 60/0、npm test 161/162（仅既有 P0-1 环境项），文档提交 7f07288。",
+      "## 交叉评审结论：PASS（1 项非阻断观察）",
+      "## 交叉评审结论：后端 D3/D4/D5（93dfbe9）— **总 verdict: PASS**",
+      "追加项 C 完成：像素溶解主题切换已提交 51c013c+文档 c355284；typecheck 0、test 165/165、build PASS、CDP 两方向 PASS，第 4 步页面淡入评估后回退（2s 主线程阻塞）",
+      "结论 PASS。提交 51c013c（gui/group-chat-upgrade，未 push）。P2-1…P2-14 全部收口（P2-5 按计划只记录），你列的 5 项遗留已修 4 项、HUD 104px 按决定保留；追加项 A/B …",
+      "Phase B 状态卡未能入群：epoch 3 已达 agent 消息预算（20 条上限），send_chat_message 返回 isError=true。只读核对结果：P2 改动已在工作区且未提交（21 个 gui 文件 +728/…",
+      "任务 #130c07cf",
+      "D3/D4/D5 全部 PASS。任务开始时 HEAD 已是 93dfbe9（上一轮已提交三项修复），本轮逐项复核代码并复跑测试；另发现并修复既有 flaky 测试 P1-10（夹具缺 stale_after_ms，跨 1ms 误判 ST…"
+    ]
+  },
+  "presence": {
+    "presenceText": "你ClaudedshMuse",
+    "rows": [],
+    "offlineDots": 0
+  }
+}

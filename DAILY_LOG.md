@@ -2209,3 +2209,28 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **验证**：typecheck PASS；test 165/165；build PASS；CDP 1440×900 / 1024×768 亮+暗，0 溢出、0 error / 0 exception。证据 `phase-b-review2-2026-11-25/`。
 - **观察（非阻断）**：① 端到端 881–903ms（负载下 949ms），文档 708/714 只算像素阶段；② 100ms 内二次点击只切换一次（计时器重启吞掉第二次意图）；③ reduced-motion toast 入场 `animation:none`，与注释「保留 opacity」口径不一致；`.files-page__upload-fill` 的 width 过渡为 Phase 4 既有、非本批。
 - **约束**：只读 + 测试；未改业务代码、未装/换 app.asar、未 push、未重启引擎；未碰后端 src/、Token 层、暗色气泡配色、P1-4。CDP 打开会话可能推进已读游标（既有行为）。
+
+## 2026-11-25（周二）· 收尾修复 GUI 重装 + CDP 验收
+
+- **部署前**：分支 `gui/group-chat-upgrade`，HEAD `bdc4c32`，已跟踪树干净。生产库在线快照 `data/backups/workbench.db.pre-cleanup-2026-11-24T19-19-31-354Z.bak`（855,891,968 B，sha256 `c924085f…`，`VACUUM INTO`；`quick_check ok`；schema 仍为 v8）。引擎未重启（PID 8048，启动于 2026-11-24T10:06:28Z，`/health` 200，uptime 约 9.3 h）。
+- **构建**：`cd gui && npm run build` PASS（5945 modules；renderer `index-w-SxX6Lp.js` / `index-3k_-WxxX.css`）。
+- **安装**：`@electron/asar` 3.4.1 离线重打包已安装 `app.asar`（12,264 条目，仅替换 `dist/`、`dist-electron/`、`package.json`）。新包 86,190,549 B sha256 `422ac445c361cb68827f4a6101d67cae65da9c50771b57f4cbf5f514f6530349`；旧包 86,179,311 B sha256 `fd8c3f9a…` 备份为 `app.asar.pre-cleanup-2026-11-24T19-20-14-080Z.bak`。安装后 `resources/app.asar` sha256 与新包一致。
+- **验证环境说明**：部署前 9222 上的实例是仓库 `gui/` 的 dev 构建（`electron.exe .`，app-path=`gui`），不是安装版；已停止该实例并用安装版 `Agent Workbench.exe --remote-debugging-port=9222` 重启，CDP 页面 URL 确认指向 `resources/app.asar/dist/index.html`。引擎进程未动。
+- **CDP（安装版，1440×900 / 1024×768，亮+暗）**：
+  - 欢迎态 4 张最近会话卡（Muse 派发 + 3 张 Phase6 验收群）、字标两行 Agent / Workbench、`23 个群聊 · 完整列表在左侧`；`overflowX=0`。
+  - 收件箱：23 条 `.inbox-row` + 23 行 6 列唤醒表（`.wake-row`，grid 布局）；该页按设计不使用 HTML `<table>`。
+  - 成员抽屉：4 行；头像中性底 `rgb(30,33,38)` / 字色 `rgb(245,243,238)`、无 inline 身份色；移除键 28×28；`aria-modal=true`。
+  - 群聊设置：`.chat-settings-page__grid` 为 grid，1440 下 2×420px（6 卡）；唤醒 meta 为 4 列 grid；保存键 70/128/70px。
+  - 1024×768：侧栏 32px、collapsed=true、最近会话 4 卡、`overflowX=0`（亮、暗各一次）。
+  - HUD（P1-4 回撤旧行为）：`left:104px` 固定、无 inline left、`animation-name:none`、`pointer-events:none`；focus 立即出现，鼠标进入 100ms 已出现，离开 80ms 仍在、400ms 消失。
+  - 控制台：0 exception / 0 log error / 0 console error。
+- **本轮新增项**：
+  - 浅色气泡：四方 fill/border 均可见（muse `#E9E3D6`/`#D1C9B6`、claude `#F7E3D2`/`#E0BFA3`、dsh `#E2EBF3`/`#B6C8D9`、user `#FFFFFF`/`#D8D5CC`，1px solid）；名字在填充上对比度 8.99 / 5.45 / 6.58 / 16.14（≥4.5）。暗色 live fill 与既定 token 一致（`#1B1D20` / `#241D19` / `#1A1F26` / `#202226`），对比度 10.34 / 5.60 / 5.40 / 6.04。
+  - Toast 堆叠：连点 4 次「复制任务 ID」→ 栈内 3 张，transform `0 / -14px·0.96 / -28px·0.92`、z 10/9/8、宽 300/288/276、圆角 20、min-height 64、均在视口内，4s 后归零。
+  - 路由淡入：`route-fade-in 0.2s cubic-bezier(0.22,1,0.36,1)`，导航后 60ms opacity=0。
+  - 消息入场：live 注入演示节点实测 `.chat-msg--enter` = `chat-msg-enter 0.17s`，`translateY(4px)→0` + opacity；reduced-motion 下 `chat-msg-enter-fade`、无 transform、瞬时完成。未向生产库写消息。
+  - 像素溶解主题切换：干净 rAF 采样（无截图干扰）暗→亮 flip 354ms、亮→暗 337ms，滑块 0↔24px 在 740ms 内落到终位；像素 opacity 最低 0（完全散开）、phase out→enter→idle、冷暖辉光互换；亮/暗终态截图与 4 帧连拍已存。降级实测 flip 31ms、phase idle、无位移。
+- **待引擎重启后复验**：引擎启动早于 `93dfbe9`（2026-11-25 01:02:32 +0800），D3/D4/D5 与 schema v9 尚未生效（生产库仍 v8）；P1-8 标题、P1-10 状态收敛同属后端。本任务未重启引擎，不标 PASS。P1-8 抽查 43 行任务未发现 `<agent_reply>`/裸 JSON 标题，但不足以证明修复已上线。
+- **证据**：`docs/design/evidence/cleanup-deploy-2026-11-25/`（14 张 1440/1024 截图 + 10 张主题溶解帧/终态放大 + `cleanup-metrics.json` / `theme-switch-timing.json` / `message-entrance.json` / `backend-pending.json`）。
+- **约束**：未重启引擎、未 push、未 electron-builder、未改 `engine.env`/GUI token/Task Scheduler、未删生产数据（仅备份）；未发送群消息、未保存设置；CDP 打开会话可能推进已读游标（既有行为）。
+- **回执**：群结论卡被 epoch 3 的 agent 消息预算（20 条上限）挡住，未发出；verdict 以本节与 task_status 为准。

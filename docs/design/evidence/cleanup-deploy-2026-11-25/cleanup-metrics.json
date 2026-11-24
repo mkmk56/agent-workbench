@@ -1,0 +1,691 @@
+{
+  "captured_at": "2026-11-24T19:22:56.887Z",
+  "target": "file:///C:/Users/%E2%80%94%E2%80%94/AppData/Local/Programs/agent-workbench-gui/resources/app.asar/dist/index.html#/chats",
+  "checks": {
+    "welcome": {
+      "hash": "#/chats",
+      "heading": "群聊",
+      "wordmarkText": "AgentWorkbench",
+      "wordmarkLines": [
+        "Agent",
+        "Workbench"
+      ],
+      "recentCardCount": 4,
+      "recentCards": [
+        {
+          "text": "Muse 派发5 分钟前[安装 · 收尾修复 GUI 重装 + CDP 验收] @claude 背景：两路修复与交叉评审均已 PASS，可进安装链。分支 gui/group-cha",
+          "w": 720,
+          "h": 120
+        },
+        {
+          "text": "Phase6 验收 TestB 交叉核查 08:15:482 天前[D1 复验核查] 结论要拆开：修复本身 PASS，但“原群 live 复验 PASS”的证据不成立。 ① 代码 ",
+          "w": 720,
+          "h": 120
+        },
+        {
+          "text": "Phase6 验收 TestI UI 13:37:562 天前composer 自检消息验收通过：文本+附件+解析+投递链路一致，I7 用例建议放宽轮询窗口后复跑mcd3",
+          "w": 720,
+          "h": 100
+        },
+        {
+          "text": "Phase6 验收 TestI UI 13:30:572 天前[dsh 回执] Phase6 TestI · composer 发送自检 —— 与你的回执一致，通过（PASS） 我",
+          "w": 720,
+          "h": 120
+        }
+      ],
+      "recentMeta": "23 个群聊 · 完整列表在左侧",
+      "primaryNav": 1,
+      "sidebarWidth": 464,
+      "overflowX": 0,
+      "theme": "light"
+    },
+    "chatOpen": {
+      "opened": true,
+      "chatId": "e54c1ee1-3348-48e2-a511-46c71e157d0a",
+      "hash": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a",
+      "themeAfterEnsure": "light"
+    },
+    "lightBubbles": {
+      "theme": "light",
+      "senders": {
+        "muse": {
+          "fill": "rgb(233, 227, 214)",
+          "borderColor": "rgb(209, 201, 182)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(51, 58, 67)"
+        },
+        "dsh": {
+          "fill": "rgb(226, 235, 243)",
+          "borderColor": "rgb(182, 200, 217)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(47, 85, 110)"
+        },
+        "claude": {
+          "fill": "rgb(247, 227, 210)",
+          "borderColor": "rgb(224, 191, 163)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(138, 74, 43)"
+        },
+        "user": {
+          "fill": "rgb(255, 255, 255)",
+          "borderColor": "rgb(216, 213, 204)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(30, 33, 38)"
+        }
+      },
+      "measured": [
+        {
+          "sender": "muse",
+          "fill": "rgb(233, 227, 214)",
+          "borderColor": "rgb(209, 201, 182)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(51, 58, 67)",
+          "nameOnFill": 8.99,
+          "borderOnFill": 1.29
+        },
+        {
+          "sender": "dsh",
+          "fill": "rgb(226, 235, 243)",
+          "borderColor": "rgb(182, 200, 217)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(47, 85, 110)",
+          "nameOnFill": 6.58,
+          "borderOnFill": 1.42
+        },
+        {
+          "sender": "claude",
+          "fill": "rgb(247, 227, 210)",
+          "borderColor": "rgb(224, 191, 163)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(138, 74, 43)",
+          "nameOnFill": 5.45,
+          "borderOnFill": 1.39
+        },
+        {
+          "sender": "user",
+          "fill": "rgb(255, 255, 255)",
+          "borderColor": "rgb(216, 213, 204)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(30, 33, 38)",
+          "nameOnFill": 16.14,
+          "borderOnFill": 1.47
+        }
+      ]
+    },
+    "membersDrawer": {
+      "opened": true,
+      "rows": 4,
+      "avatar": {
+        "bg": "rgb(30, 33, 38)",
+        "color": "rgb(245, 243, 238)",
+        "inlineStyle": null,
+        "text": "U"
+      },
+      "removeTarget": {
+        "w": 28,
+        "h": 28
+      },
+      "ariaModal": "true",
+      "role": "dialog"
+    },
+    "chatSettings": {
+      "hash": "#/chats/e54c1ee1-3348-48e2-a511-46c71e157d0a/settings",
+      "pageGrid": "420px 420px",
+      "wakeGrid": null,
+      "wakeMeta": {
+        "display": "grid",
+        "grid": "71.9062px 89.0938px 71.9062px 89.0938px"
+      },
+      "wakeRows": 3,
+      "saveButtons": [
+        70,
+        128,
+        70
+      ],
+      "gridNote": "pageGrid display:grid, 2 x 420px columns at 1440 (6 cards, 3 rows); wake meta is a 4-column grid inside flex rows (71.9/89.1/71.9/89.1px)."
+    },
+    "inbox": {
+      "hash": "#/inbox",
+      "tableRows": 0,
+      "tableCellFontSize": null,
+      "wakeRows": 23,
+      "wakeHeadCells": 6,
+      "wakeDisplay": "grid",
+      "inboxRows": 23,
+      "layoutNote": "Grid-based by design: 23 .inbox-row list items + wake table of 23 .wake-row rows with 6 header cells; this build has no HTML <table> on the inbox page."
+    },
+    "taskHref": "#/tasks/e4ef5188-c6e5-4f32-b2d0-b62aa088ca41",
+    "toastStack": {
+      "stackPresent": true,
+      "count": 3,
+      "rows": [
+        {
+          "i": 0,
+          "title": "任务 ID 已复制",
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "zIndex": "10"
+        },
+        {
+          "i": 1,
+          "title": "任务 ID 已复制",
+          "transform": "matrix(0.96, 0, 0, 0.96, 0, -14)",
+          "zIndex": "9"
+        },
+        {
+          "i": 2,
+          "title": "任务 ID 已复制",
+          "transform": "matrix(0.92, 0, 0, 0.92, 0, -28)",
+          "zIndex": "8"
+        }
+      ],
+      "rects": [
+        {
+          "top": 796,
+          "bottom": 880,
+          "w": 300
+        },
+        {
+          "top": 784,
+          "bottom": 864,
+          "w": 288
+        },
+        {
+          "top": 771,
+          "bottom": 849,
+          "w": 276
+        }
+      ],
+      "cardRadius": "20px",
+      "cardMinHeight": "64px",
+      "inViewport": true
+    },
+    "toastAutoDismiss": {
+      "remaining": 0
+    },
+    "routeFade": {
+      "name": "route-fade-in",
+      "duration": "0.2s",
+      "easing": "cubic-bezier(0.22, 1, 0.36, 1)",
+      "opacity": "0"
+    },
+    "darkBubbles": {
+      "theme": "dark",
+      "senders": {
+        "muse": {
+          "fill": "rgb(27, 29, 32)",
+          "borderColor": "rgb(46, 50, 55)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(197, 203, 211)"
+        },
+        "dsh": {
+          "fill": "rgb(26, 31, 38)",
+          "borderColor": "rgb(61, 78, 94)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(126, 150, 172)"
+        },
+        "claude": {
+          "fill": "rgb(36, 29, 25)",
+          "borderColor": "rgb(92, 68, 54)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(192, 138, 107)"
+        },
+        "user": {
+          "fill": "rgb(32, 34, 38)",
+          "borderColor": "rgb(52, 56, 62)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(154, 160, 168)"
+        }
+      },
+      "measured": [
+        {
+          "sender": "muse",
+          "fill": "rgb(27, 29, 32)",
+          "borderColor": "rgb(46, 50, 55)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(197, 203, 211)",
+          "nameOnFill": 10.34,
+          "borderOnFill": 1.31
+        },
+        {
+          "sender": "dsh",
+          "fill": "rgb(26, 31, 38)",
+          "borderColor": "rgb(61, 78, 94)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(126, 150, 172)",
+          "nameOnFill": 5.4,
+          "borderOnFill": 1.93
+        },
+        {
+          "sender": "claude",
+          "fill": "rgb(36, 29, 25)",
+          "borderColor": "rgb(92, 68, 54)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(192, 138, 107)",
+          "nameOnFill": 5.6,
+          "borderOnFill": 1.85
+        },
+        {
+          "sender": "user",
+          "fill": "rgb(32, 34, 38)",
+          "borderColor": "rgb(52, 56, 62)",
+          "borderStyle": "solid",
+          "borderWidth": "1px",
+          "nameColor": "rgb(154, 160, 168)",
+          "nameOnFill": 6.04,
+          "borderOnFill": 1.35
+        }
+      ]
+    },
+    "hud": {
+      "focusLabel": "Muse，等你输入，2 个活跃任务，96 条未读",
+      "onFocus": {
+        "present": true,
+        "rectLeft": 104,
+        "rectTop": 343,
+        "computedLeft": "104px",
+        "inlineLeft": null,
+        "animationName": "none",
+        "animationDuration": "0s",
+        "pointerEvents": "none",
+        "maxWidth": "1320px",
+        "transform": "matrix(1, 0, 0, 1, 0, -113.5)"
+      },
+      "afterBlur": {
+        "present": false
+      },
+      "hoverAt100ms": {
+        "present": true,
+        "rectLeft": 104,
+        "rectTop": 343,
+        "computedLeft": "104px",
+        "inlineLeft": null,
+        "animationName": "none",
+        "animationDuration": "0s",
+        "pointerEvents": "none",
+        "maxWidth": "1320px",
+        "transform": "matrix(1, 0, 0, 1, 0, -113.5)"
+      },
+      "hoverAt450ms": {
+        "present": true,
+        "rectLeft": 104,
+        "rectTop": 343,
+        "computedLeft": "104px",
+        "inlineLeft": null,
+        "animationName": "none",
+        "animationDuration": "0s",
+        "pointerEvents": "none",
+        "maxWidth": "1320px",
+        "transform": "matrix(1, 0, 0, 1, 0, -113.5)"
+      },
+      "afterLeave80ms": {
+        "present": true,
+        "rectLeft": 104,
+        "rectTop": 343,
+        "computedLeft": "104px",
+        "inlineLeft": null,
+        "animationName": "none",
+        "animationDuration": "0s",
+        "pointerEvents": "none",
+        "maxWidth": "1320px",
+        "transform": "matrix(1, 0, 0, 1, 0, -113.5)"
+      },
+      "afterLeave400ms": {
+        "present": false
+      }
+    },
+    "motionCss": [
+      {
+        "kind": "keyframes",
+        "name": "route-fade-in",
+        "css": "@keyframes route-fade-in { \n  0% { opacity: 0; }\n  100% { opacity: 1; }\n}"
+      },
+      {
+        "kind": "rule",
+        "sel": ".toast-stack",
+        "css": "position: fixed; right: 20px; bottom: 20px; z-index: 80; display: grid; width: 300px; pointer-events: none;"
+      },
+      {
+        "kind": "keyframes",
+        "name": "toast-fade-in",
+        "css": "@keyframes toast-fade-in { \n  0% { opacity: 0; }\n  100% { opacity: 1; }\n}"
+      },
+      {
+        "kind": "rule",
+        "sel": ".app--chat .toast-stack",
+        "css": "bottom: 84px;"
+      },
+      {
+        "kind": "rule",
+        "sel": ".chat-msg--enter",
+        "css": "animation: chat-msg-enter .17s var(--ease-out);"
+      },
+      {
+        "kind": "keyframes",
+        "name": "chat-msg-enter",
+        "css": "@keyframes chat-msg-enter { \n  0% { opacity: 0; transform: translateY(4px); }\n  100% { opacity: 1; transform: translateY(0px); }\n}"
+      },
+      {
+        "kind": "keyframes",
+        "name": "chat-msg-enter-fade",
+        "css": "@keyframes chat-msg-enter-fade { \n  0% { opacity: 0; }\n  100% { opacity: 1; }\n}"
+      },
+      {
+        "kind": "reduced-media",
+        "css": "@media (prefers-reduced-motion: reduce) {\n  .chat-thinking__dots span { animation: auto ease 0s 1 normal none running none; }\n  .chat-msg--enter { animation: 0.17s ease-out 0s 1 normal none running chat-msg-enter-fade; }\n  .chat-item__archive, .edited-card__ac"
+      }
+    ],
+    "reducedMotionSwitch": {
+      "matches": true,
+      "theme": "light",
+      "phase": "idle",
+      "thumbTransform": "matrix(1, 0, 0, 1, 24, 0)",
+      "frames": [
+        {
+          "t": 0,
+          "theme": "dark",
+          "phase": "idle",
+          "ariaChecked": "true",
+          "thumb": "matrix(1, 0, 0, 1, 0, 0)",
+          "pixelMin": 1,
+          "pixelMax": 1,
+          "cool": "1.000",
+          "warm": "0.000"
+        },
+        {
+          "t": 31,
+          "theme": "light",
+          "phase": "idle",
+          "ariaChecked": "false",
+          "thumb": "matrix(1, 0, 0, 1, 24, 0)",
+          "pixelMin": 1,
+          "pixelMax": 1,
+          "cool": "0.000",
+          "warm": "1.000"
+        }
+      ],
+      "route": {
+        "name": "none",
+        "duration": "1e-05s"
+      },
+      "enterRule": {
+        "animationName": "none",
+        "animationDuration": "1e-05s"
+      },
+      "beforeTheme": "dark"
+    },
+    "wide1024Light": {
+      "sidebarWidth": 32,
+      "collapsed": true,
+      "recentCardCount": 4,
+      "overflowX": 0,
+      "theme": "light"
+    },
+    "wide1024Dark": {
+      "sidebarWidth": 32,
+      "collapsed": true,
+      "overflowX": 0,
+      "theme": "dark"
+    },
+    "messageEntrance": {
+      "captured_at": "2026-11-24T19:25:39.560Z",
+      "note": "Verified by injecting a detached demo node into the live installed renderer; no chat message was written.",
+      "normalStart": {
+        "name": "chat-msg-enter",
+        "duration": "0.17s",
+        "timing": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "transform": "matrix(1, 0, 0, 1, 0, 4)",
+        "opacity": "0"
+      },
+      "normalAt60ms": {
+        "name": "chat-msg-enter",
+        "duration": "0.17s",
+        "transform": "matrix(1, 0, 0, 1, 0, 0.69627)",
+        "opacity": "0.825933"
+      },
+      "reducedStart": {
+        "name": "chat-msg-enter-fade",
+        "duration": "1e-05s",
+        "timing": "ease-out",
+        "transform": "none",
+        "opacity": "0"
+      },
+      "reducedAt60ms": {
+        "name": "chat-msg-enter-fade",
+        "duration": "1e-05s",
+        "transform": "none",
+        "opacity": "1"
+      },
+      "selector": ".chat-msg--enter"
+    }
+  },
+  "themeTokens": {
+    "light": {
+      "muse": {
+        "fill": "light-dark(#E9E3D6, #1B1D20)",
+        "border": "light-dark(#D1C9B6, #2E3237)",
+        "name": "light-dark(#333A43, #C5CBD3)"
+      },
+      "claude": {
+        "fill": "light-dark(#F7E3D2, #241D19)",
+        "border": "light-dark(#E0BFA3, #5C4436)",
+        "name": "light-dark(#8A4A2B, #C08A6B)"
+      },
+      "dsh": {
+        "fill": "light-dark(#E2EBF3, #1A1F26)",
+        "border": "light-dark(#B6C8D9, #3D4E5E)",
+        "name": "light-dark(#2F556E, #7E96AC)"
+      },
+      "user": {
+        "fill": "light-dark(#FFFFFF, #202226)",
+        "border": "light-dark(#D8D5CC, #34383E)",
+        "name": "light-dark(#1E2126, #9AA0A8)"
+      }
+    },
+    "dark": {
+      "muse": {
+        "fill": "light-dark(#E9E3D6, #1B1D20)",
+        "border": "light-dark(#D1C9B6, #2E3237)",
+        "name": "light-dark(#333A43, #C5CBD3)"
+      },
+      "claude": {
+        "fill": "light-dark(#F7E3D2, #241D19)",
+        "border": "light-dark(#E0BFA3, #5C4436)",
+        "name": "light-dark(#8A4A2B, #C08A6B)"
+      },
+      "dsh": {
+        "fill": "light-dark(#E2EBF3, #1A1F26)",
+        "border": "light-dark(#B6C8D9, #3D4E5E)",
+        "name": "light-dark(#2F556E, #7E96AC)"
+      },
+      "user": {
+        "fill": "light-dark(#FFFFFF, #202226)",
+        "border": "light-dark(#D8D5CC, #34383E)",
+        "name": "light-dark(#1E2126, #9AA0A8)"
+      }
+    }
+  },
+  "themeSwitch": {
+    "darkToLight": {
+      "stats": {
+        "frames": 51,
+        "maxRafDt": 160
+      },
+      "startTheme": "dark",
+      "endTheme": "light",
+      "themeFlipAtMs": 459,
+      "phases": [
+        "out",
+        "enter",
+        "idle"
+      ],
+      "minPixelOpacity": 0,
+      "thumbStart": "matrix(1, 0, 0, 1, 0, 0)",
+      "thumbEnd": "matrix(1, 0, 0, 1, 24, 0)",
+      "idleFrames": 31,
+      "lastFrameAtMs": 1104,
+      "final": {
+        "t": 1104,
+        "theme": "light",
+        "phase": "idle",
+        "ariaChecked": "false",
+        "thumb": "matrix(1, 0, 0, 1, 24, 0)",
+        "pixelMin": 1,
+        "pixelMax": 1,
+        "cool": "0.000",
+        "warm": "1.000"
+      },
+      "finalTheme": "light"
+    },
+    "lightToDark": {
+      "stats": {
+        "frames": 48,
+        "maxRafDt": 160
+      },
+      "startTheme": "light",
+      "endTheme": "dark",
+      "themeFlipAtMs": 480,
+      "phases": [
+        "idle",
+        "out",
+        "enter"
+      ],
+      "minPixelOpacity": 0,
+      "thumbStart": "matrix(1, 0, 0, 1, 24, 0)",
+      "thumbEnd": "matrix(1, 0, 0, 1, 0, 0)",
+      "idleFrames": 27,
+      "lastFrameAtMs": 1102,
+      "final": {
+        "t": 1102,
+        "theme": "dark",
+        "phase": "idle",
+        "ariaChecked": "true",
+        "thumb": "matrix(1, 0, 0, 1, 0, 0)",
+        "pixelMin": 1,
+        "pixelMax": 1,
+        "cool": "1.000",
+        "warm": "0.000"
+      },
+      "finalTheme": "dark"
+    },
+    "cleanTiming": {
+      "darkToLight": {
+        "from": "dark",
+        "expectedTo": "light",
+        "actualEnd": "light",
+        "stats": {
+          "frames": 72,
+          "maxRafDt": 46
+        },
+        "startTheme": "dark",
+        "endTheme": "light",
+        "themeFlipAtMs": 354,
+        "outPhaseLastAtMs": 309,
+        "enterPhaseLastAtMs": 359,
+        "settledAtMs": null,
+        "minPixelOpacity": 0,
+        "finalPhase": "idle",
+        "finalThumbX": 24,
+        "thumbStartX": 0,
+        "trailingIdleFrames": 51
+      },
+      "lightToDark": {
+        "from": "light",
+        "expectedTo": "dark",
+        "actualEnd": "dark",
+        "stats": {
+          "frames": 73,
+          "maxRafDt": 27
+        },
+        "startTheme": "light",
+        "endTheme": "dark",
+        "themeFlipAtMs": 337,
+        "outPhaseLastAtMs": 310,
+        "enterPhaseLastAtMs": 343,
+        "settledAtMs": null,
+        "minPixelOpacity": 0,
+        "finalPhase": "idle",
+        "finalThumbX": 0,
+        "thumbStartX": 24,
+        "trailingIdleFrames": 52
+      }
+    },
+    "thumbSettleAtMs": 740,
+    "timingNote": "Clean rAF pass without screenshots: theme flip 354ms (dark->light) / 337ms (light->dark); thumb reaches final x within 0.01px at 740ms; screenshot pass had CDP stalls (maxRafDt 160ms) so its flip times (459/480ms) are not authoritative."
+  },
+  "exceptions": [],
+  "logErrors": [],
+  "consoleErrors": [],
+  "installed": {
+    "branch": "gui/group-chat-upgrade",
+    "head": "bdc4c3286f40f8339f2528ca768e1e73edebfc64",
+    "builder": "@electron/asar 3.4.1 offline repack (12,264 entries; replaced dist/, dist-electron/, package.json)",
+    "newAsar": {
+      "bytes": 86190549,
+      "sha256": "422ac445c361cb68827f4a6101d67cae65da9c50771b57f4cbf5f514f6530349",
+      "installedMatch": true
+    },
+    "oldAsar": {
+      "bytes": 86179311,
+      "sha256": "fd8c3f9a51fe496f3462a70dfafa69a4533ef538c9f2c60fc185d9fb9ac329a6",
+      "backup": "C:/Users/——/AppData/Local/Programs/agent-workbench-gui/resources/app.asar.pre-cleanup-2026-11-24T19-20-14-080Z.bak"
+    },
+    "dbBackup": {
+      "path": "C:/Claude/agent-workbench/data/backups/workbench.db.pre-cleanup-2026-11-24T19-19-31-354Z.bak",
+      "bytes": 855891968,
+      "sha256": "c924085f2e77356033c672aac19be1a758be5e3cdf564319c92768fe6c327c85",
+      "quickCheck": "ok",
+      "schemaVersion": 8
+    },
+    "build": {
+      "modules": 5945,
+      "js": "index-w-SxX6Lp.js",
+      "css": "index-3k_-WxxX.css"
+    },
+    "engine": {
+      "pid": 8048,
+      "startedAt": "2026-11-24T10:06:28Z",
+      "restarted": false,
+      "schemaVersion": 8,
+      "note": "schema v9 / D3-D5 take effect only after Muse restarts the engine"
+    }
+  },
+  "verdicts": {
+    "welcome4Cards": "PASS",
+    "wordmark": "PASS",
+    "inboxWakeTable": "PASS",
+    "membersNeutralAvatar": "PASS",
+    "chatSettingsGrid": "PASS",
+    "sidebar1024_32px": "PASS",
+    "hudLegacyP1_4": "PASS",
+    "consoleClean": "PASS",
+    "lightBubbles": "PASS",
+    "toastStack": "PASS",
+    "messageEntrance": "PASS",
+    "routeFade": "PASS",
+    "pixelDissolveThemeSwitch": "PASS",
+    "reducedMotion": "PASS",
+    "backendP1_8_P1_10": "PENDING ENGINE RESTART",
+    "d3_d4_d5_schema_v9": "PENDING ENGINE RESTART"
+  },
+  "notes": [
+    "CDP target was the installed app.asar (the pre-existing 9222 instance was a repo dev build; it was stopped and the installed exe relaunched with --remote-debugging-port=9222).",
+    "Opening a chat may advance the read cursor (existing product behavior); no messages were sent and no settings were saved.",
+    "P1-8 titles: no <agent_reply> / raw JSON titles observed in 43 task rows, but the backend fix is not yet live because the engine predates 93dfbe9; re-check after restart.",
+    "P1-10 status convergence and D3/D4/D5 + schema v9 likewise require the engine restart Muse performs externally."
+  ]
+}
