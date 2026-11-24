@@ -28,18 +28,20 @@ export const AGENT_IDS: readonly AgentId[] = ['muse', 'claude', 'dsh'];
  * `list_chats.agent_states` carries the same objects as `chat_status.agents`
  * (the engine derives both from `src/agent-status.js`). The HUD is global, so
  * when several chats report different states we keep the most actionable one,
- * matching the HUD's original precedence: waiting > blocked/stale/failed >
- * working > starting > queued > completed > cancelled > idle > unknown. A
- * chat-scoped surface (the header) still reads its own chat_status; this only
+ * matching the HUD's original precedence: waiting > blocked/stale > working >
+ * starting > failed > queued > completed > cancelled > idle > unknown. A
+ * fresh failure only turns the capsule red when nothing is running, which is
+ * what the task-only HUD did (it checked active tasks before `latest.FAILED`).
+ * A chat-scoped surface (the header) still reads its own chat_status; this only
  * supplies the global aggregate.
  */
 const STATE_PRIORITY: Record<AgentState, number> = {
   waiting: 0,
   blocked: 1,
   stale: 2,
-  failed: 3,
-  working: 4,
-  starting: 5,
+  working: 3,
+  starting: 4,
+  failed: 5,
   queued: 6,
   completed: 7,
   cancelled: 8,

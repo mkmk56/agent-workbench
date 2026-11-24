@@ -109,6 +109,21 @@ test('P1-10: the HUD aggregate keeps the most actionable state per agent', () =>
   ]);
   assert.equal(working.claude?.state, 'working');
   assert.equal(working.claude?.task_id, 't-1');
+
+  // A fresh failure in another chat must not paint the capsule red while this
+  // agent is running: the task-only HUD also checked active tasks first.
+  const runningOverFailure = resolveLiveAgentStates([
+    chat('a', { claude: live('failed') }),
+    chat('b', { claude: live('working') }),
+  ]);
+  assert.equal(runningOverFailure.claude?.state, 'working');
+
+  // With nothing running, the failure still surfaces.
+  const onlyFailure = resolveLiveAgentStates([
+    chat('a', { claude: live('failed') }),
+    chat('b', { claude: live('idle') }),
+  ]);
+  assert.equal(onlyFailure.claude?.state, 'failed');
 });
 
 test('P1-10: a chat list without agent_states yields no invented state', () => {
