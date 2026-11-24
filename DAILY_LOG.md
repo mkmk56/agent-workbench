@@ -2197,3 +2197,15 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **观察（非阻断）**：主题切换 `transitionend` 端到端 913/930ms，略超 900ms 且高于文档 708/714（后者疑似只算像素阶段）；建议缩滑块时长或修正验收口径。Toast 未经 UI 独立触发（避免写剪贴板），以单测/常量/证据核对。
 - **约束**：只读 + 测试；未改业务代码、未装/换 app.asar、未 push、未重启引擎；未碰后端 src/、Token 层、暗色气泡配色、P1-4。
 - **回执**：群结论卡被 epoch 3 消息预算挡住（20 条上限），未发出；verdict 以 RESUME 本节与 task_status 为准。
+
+## 2026-11-25（周二）· 交叉评审复跑 前端 Phase B + 动效 + 主题切换（独立复验）
+
+- **总 verdict 不变：PASS**（三条非阻断观察）。第一轮文档 `96ff4f8` 已存在（群消息被 epoch 预算挡住）；本轮独立复验，`git diff --stat c355284..HEAD -- gui/` 为空。仅追加 RESUME/DAILY_LOG 与 `docs/design/evidence/phase-b-review2-2026-11-25/`。
+- **P2 全项复验 PASS**：说明条 5.06/5.16；版本文案本地/远端/频道且唯一 h1；文件页 1440 四列（299×4）、picker、动作一行、等高 183；40 行 + 显示更多；日志 12px/520px/resize/anywhere；保存键 70/128/70 三级；抽屉 aria-modal/0.18s/焦点圈定/Esc 归还焦点（实测回到「查看成员」）；阅读列 800；导航 `aria-current="page"`；中性头像 + 28×28 移除键。
+- **浅色气泡**：四方 fill/border 与文档一致，名字对比度独立重算 8.99 / 5.45 / 6.58 / 16.14；暗色未变。
+- **动效（真实 UI 触发）**：连点 4 次复制 → 3 张 toast（0/−14/−28、z 10/9/8、300px、圆角 20、min-h 64），4s 归零；路由 0.2s（40ms 时 opacity 0.76）；新消息 170ms；按钮 150/70ms；HUD 180ms；无新增 transition:all / scale(0) / ease-in / 渐变 / layout keyframes。
+- **主题切换**：干净采样 flip 334/323ms，端到端静止 903/881ms；像素散开重组、辉光互换；reduced-motion 复测 flip 27ms、phase idle、无位移（首次 351ms 为模拟媒体与 React 状态竞态）。
+- **c355284 回滚**：无 crossfade 代码残留；回滚的是页面背景淡入，路由淡入保留并通过。
+- **验证**：typecheck PASS；test 165/165；build PASS；CDP 1440×900 / 1024×768 亮+暗，0 溢出、0 error / 0 exception。证据 `phase-b-review2-2026-11-25/`。
+- **观察（非阻断）**：① 端到端 881–903ms（负载下 949ms），文档 708/714 只算像素阶段；② 100ms 内二次点击只切换一次（计时器重启吞掉第二次意图）；③ reduced-motion toast 入场 `animation:none`，与注释「保留 opacity」口径不一致；`.files-page__upload-fill` 的 width 过渡为 Phase 4 既有、非本批。
+- **约束**：只读 + 测试；未改业务代码、未装/换 app.asar、未 push、未重启引擎；未碰后端 src/、Token 层、暗色气泡配色、P1-4。CDP 打开会话可能推进已读游标（既有行为）。

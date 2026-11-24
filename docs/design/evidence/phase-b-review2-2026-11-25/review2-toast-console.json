@@ -1,0 +1,71 @@
+{
+  "welcome": {
+    "cardCount": 4,
+    "titles": [
+      "Muse 派发",
+      "Phase6 验收 TestB 交叉核查 08:15:48",
+      "Phase6 验收 TestI UI 13:37:56",
+      "Phase6 验收 TestI UI 13:30:57"
+    ],
+    "meta": "23 个群聊 · 完整列表在左侧",
+    "hasUnstyledList": false,
+    "docHeight": 900,
+    "overflowX": 0
+  },
+  "routeFadeAt40": {
+    "name": "route-fade-in",
+    "dur": "0.2s",
+    "opacity": "0.764638"
+  },
+  "routeFadeAfter": "1",
+  "taskHref": "#/tasks/9f9c537f-ff82-46d8-b21d-d0e718edd05e",
+  "copyButton": "",
+  "clicked": true,
+  "stack": {
+    "exists": true,
+    "count": 3,
+    "stackStyle": {
+      "w": "300px",
+      "gap": "normal",
+      "bottom": "20px"
+    },
+    "cards": [
+      {
+        "index": "0",
+        "transform": "matrix(1, 0, 0, 1, 0, 0)",
+        "z": "10",
+        "cardW": 300,
+        "cardH": 84,
+        "radius": "20px",
+        "minH": "64px",
+        "leaving": false,
+        "title": "任务 ID 已复制"
+      },
+      {
+        "index": "1",
+        "transform": "matrix(0.96, 0, 0, 0.96, 0, -14)",
+        "z": "9",
+        "cardW": 288,
+        "cardH": 81,
+        "radius": "20px",
+        "minH": "64px",
+        "leaving": false,
+        "title": "任务 ID 已复制"
+      },
+      {
+        "index": "2",
+        "transform": "matrix(0.92, 0, 0, 0.92, 0, -28)",
+        "z": "8",
+        "cardW": 276,
+        "cardH": 77,
+        "radius": "20px",
+        "minH": "64px",
+        "leaving": false,
+        "title": "任务 ID 已复制"
+      }
+    ]
+  },
+  "afterAutoDismiss": 0,
+  "consoleErrors": [],
+  "consoleErrorCount": 0
+}

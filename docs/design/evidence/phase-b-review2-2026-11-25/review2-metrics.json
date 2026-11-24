@@ -1,0 +1,157 @@
+{
+  "viewport": {
+    "w": 1440,
+    "h": 900
+  },
+  "welcome": {
+    "h2": "群聊",
+    "desc": "从左侧选择一个群聊，或新建一个。Muse 会读消息、拆任务并分配给 Claude 与 dsh。",
+    "cardCount": 0,
+    "hasUnstyledList": false,
+    "recentTitles": [],
+    "overflowX": 0,
+    "docHeight": 900
+  },
+  "chatLight": {
+    "theme": "light",
+    "muse": {
+      "fill": "rgb(233, 227, 214)",
+      "border": "rgb(209, 201, 182)",
+      "name": "rgb(51, 58, 67)",
+      "radius": "8px"
+    },
+    "claude": {
+      "fill": "rgb(247, 227, 210)",
+      "border": "rgb(224, 191, 163)",
+      "name": "rgb(138, 74, 43)",
+      "radius": "8px"
+    },
+    "dsh": {
+      "fill": "rgb(226, 235, 243)",
+      "border": "rgb(182, 200, 217)",
+      "name": "rgb(47, 85, 110)",
+      "radius": "8px"
+    },
+    "user": {
+      "fill": "rgb(255, 255, 255)",
+      "border": "rgb(216, 213, 204)",
+      "name": "rgb(30, 33, 38)",
+      "radius": "8px"
+    },
+    "readingCol": "800px",
+    "sidebar": 464,
+    "overflowX": 0,
+    "msgCount": 149
+  },
+  "discover": {
+    "color": "rgb(95, 101, 110)",
+    "bg": "rgb(232, 239, 243)",
+    "fontSize": "12px",
+    "text": "仅本机可见，不对外发布。本页只读：GUI 不代 Agent 申请"
+  },
+  "files": {
+    "picker": 1,
+    "columns": 4,
+    "columnTemplate": "299px 299px 299px 299px",
+    "cardHeights": [
+      183,
+      183
+    ],
+    "cardActionsDirection": "row",
+    "overflowX": 0
+  },
+  "about": {
+    "h1": {
+      "text": "关于 Agent Workbench",
+      "size": "24px",
+      "w": 248
+    },
+    "selectedNav": [
+      "帮助（关于）"
+    ],
+    "update": null,
+    "overflowX": 0
+  },
+  "drawer": {
+    "open": true,
+    "ariaModal": "true",
+    "role": "dialog",
+    "animation": "panel-in-right 0.18s",
+    "avatarBg": "rgb(30, 33, 38)",
+    "avatarColor": "rgb(245, 243, 238)",
+    "focusInside": true,
+    "remove": {
+      "w": 28,
+      "h": 28
+    }
+  },
+  "drawerAfterEsc": false,
+  "chatSettings": {
+    "saveButtons": [
+      {
+        "text": "保存群名",
+        "w": 70,
+        "cls": "btn btn-secondary btn-sm",
+        "bg": "rgb(255, 255, 255)"
+      },
+      {
+        "text": "保存描述与公告",
+        "w": 128,
+        "cls": "btn btn-primary btn-sm",
+        "bg": "rgb(30, 33, 38)"
+      },
+      {
+        "text": "保存分类",
+        "w": 70,
+        "cls": "btn btn-secondary btn-sm",
+        "bg": "rgb(255, 255, 255)"
+      }
+    ],
+    "wakeGrid": null,
+    "overflowX": 0
+  },
+  "chatDark": {
+    "theme": "dark",
+    "muse": {
+      "fill": "rgb(27, 29, 32)",
+      "border": "rgb(46, 50, 55)",
+      "name": "rgb(197, 203, 211)"
+    },
+    "claude": {
+      "fill": "rgb(36, 29, 25)",
+      "border": "rgb(92, 68, 54)",
+      "name": "rgb(192, 138, 107)"
+    },
+    "dsh": {
+      "fill": "rgb(26, 31, 38)",
+      "border": "rgb(61, 78, 94)",
+      "name": "rgb(126, 150, 172)"
+    },
+    "user": {
+      "fill": "rgb(32, 34, 38)",
+      "border": "rgb(52, 56, 62)",
+      "name": "rgb(154, 160, 168)"
+    },
+    "overflowX": 0
+  },
+  "at1024Light": {
+    "vw": 1024,
+    "vh": 768,
+    "sidebar": 32,
+    "strip": {
+      "w": 31,
+      "h": 768
+    },
+    "overflowX": 0,
+    "readingCol": "800px"
+  },
+  "at1024Files": {
+    "columns": 2,
+    "overflowX": 0
+  },
+  "at1024Dark": {
+    "theme": "dark",
+    "overflowX": 0,
+    "sidebar": 32
+  }
+}

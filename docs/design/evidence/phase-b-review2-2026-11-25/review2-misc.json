@@ -1,0 +1,59 @@
+{
+  "keyboard": {
+    "theme": "dark",
+    "focused": true,
+    "checked": "true",
+    "label": "深色模式",
+    "beforeTheme": "dark"
+  },
+  "tasks": {
+    "rows": 40,
+    "more": "显示更多 40 条",
+    "footer": null
+  },
+  "log": {
+    "cls": "log-stream",
+    "fontSize": "12px",
+    "maxHeight": "520px",
+    "resize": "vertical",
+    "overflowWrap": "anywhere",
+    "fontFamily": "\"Cascadia Code\", \"Cascadia Mon"
+  },
+  "settingsNav": [
+    "设置"
+  ],
+  "dissolveFrames": [
+    {
+      "target": 140,
+      "actual": 152,
+      "theme": "light",
+      "phase": "out"
+    },
+    {
+      "target": 330,
+      "actual": 344,
+      "theme": "dark",
+      "phase": "idle"
+    },
+    {
+      "target": 520,
+      "actual": 524,
+      "theme": "dark",
+      "phase": "idle"
+    },
+    {
+      "target": 760,
+      "actual": 765,
+      "theme": "dark",
+      "phase": "idle"
+    },
+    {
+      "target": 1000,
+      "actual": 1000,
+      "theme": "dark",
+      "phase": "idle"
+    }
+  ],
+  "consoleErrorCount": 0,
+  "consoleErrors": []
+}
