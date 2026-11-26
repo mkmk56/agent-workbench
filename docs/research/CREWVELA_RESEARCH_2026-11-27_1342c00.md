@@ -14,7 +14,7 @@
 2. **协作分成四条不同链路，不应混为一谈**：① 会话定向通信（`crewvela send` → 持久化队列 → PTY/ACP 投递）；② 公共团队会话（轮次讨论 / 并行发言 / 分工计划）；③ 项目任务 DAG（SQLite 调度器 + Worktree + Review + 验收）；④ 全自动托管（Planner → Engineering → Review → Integration，宿主验收后合并）。**[源码 + 文档]**
 3. **状态以 SQLite 为唯一事实源**（`multi-agent.db`，schema v9，22 张 `ma_*` 表，WAL）。调度器通过 1 小时租约 + 15 秒心跳、每 Agent 最多 1 个活跃 Run、写范围串行化、重试退避、停止未确认隔离来保证不重复执行。**[源码]**
 4. **GUI 是高信息密度的 IDE 式工作台**：可收起/可拖拽（也支持键盘）的左右侧栏、工作区标签、终端网格、右侧 Files/Git/Browser/Terminal/Multi-Agent 面板、团队会话 + 任务详情 + 成员活动 + 审批中心。**[源码]**
-5. **最值得警惕的三点**：终端状态识别驱动的消息注入天然脆弱；CLI 协作运行不应用成员级模型覆盖（`agent.model = None`）；超大单文件（`lib.rs` 9,410 行、`executor.rs` 9,367 行、`store.rs` 9,396 行）带来维护与评审成本。**[源码]**
+5. **最值得警惕的三点**：终端状态识别驱动的消息注入天然脆弱；CLI 协作运行不应用成员级模型覆盖（`agent.model = None`）；超大单文件（`lib.rs` 9,409 行、`executor.rs` 9,366 行、`store.rs` 9,395 行）带来维护与评审成本。**[源码]**
 
 ---
 
@@ -197,7 +197,7 @@ flowchart LR
 | 团队会话 | `multi_agent/conversation.rs` | 公共会话、轮次、并行发言、分工计划、计划落地 | `ConversationSupervisor:1758` |
 | 托管交付 | `multi_agent/managed_delivery.rs` | Planner/Engineering/Review/Integration、验收回执、合并 | `prepare`、`settle_idle_managed_plan` |
 | 设计委派 | `multi_agent/delegation.rs` | 执行中的 Agent 向另一成员请求只读设计并恢复 | `request_design:220` |
-| 持久化 | `multi_agent/store.rs` | SQLite schema v9、23 表、任务/运行/消息/记忆/知识 | `MultiAgentStore` |
+| 持久化 | `multi_agent/store.rs` | SQLite schema v9、22 表（另有 `conversation.rs` 9 表、`delegation.rs` 1 表）、任务/运行/消息/记忆/知识 | `MultiAgentStore` |
 | 运行时探测 | `multi_agent/runtime.rs` | 9 个 Runtime 定义、版本、能力、升级 | `DEFINITIONS` |
 | ACP | `acp.rs`、`native_acp_sessions.rs` | 原生聊天/托管 ACP 会话、权限、取消 | `NativeChatFlavor` |
 | 自动化 | `automation.rs` | Once/Interval/Daily/Weekly/Cron/SessionEvent 触发 | `AutomationTrigger` |
@@ -528,13 +528,13 @@ Agent 调 cc_task_read / cc_review_submit / ...
 
 | 文件 | 行数量级 | 为什么重要 |
 |---|---|---|
-| `src-tauri/src/lib.rs` | 9,410 | 286 个命令、应用装配、事件 |
-| `src-tauri/src/multi_agent/executor.rs` | 9,367 | 调度器、Run 执行、8 个 Adapter |
-| `src-tauri/src/multi_agent/store.rs` | 9,396 | schema v9、任务/运行/消息/记忆 |
+| `src-tauri/src/lib.rs` | 9,409 | 286 个命令、应用装配、事件 |
+| `src-tauri/src/multi_agent/executor.rs` | 9,366 | 调度器、Run 执行、8 个 Adapter |
+| `src-tauri/src/multi_agent/store.rs` | 9,395 | schema v9、任务/运行/消息/记忆 |
 | `src-tauri/src/multi_agent/conversation.rs` | 3,491 | 团队会话、并行、计划 |
 | `src-tauri/src/multi_agent/governance.rs` | 1,904 | 静默期、Watchdog、人工干预 |
 | `src-tauri/src/multi_agent/bridge.rs` | 1,458 | 本地 MCP、按 Run 授权 |
-| `src-tauri/src/multi_agent/domain.rs` | 1,313 | 域模型与状态枚举 |
+| `src-tauri/src/multi_agent/domain.rs` | 1,312 | 域模型与状态枚举 |
 | `src-tauri/src/multi_agent/managed_delivery.rs` | 1,129 | 托管计划/验收/合并 |
 | `src-tauri/src/multi_agent/delegation.rs` | 714 | 设计委派 |
 | `src-tauri/src/multi_agent/runtime.rs` | 1,019 | Runtime 定义/探测/升级 |
@@ -611,7 +611,7 @@ Agent 调 cc_task_read / cc_review_submit / ...
 | 1 | 终端就绪/忙碌识别依赖屏幕与 hook，CLI 升级易碎 | `docs/runtime-cli-communication.md:9-13`、`pty.rs` | 消息可能不投递/迟投递/误投递 |
 | 2 | CLI 协作运行清空成员模型（`agent.model = None`） | `executor.rs:2149` | 无法保证成员级模型路由 |
 | 3 | `max_concurrency` 创建时固定 1 | `store.rs:245-246` | 单成员无法并行多任务；字段形同虚设 |
-| 4 | 超大单文件：`lib.rs` 9,410、`executor.rs` 9,367、`store.rs` 9,396 行 | 文件行数 | 评审/回归/合并成本高 |
+| 4 | 超大单文件：`lib.rs` 9,409、`executor.rs` 9,366、`store.rs` 9,395 行 | 文件行数 | 评审/回归/合并成本高 |
 | 5 | 文档漂移：`docs/arch/arch-report.md` 停在 2026-08-09 的 21 组件 | 文件头 | 误导后续维护者 |
 | 6 | 讨论轮次硬上限（10 分钟、24 轮） | `conversation.rs:2255`、文档 | 复杂议题可能被截断 |
 | 7 | 没有自动冲突解决/自动改派 | 源码（仅串行/依赖/人工） | 失败恢复依赖人工 |
