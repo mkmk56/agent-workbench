@@ -57,7 +57,7 @@
 |---|---|
 | [`docs/upgrade/AUDIT_2026-11-27_76e1194.md`](docs/upgrade/AUDIT_2026-11-27_76e1194.md) | 主报告：架构、六分类功能清单、三个特别检查、30 条缺陷、与旧审计对比 |
 | [`docs/architecture/ARCHITECTURE_2026-11-27_76e1194.md`](docs/architecture/ARCHITECTURE_2026-11-27_76e1194.md) | 架构图、模块地图、数据流、权限矩阵、运行事实 |
-| [`docs/upgrade/OPEN_QUESTIONS_2026-11-27.md`](docs/upgrade/OPEN_QUESTIONS_2026-11-27.md) | 12 个待老大拍板的问题 |
+| [`docs/upgrade/OPEN_QUESTIONS_2026-11-27.md`](docs/upgrade/OPEN_QUESTIONS_2026-11-27.md) | 13 个待老大拍板的问题 |
 | [`docs/testing/AUDIT_EVIDENCE_2026-11-27.md`](docs/testing/AUDIT_EVIDENCE_2026-11-27.md) | 测试/构建/DB 只读证据 |
 | [`docs/progress/2026-11-27-audit.md`](docs/progress/2026-11-27-audit.md) | 当日进度 |
 
@@ -115,7 +115,7 @@
 ## 5. 阶段 4：决策记录
 
 - 模板与索引：`docs/decisions/README.md`
-- 待决策问题：`docs/upgrade/OPEN_QUESTIONS_2026-11-27.md`（Q1–Q12）
+- 待决策问题：`docs/upgrade/OPEN_QUESTIONS_2026-11-27.md`（Q1–Q13）
 - 规则：每个决策一条 ADR，写清选项、代价、验证方式；未决策前不进入实施。
 
 ---
