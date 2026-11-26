@@ -4,7 +4,7 @@
 > 日期：2026-11-27
 > 负责人：Muse（总控）· 第二阶段审计：dsh · 第一阶段研究：Claude
 > 状态：**阶段 1 进行中（Claude）· 阶段 2 完成（dsh）· 阶段 3 未开始**
-> 基线：`gui/group-chat-upgrade` @ `76e1194`（审计基线；产品代码此后未变）。文档提交时 HEAD `21fac80`，仅新增 Claude 的研究文档。
+> 基线：`gui/group-chat-upgrade` @ `76e1194`（审计基线；产品代码此后未变）。文档提交时 HEAD `007625f`，仅新增 Claude 的研究文档与本审计文档。
 
 ---
 
@@ -55,7 +55,7 @@
 
 | 文件 | 内容 |
 |---|---|
-| [`docs/upgrade/AUDIT_2026-11-27_76e1194.md`](docs/upgrade/AUDIT_2026-11-27_76e1194.md) | 主报告：架构、六分类功能清单、三个特别检查、30 条缺陷、与旧审计对比 |
+| [`docs/upgrade/AUDIT_2026-11-27_76e1194.md`](docs/upgrade/AUDIT_2026-11-27_76e1194.md) | 主报告：架构、六分类功能清单、三个特别检查、31 条缺陷（R1–R31）、与旧审计对比 |
 | [`docs/architecture/ARCHITECTURE_2026-11-27_76e1194.md`](docs/architecture/ARCHITECTURE_2026-11-27_76e1194.md) | 架构图、模块地图、数据流、权限矩阵、运行事实 |
 | [`docs/upgrade/OPEN_QUESTIONS_2026-11-27.md`](docs/upgrade/OPEN_QUESTIONS_2026-11-27.md) | 13 个待老大拍板的问题 |
 | [`docs/testing/AUDIT_EVIDENCE_2026-11-27.md`](docs/testing/AUDIT_EVIDENCE_2026-11-27.md) | 测试/构建/DB 只读证据 |
@@ -138,7 +138,7 @@
 
 | 目录 | 用途 | 状态 |
 |---|---|---|
-| `docs/research/` | CrewVela 研究（Claude） | 🟡 预留 |
+| `docs/research/` | CrewVela 研究（Claude） | ✅ 已完成（报告已落地） |
 | `docs/architecture/` | 系统架构与模块图 | ✅ 已建 |
 | `docs/upgrade/` | 审计报告与升级方案 | ✅ 审计已建 |
 | `docs/decisions/` | ADR | ⬜ 模板已建 |
@@ -164,3 +164,4 @@
 | 日期 | 变更 | 作者 |
 |---|---|---|
 | 2026-11-27 | 建立总控骨架；完成阶段 2 审计并写入结论索引；阶段 1 报告落地后补一行索引 | dsh |
+| 2026-11-27 | 阶段 2 文档一致性修正（缺陷 30→31、研究目录状态、Q 数 12→13），并补独立复核记录 | dsh |
