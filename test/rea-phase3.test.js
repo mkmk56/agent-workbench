@@ -268,6 +268,69 @@ test('D4: a min-interval throttled wake is replayed after the window', () => {
   }
 });
 
+// D4 residual: the replay window used to be one interval plus one sweep span
+// (~11 min with defaults). If the sweeper was paused for longer than that, the
+// throttled row fell out of range and was never replayed. The window is now
+// max(2h, six intervals), so a longer pause still recovers it.
+test('D4: a long sweep pause still replays a min-interval throttled wake', () => {
+  const h = makeHarness({ wakeMinIntervalMs: 10 * 60 * 1000 });
+  try {
+    const chatId = seedChat(h.store, { id: 'chat-throttle-pause' });
+    addAgent(h.store, chatId, 'claude');
+    const mention = (body) => h.chats.send({
+      chat_id: chatId, from: 'user', to: 'muse', body, mentions: ['claude']
+    });
+
+    mention('first @claude');
+    assert.equal(h.scheduler.calls.length, 1);
+    h.wake.onTaskFinished('task-1', 'COMPLETED');
+
+    h.clock.now += 5 * 60 * 1000;
+    mention('recovery @claude');
+    assert.equal(h.scheduler.calls.length, 1, 'still held by the interval');
+    assert.equal(eventsFor(h.store, chatId)[1].status, 'throttled');
+
+    // No sweep runs for 90 minutes: the event is now well past the old
+    // ~11-minute window but still inside the 2-hour lookback.
+    h.clock.now += 90 * 60 * 1000;
+    h.wake.replayThrottled();
+    assert.equal(h.scheduler.calls.length, 2, 'a delayed sweep still replays the event');
+    assert.equal(eventsFor(h.store, chatId)[1].status, 'delivered');
+  } finally {
+    h.wake.stop();
+    cleanupDir(h.dir, h.store);
+  }
+});
+
+test('D4: a min-interval throttled wake older than the lookback is not replayed', () => {
+  const h = makeHarness({ wakeMinIntervalMs: 10 * 60 * 1000 });
+  try {
+    const chatId = seedChat(h.store, { id: 'chat-throttle-expired' });
+    addAgent(h.store, chatId, 'claude');
+    const mention = (body) => h.chats.send({
+      chat_id: chatId, from: 'user', to: 'muse', body, mentions: ['claude']
+    });
+
+    mention('first @claude');
+    assert.equal(h.scheduler.calls.length, 1);
+    h.wake.onTaskFinished('task-1', 'COMPLETED');
+
+    h.clock.now += 5 * 60 * 1000;
+    mention('recovery @claude');
+    assert.equal(h.scheduler.calls.length, 1);
+    assert.equal(eventsFor(h.store, chatId)[1].status, 'throttled');
+
+    // Past max(2h, six intervals) the row is out of the replay window.
+    h.clock.now += 130 * 60 * 1000;
+    h.wake.replayThrottled();
+    assert.equal(h.scheduler.calls.length, 1, 'expired events are not replayed');
+    assert.equal(eventsFor(h.store, chatId)[1].status, 'throttled');
+  } finally {
+    h.wake.stop();
+    cleanupDir(h.dir, h.store);
+  }
+});
+
 test('daily per-chat cap stops wake runs and records them as throttled', () => {
   const h = makeHarness({
     wakeMinIntervalMs: 0, wakeDailyPerAgentChat: 2, wakeDailyPerChat: 100

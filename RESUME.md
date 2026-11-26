@@ -1304,3 +1304,14 @@ dsh：
 - **证据**：`docs/design/evidence/cleanup-deploy-2026-11-25/`（14 张视图截图、10 张主题溶解帧/终态放大，`cleanup-metrics.json`、`theme-switch-timing.json`、`message-entrance.json`、`backend-pending.json`）。
 - **约束核对**：未重启引擎、未 push、未 electron-builder、未改 `engine.env`/GUI token/Task Scheduler、未删生产数据（仅 `VACUUM INTO` 备份）；未发送群消息、未保存设置；CDP 打开会话可能推进已读游标（既有行为）。为验收安装包，停止了旧的仓库 dev GUI 实例并以安装版重启，引擎进程未受影响。
 - **回执说明**：群结论卡被 epoch 3 的 agent 消息预算（20 条上限）挡住（`chat epoch 3 reached the agent message budget`），未发出；verdict 以本节与 task_status 为准。
+
+## XVII 2026-11-26：D4 残留修复 — 重放 lookback 放宽
+
+> 执行：claude；仓库 `C:\Claude\agent-workbench`，分支 `gui/group-chat-upgrade`，起点 HEAD `7bd7ceb`。任务：只修 D4 残留（重放窗口过窄导致长时间暂停后事件永久被节流）。
+
+- **改动**：`src/wake.js` 的 `replayThrottled()`，重放 lookback 由 `minInterval + max(60s, wakeSweepMs)`（默认约 11 分钟）改为 **`max(2h, minInterval × 6)`**（默认 120 分钟）。回放仍重新过全部闸门（开关、活动任务、日上限、后续事件 supersede），放宽查询窗口不会绕过限额。
+- **范围**：只动 D4。未动 toast 注释口径、未动主题切换时长（老大只定修 D4）；未碰前端文件（dsh 同期做玻璃 + 加载模式）。
+- **测试**：`test/rea-phase3.test.js` 新增两例——90 分钟无 sweep 仍重放（超出旧窗口、在 2h 内）、130 分钟（超出 2h）不重放（钉住上界）。D4 相关 3/3 通过。
+- **验证**：`npm run typecheck` 0 错（60 文件）；`npm test` 164 例 / 163 过 / 1 失败，唯一失败为既有 P0-1 环境项（仓库根 `workbench.env` 可读），与基线一致。
+- **文档**：`docs/testing/D4_REPLAY_LOOKBACK_FIX.md`。
+- **状态**：待交叉评审；未安装/替换 `app.asar`、未 push、未重启引擎、未动 `engine.env`/token/Task Scheduler。

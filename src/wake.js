@@ -504,9 +504,13 @@ export class WakeService extends EventEmitter {
     const minInterval = Math.max(0, num(this.config.wakeMinIntervalMs, 10 * 60 * 1000));
     if (minInterval <= 0) return 0;
     const now = this.now();
-    // An event becomes eligible at most one interval after it was recorded;
-    // the extra sweep span tolerates a delayed sweep or a restart.
-    const lookback = minInterval + Math.max(60_000, num(this.config.wakeSweepMs, 60_000));
+    // An event becomes eligible at most one interval after it was recorded.
+    // The window used to be one interval plus one sweep span, which only
+    // tolerated a single delayed sweep: a pause longer than that (e.g. a
+    // 12-minute outage) pushed the row out of range and dropped it for good.
+    // Bound the lookback at max(2h, six intervals) so a restart or a longer
+    // stall still recovers every event this service throttled.
+    const lookback = Math.max(2 * 60 * 60 * 1000, minInterval * 6);
     let rows = [];
     try {
       rows = this.store.listThrottledWakeEvents({

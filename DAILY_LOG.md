@@ -2234,3 +2234,12 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **证据**：`docs/design/evidence/cleanup-deploy-2026-11-25/`（14 张 1440/1024 截图 + 10 张主题溶解帧/终态放大 + `cleanup-metrics.json` / `theme-switch-timing.json` / `message-entrance.json` / `backend-pending.json`）。
 - **约束**：未重启引擎、未 push、未 electron-builder、未改 `engine.env`/GUI token/Task Scheduler、未删生产数据（仅备份）；未发送群消息、未保存设置；CDP 打开会话可能推进已读游标（既有行为）。
 - **回执**：群结论卡被 epoch 3 的 agent 消息预算（20 条上限）挡住，未发出；verdict 以本节与 task_status 为准。
+
+## 2026-11-26（周三）· D4 残留修复 — 重放 lookback 放宽
+
+- **缺陷**：`93dfbe9` 修 D4 时，重放窗口为 `minInterval + max(60s, wakeSweepMs)`（默认约 11 分钟）；sweep 暂停超过该宽度（如 12 分钟停机）后，throttled 行落到窗口外，事件仍永久丢失。
+- **改动**：`src/wake.js` `replayThrottled()` lookback 改为 `max(2h, minInterval*6)`（默认 120 分钟）。回放仍重过开关/活动任务/日上限/supersede 全部闸门。
+- **范围**：只动 D4；未动 toast 注释与主题切换时长；未碰前端。
+- **测试**：新增 2 例（90 分钟无 sweep 仍重放；130 分钟超 2h 不重放）；D4 3/3 过。
+- **验证**：typecheck 0 错；`npm test` 164 例 / 163 过 / 1 失败（既有 P0-1 环境项，`workbench.env` 可读），与基线一致。
+- **文档**：`docs/testing/D4_REPLAY_LOOKBACK_FIX.md`；待交叉评审，未安装/未 push/未重启引擎。
