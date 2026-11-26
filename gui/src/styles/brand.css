@@ -121,6 +121,28 @@
   /* Inner top highlight: depth without glow (VISUAL_SCHEME.md §4.3). */
   --elev-1: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 
+  /* Glass surfaces (2026-11-26 decision, replaces the old "locked state only"
+   * rule): the five-step paper recipe — blur 28px + saturate 170%, a white
+   * tint and an inset 1px highlight. Allowed ONLY on cards, the sidebar
+   * columns and the locked / restricted overlay. Bubbles keep their solid
+   * identity fills (glass washed the identity colour out), the HUD is
+   * untouched and the page background stays the flat scheme colour.
+   * Light needs a much stronger tint: 10% white over the paper page is
+   * invisible, so the light value is 62%. Same filter in both themes.
+   * The recipe's 5th step (SVG feDisplacementMap refraction) is not applied
+   * to live content — Chromium cannot displace a backdrop without also
+   * distorting the element's own text; the card/sidebar note in §15 records
+   * that. */
+  --glass-filter: blur(28px) saturate(170%);
+  --glass-fill: rgb(255 255 255 / 62%);
+  --glass-ring: inset 1px 1px 0 rgb(255 255 255 / 95%);
+  /* Hover on a frosted surface: light keeps the established "hover is the
+   * warmer, darker tint" language (same value as --surface-hover), dark must
+   * go brighter because there the resting frost already sits above --surface.
+   * Both are opaque-enough that the pointer state always reads stronger than
+   * the resting frost. */
+  --glass-fill-hover: #e7e3d9;
+
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -275,6 +297,15 @@ html[data-theme="dark"] {
   --avatar-ink: #1e2126;
 
   --elev-1: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+
+  /* Glass surfaces (2026-11-26): the exact recipe from the approved preview
+   * — rgb(255 255 255 / 10%) + inset 1px 1px 0 #fff8. Over the #090a0b page
+   * the tint lands near #212223, i.e. one clean step above --surface. */
+  --glass-fill: rgb(255 255 255 / 10%);
+  --glass-ring: inset 1px 1px 0 #fff8;
+  /* Brighter than the resting frost (#212223 → about #303132), matching the
+   * pre-glass direction where hover lifted the surface. */
+  --glass-fill-hover: rgb(255 255 255 / 16%);
 
   /* GUI visual upgrade token layer (2026-11-23): dark primary is the
    * inverted light fill from the approved preview. */
@@ -481,7 +512,10 @@ html[data-theme="dark"] .logo--dark {
   gap: 4px;
   height: 100vh;
   padding: 12px 0;
-  background: var(--surface);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-ring);
   border-right: 1px solid var(--border);
   overflow-y: auto;
   scrollbar-width: none;
@@ -1324,10 +1358,14 @@ html[data-theme="dark"] .select {
 .section,
 .panel,
 .rail-card {
-  background: var(--surface);
+  /* Glass card (2026-11-26): same two-level hierarchy as before, but the panel
+   * is now a frosted sheet (five-step recipe) instead of an opaque surface. */
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: var(--elev-1);
+  box-shadow: var(--glass-ring);
 }
 
 .section__head,
@@ -1883,7 +1921,10 @@ html[data-theme="dark"] .log-row {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-ring);
   cursor: pointer;
 }
 
@@ -2311,7 +2352,10 @@ html[data-theme="dark"] .log-row {
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-ring);
   color: var(--text);
 }
 
@@ -2603,7 +2647,10 @@ html[data-theme="dark"] .log-row {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: var(--surface);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-ring);
   /* No border-right: the resize separator draws the single 1px divider, so the
    * resting line and its hover state are the same pixel (see __splitter). */
   overflow: hidden;
@@ -3698,5 +3745,231 @@ html[data-theme='light'] .theme-toggle__pixels {
   .theme-toggle[data-phase='enter'] .theme-toggle__pixel {
     transform: none;
     opacity: 1;
+  }
+}
+
+/* ---------------------------------------------------------------
+ * 15. Glass surfaces + loading modes (2026-11-26)
+ *
+ * Part 1 — glass. The five-step recipe from the approved prototypes
+ * (docs/design/preview/locked-glass-preview.html,
+ * glass-three-surfaces.html): backdrop-filter blur(28px) saturate(170%),
+ * a translucent white tint, an inset 1px 1px 0 highlight, and the optional
+ * refraction step. Allowed surfaces: cards, the sidebar columns and the
+ * locked / restricted overlay. Bubbles keep their solid identity fills
+ * (glass washed the identity colour out) and the HUD is untouched.
+ *
+ * Refraction (step 5) is documented, not shipped on live content: Chromium
+ * cannot displace a backdrop without also displacing the element's own
+ * glyphs, so anything that carries text stops at blur + tint + highlight.
+ * `.glass-lock` is the one exception — it is the empty overlay layer that
+ * sits above locked content, where the SVG displacement filter is safe.
+ *
+ * Fallback: without backdrop-filter the surfaces drop back to the opaque
+ * --surface, i.e. exactly the pre-glass look.
+ * ------------------------------------------------------------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .nav-rail,
+  .chat-sidebar,
+  .section,
+  .panel,
+  .rail-card,
+  .executor-card,
+  .screen-card,
+  .chat-recent__card,
+  .file-card {
+    background: var(--surface);
+    box-shadow: var(--elev-1);
+  }
+}
+
+/* Locked / restricted overlay: the five-step recipe INCLUDING refraction.
+ * The displacement filter only ever touches the blurred backdrop because the
+ * layer is empty; the lock glyph and copy live in a sibling above it. The
+ * filter definition (#workbench-glass-refract) is in index.html. */
+.glass-lock {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-ring);
+  filter: url(#workbench-glass-refract);
+}
+
+/* ---------------------------------------------------------------
+ * Part 2 — loading modes (2026-11-26)
+ *
+ * A. Sweep skeleton: content-shaped grey blocks, with one soft translucent
+ *    band travelling left -> right every 1500ms. The band is a solid
+ *    translucent layer with blurred edges (no gradient — gradients stay
+ *    banned) and only its transform animates.
+ * B. Smooth progress: follows real progress, 600ms
+ *    cubic-bezier(0.33, 1, 0.68, 1), forward-only (the component clamps the
+ *    value; the bar itself never animates backwards).
+ * C. Blur-up image: 14px blur + transparency -> sharp, 300ms
+ *    cubic-bezier(0.16, 1, 0.3, 1). `filter` is the one documented exception
+ *    to the transform/opacity rule; it only ever runs on image reveal.
+ *
+ * Red lines unchanged everywhere else: sub-300ms, ease-out, transform /
+ * opacity, and a full prefers-reduced-motion fallback (opacity kept,
+ * displacement dropped).
+ * ------------------------------------------------------------- */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+}
+
+.skeleton__block {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.skeleton__sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  background: rgb(255 255 255 / 6%);
+  filter: blur(12px);
+  pointer-events: none;
+  transform: translateX(-130%);
+  animation: skeleton-sweep 1500ms linear infinite;
+}
+
+html[data-theme="light"] .skeleton__sweep {
+  background: rgb(255 255 255 / 72%);
+}
+
+@keyframes skeleton-sweep {
+  from {
+    transform: translateX(-130%);
+  }
+
+  to {
+    transform: translateX(320%);
+  }
+}
+
+/* A.1 Chat-list skeleton: mirrors a real row (28px avatar + name line +
+ * preview line) so the list never changes height when data lands. */
+.chat-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px;
+}
+
+.chat-skeleton__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 4px;
+}
+
+.chat-skeleton__avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.chat-skeleton__lines {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-skeleton__line {
+  height: 10px;
+}
+
+/* A.2 Message-stream skeleton: alternating bubble widths in the reading
+ * column, matching the real 12px/16px bubble rhythm. */
+.msg-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 4px;
+}
+
+.msg-skeleton__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.msg-skeleton__avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.msg-skeleton__bubble {
+  width: min(420px, 70%);
+  height: 58px;
+  border-radius: var(--radius-md);
+}
+
+.msg-skeleton__row:nth-child(2n) .msg-skeleton__bubble {
+  width: min(320px, 55%);
+  height: 44px;
+}
+
+/* B. Progress bar (upload / any operation with real progress). */
+.progress {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.progress__fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 600ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+.attach-item .progress {
+  margin-top: 4px;
+  height: 3px;
+}
+
+/* C. Blur-up image reveal (image attachments, file previews, thumbnails). */
+.blur-up {
+  filter: blur(14px);
+  opacity: 0.55;
+  transition:
+    filter 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.blur-up.is-loaded {
+  filter: none;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No sweep, no sliding bar, no blur: placeholders stay still, progress
+   * jumps to the real value, images just fade in. */
+  .skeleton__sweep {
+    animation: none;
+    opacity: 0;
+  }
+
+  .progress__fill {
+    transition: none;
+  }
+
+  .blur-up {
+    filter: none;
+    transition: opacity 150ms linear;
   }
 }

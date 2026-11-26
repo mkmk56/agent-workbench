@@ -11,7 +11,8 @@ import { AGENT_STATE_LABELS } from '../lib/chat';
 import type { MenuPoint } from '../lib/mention-menu';
 import type { ChatAgentId } from '../types';
 import { MessageBubble } from './MessageBubble';
-import { EmptyState, LoadingState } from './StateViews';
+import { MessageSkeleton } from './Skeleton';
+import { EmptyState } from './StateViews';
 
 const THINKING_STATES = new Set(['working', 'starting', 'waiting']);
 
@@ -201,7 +202,7 @@ export function MessageList({
           </div>
         )}
         {loading && messages.length === 0 ? (
-          <LoadingState label="正在读取消息…" variant="inline" />
+          <MessageSkeleton />
         ) : stream.length > 0 ? (
           <>
             {stream.map((item) =>

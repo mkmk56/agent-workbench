@@ -4,6 +4,8 @@ import {
   X,
 } from '../ui/icons';
 import { useEffect, useState } from 'react';
+import { BlurUpImage } from './BlurUpImage';
+import { ProgressBar } from './ProgressBar';
 
 export interface AttachmentDraft {
   id: string;
@@ -38,7 +40,7 @@ function DraftThumb({ draft }: { draft: AttachmentDraft }) {
   return (
     <span className="attach-item__thumb" aria-hidden="true">
       {url != null ? (
-        <img src={url} alt="" draggable={false} />
+        <BlurUpImage src={url} alt="" draggable={false} />
       ) : isImage ? (
         <ImageIcon size={16} strokeWidth={1.8} />
       ) : (
@@ -82,15 +84,10 @@ export function AttachmentBar({
               {draft.status === 'failed' && draft.error != null && ` · ${draft.error}`}
             </span>
             {draft.status === 'uploading' && (
-              <span
-                className="attach-item__progress"
-                role="progressbar"
-                aria-valuenow={Math.round(draft.progress * 100)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <span style={{ width: `${Math.round(draft.progress * 100)}%` }} />
-              </span>
+              <ProgressBar
+                value={draft.progress}
+                label={`${draft.file.name} 上传进度`}
+              />
             )}
           </span>
           <button

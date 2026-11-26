@@ -10,6 +10,21 @@
     <script src="./theme-boot.js"></script>
   </head>
   <body>
+    <!-- Glass refraction filter (five-step recipe, step 5). Referenced by
+         .glass-lock in src/styles/brand.css. The locked overlay is an empty
+         layer above the locked content, so the displacement only ever touches
+         the blurred backdrop, never text. .sprite keeps it out of layout. -->
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <filter id="workbench-glass-refract" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence
+          type="fractalNoise"
+          baseFrequency="0.015 0.03"
+          numOctaves="2"
+          result="noise"
+        />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="8" />
+      </filter>
+    </svg>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

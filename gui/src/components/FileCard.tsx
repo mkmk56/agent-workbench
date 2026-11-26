@@ -14,6 +14,7 @@ import type { ChatFile } from '../lib/chat';
 import { deleteChatFile } from '../lib/chat';
 import { fileDisplayName, fileKindOf, fileStatusOf, formatFileSize } from '../lib/chat-files';
 import { fileOriginLabel } from '../lib/file-list';
+import { BlurUpImage } from './BlurUpImage';
 import { useChatFileActions } from './useChatFileActions';
 
 const KIND_ICON = {
@@ -86,7 +87,7 @@ export function FileCard({
     <figure className="file-card">
       <span className="file-card__thumb" aria-hidden="true">
         {actions.previewUrl != null ? (
-          <img src={actions.previewUrl} alt="" draggable={false} />
+          <BlurUpImage src={actions.previewUrl} alt="" draggable={false} />
         ) : (
           <Icon size={18} strokeWidth={1.8} />
         )}

@@ -42,7 +42,8 @@ import { pushToast } from '../lib/toast';
 import type { ChatSummary, ChatVisibility, Route } from '../types';
 import { AppButton } from '../ui/astryx';
 import { SidebarStatusStrip } from './SidebarStatusStrip';
-import { EmptyState, LoadingState } from './StateViews';
+import { ChatListSkeleton } from './Skeleton';
+import { EmptyState } from './StateViews';
 
 const MARKS: Record<string, string> = {
   muse: museMark,
@@ -461,7 +462,7 @@ export function ChatSidebar({ route }: { route: Route }) {
 
       <div className="chat-list" role="list" aria-label="群聊">
         {listLoading && sourceChats.length === 0 ? (
-          <LoadingState label="正在读取群聊…" variant="inline" />
+          <ChatListSkeleton />
         ) : listError != null && sourceChats.length === 0 ? (
           <div className="chat-list__error">
             <p className="chat-list__note">{listError}</p>

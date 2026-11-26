@@ -1315,3 +1315,18 @@ dsh：
 - **验证**：`npm run typecheck` 0 错（60 文件）；`npm test` 164 例 / 163 过 / 1 失败，唯一失败为既有 P0-1 环境项（仓库根 `workbench.env` 可读），与基线一致。
 - **文档**：`docs/testing/D4_REPLAY_LOOKBACK_FIX.md`。
 - **状态**：待交叉评审；未安装/替换 `app.asar`、未 push、未重启引擎、未动 `engine.env`/token/Task Scheduler。
+
+## XVIII 2026-11-26：玻璃 + 加载模式落地（dsh）
+
+> 执行：dsh；仓库 `C:\Claude\agent-workbench`，分支 `gui/group-chat-upgrade`，起点 HEAD `80db814`。决定来源：老大 2026-11-26 17:04 定。范围只在 `gui/` + 设计文档；**不安装**，等交叉评审 + 老大点头。
+
+- **玻璃 token**：`gui/src/styles/brand.css` 新增 `--glass-filter: blur(28px) saturate(170%)`、`--glass-fill`（暗 `rgb(255 255 255 / 10%)` = 配方原值；亮 `rgb(255 255 255 / 62%)`——10% 在 `#F5F3EE` 纸底上不可见）、`--glass-ring`（暗 `inset 1px 1px 0 #fff8`，亮 `rgb(255 255 255 / 95%)`）、`--glass-fill-hover`（暗 `16%` 白 = 比静止态更亮，亮 `#e7e3d9` = 产品既有暖色 hover）。落点：`.nav-rail`、`.chat-sidebar`、`.section`/`.panel`/`.rail-card`、`.executor-card`、`.screen-card`、`.chat-recent__card`、`.file-card`；缺 `backdrop-filter` 时 `@supports` 退回 `--surface` + `--elev-1`。实测底色：暗 ≈ `#212223`、亮 ≈ `#FBFAF8`；正文/次要对比度 14.3 / 5.0（暗）、15.5 / 5.6（亮）。
+- **折射（第 5 步）**：`gui/index.html` 零尺寸 SVG `#workbench-glass-refract`（feTurbulence `baseFrequency="0.015 0.03"`、numOctaves 2 + feDisplacementMap `scale="8"`），**只**用于 `.glass-lock` 锁定遮罩（空图层，不扭曲自身文字）；卡片/侧栏停在"模糊 + 叠白 + 亮边"四步。
+- **锁定/受限态现状**：渲染器内**没有**真实锁定 UI（composer 禁用态与任务 BLOCKED 只是状态文案，不是遮罩），故交付可复用样式 + 与原型同构的并排演示证据；真实入口待 Muse 确认（加一行 class 即可）。
+- **加载模式**：新增 `Skeleton.tsx`（聊天列表/消息流占位；`.skeleton__sweep` 1500ms、只动 transform、reduced-motion 停）、`ProgressBar.tsx` + `lib/progress.ts`（`scaleX` + 600ms `cubic-bezier(0.33,1,0.68,1)`、只进不退，替换 `AttachmentBar` 旧 width 动画并删除 `.attach-item__progress`）、`BlurUpImage.tsx`（14px blur + opacity 0.55 → 清晰，300ms `cubic-bezier(0.16,1,0.3,1)`，接附件缩略图/文件卡/消息图）。
+- **未动**：气泡（CDP 实测 `backdrop-filter: none`）、HUD（`hud.css` 零改动，新增测试断言禁止玻璃 token）、底色 `#090a0b`/`#f5f3ee`、后端 `src/`、Token 生成层（`brand-theme.mjs` / `brand.generated.css` 未改；玻璃 token 与既有 `--surface` 一样写在 `brand.css`）。`gui/src` 仍 0 处渐变。
+- **验证**：`npm run typecheck` 0 错；`npm test` **181/181 PASS**（新增 `glass-loading.test.ts` 10 条与 `progress.test.ts` 4 条契约断言）；`npm run build` PASS（仅既有 chunk 告警）；CDP（headless Edge + vite preview 跑 `gui/dist`，mock `window.workbench`）0 exception / 0 error，逐张 probe 记录主题/路由/玻璃计算值/骨架行数/气泡 backdrop。
+- **取证方式**：每张截图一个全新 headless Edge 进程。复用同一 tab 时 CDP 会读到上一份文档（前两次取证出现主题/路由错位），改用逐图新进程 + "主题/路由/mock/内容就绪"四条件等待后重拍；`glassNav`/`glassCard` 全为 `blur(28px) saturate(1.7)`。
+- **证据**：`docs/design/evidence/glass-loading-2026-11-26/{before,after}/`（前 7 张、后 13 张 + `capture-{before,after}.json`）；说明文档 `docs/design/GLASS_LOADING_2026-11-26.md`。
+- **已知取舍**：① 纯平底色上 blur 没有可模糊的内容，玻璃的可见差异来自叠白 + 亮边（按要求未换柔光底）；② 卡片多时 `backdrop-filter` 是持续合成开销，未做视口裁剪；③ headless 报告 `hover: none / pointer: coarse`，`:hover` 规则在取证环境不匹配，hover 只做静态核对（规则 + token + 对比度），未出图。
+- **状态**：待交叉评审 + 老大点头；未安装/替换 `app.asar`、未 electron-builder、未 push、未重启引擎、未动 `engine.env`/token/Task Scheduler；未触碰运行中的安装版 GUI。

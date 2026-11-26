@@ -1,0 +1,257 @@
+{
+  "results": [
+    {
+      "label": "after",
+      "file": "chats-dark-1440x900.png",
+      "request": {
+        "file": "chats-dark-1440x900.png",
+        "width": 1440,
+        "height": 900,
+        "theme": "dark",
+        "route": "#/chats",
+        "mock": "ready"
+      },
+      "probe": {
+        "hash": "#/chats",
+        "theme": "dark",
+        "mock": "ready",
+        "glassNav": "blur(28px) saturate(1.7)",
+        "glassSidebar": "blur(28px) saturate(1.7)",
+        "glassCard": "blur(28px) saturate(1.7)",
+        "glassFill": "rgb(255 255 255 / 10%)",
+        "skeleton": 0,
+        "bubbleBackdrop": "no-bubble",
+        "mockErrors": []
+      }
+    },
+    {
+      "label": "after",
+      "file": "chats-light-1440x900.png",
+      "request": {
+        "file": "chats-light-1440x900.png",
+        "width": 1440,
+        "height": 900,
+        "theme": "light",
+        "route": "#/chats",
+        "mock": "ready"
+      },
+      "probe": {
+        "hash": "#/chats",
+        "theme": "light",
+        "mock": "ready",
+        "glassNav": "blur(28px) saturate(1.7)",
+        "glassSidebar": "blur(28px) saturate(1.7)",
+        "glassCard": "blur(28px) saturate(1.7)",
+        "glassFill": "rgb(255 255 255 / 62%)",
+        "skeleton": 0,
+        "bubbleBackdrop": "no-bubble",
+        "mockErrors": []
+      }
+    },
+    {
+      "label": "after",
+      "file": "chat-dark-1440x900.png",
+      "request": {
+        "file": "chat-dark-1440x900.png",
+        "width": 1440,
+        "height": 900,
+        "theme": "dark",
+        "route": "#/chats/c-1",
+        "mock": "ready"
+      },
+      "probe": {
+        "hash": "#/chats/c-1",
+        "theme": "dark",
+        "mock": "ready",
+        "glassNav": "blur(28px) saturate(1.7)",
+        "glassSidebar": "blur(28px) saturate(1.7)",
+        "glassCard": null,
+        "glassFill": "rgb(255 255 255 / 10%)",
+        "skeleton": 0,
+        "bubbleBackdrop": "none",
+        "mockErrors": []
+      }
+    },
+    {
+      "label": "after",
+      "file": "chat-light-1440x900.png",
+      "request": {
+        "file": "chat-light-1440x900.png",
+        "width": 1440,
+        "height": 900,
+        "theme": "light",
+        "route": "#/chats/c-1",
+        "mock": "ready"
+      },
+      "probe": {
+        "hash": "#/chats/c-1",
+        "theme": "light",
+        "mock": "ready",
+        "glassNav": "blur(28px) saturate(1.7)",
+        "glassSidebar": "blur(28px) saturate(1.7)",
+        "glassCard": null,
+        "glassFill": "rgb(255 255 255 / 62%)",
+        "skeleton": 0,
+        "bubbleBackdrop": "none",
+        "mockErrors": []
+      }
+    },
+    {
+      "label": "after",
+      "file": "chats-dark-1024x768.png",
+      "request": {
+        "file": "chats-dark-1024x768.png",
+        "width": 1024,
+        "height": 768,
+        "theme": "dark",
+        "route": "#/chats",
+        "mock": "ready"
+      },
+      "probe": {
+        "hash": "#/chats",
+        "theme": "dark",
+        "mock": "ready",
+        "glassNav": "blur(28px) saturate(1.7)",
+        "glassSidebar": "blur(28px) saturate(1.7)",
+        "glassCard": "blur(28px) saturate(1.7)",
+        "glassFill": "rgb(255 255 255 / 10%)",
+        "skeleton": 0,
+        "bubbleBackdrop": "no-bubble",
+        "mockErrors": []
+      }
+    },
+    {
+      "label": "after",
+      "file": "chats-light-1024x768.png",
+      "request": {
+        "file": "chats-light-1024x768.png",
+        "width": 1024,
+        "height": 768,
+        "theme": "light",
+        "route": "#/chats",
+        "mock": "ready"
+      },
+      "probe": {
+        "hash": "#/chats",
+        "theme": "light",
+        "mock": "ready",
+        "glassNav": "blur(28px) saturate(1.7)",
+        "glassSidebar": "blur(28px) saturate(1.7)",
+        "glassCard": "blur(28px) saturate(1.7)",
+        "glassFill": "rgb(255 255 255 / 62%)",
+        "skeleton": 0,
+        "bubbleBackdrop": "no-bubble",
+        "mockErrors": []
+      }
+    },
+    {
+      "label": "after",
+      "file": "skeleton-chats-dark-1440x900.png",
+      "request": {
+        "file": "skeleton-chats-dark-1440x900.png",
+        "width": 1440,
+        "height": 900,
+        "theme": "dark",
+        "route": "#/chats",
+        "mock": "loading"
+      },
+      "probe": {
+        "hash": "#/chats",
+        "theme": "dark",
+        "mock": "loading",
+        "glassNav": "blur(28px) saturate(1.7)",
+        "glassSidebar": "blur(28px) saturate(1.7)",
+        "glassCard": null,
+        "glassFill": "rgb(255 255 255 / 10%)",
+        "skeleton": 6,
+        "bubbleBackdrop": "no-bubble",
+        "mockErrors": []
+      }
+    },
+    {
+      "label": "after",
+      "file": "skeleton-chats-light-1440x900.png",
+      "request": {
+        "file": "skeleton-chats-light-1440x900.png",
+        "width": 1440,
+        "height": 900,
+        "theme": "light",
+        "route": "#/chats",
+        "mock": "loading"
+      },
+      "probe": {
+        "hash": "#/chats",
+        "theme": "light",
+        "mock": "loading",
+        "glassNav": "blur(28px) saturate(1.7)",
+        "glassSidebar": "blur(28px) saturate(1.7)",
+        "glassCard": null,
+        "glassFill": "rgb(255 255 255 / 62%)",
+        "skeleton": 6,
+        "bubbleBackdrop": "no-bubble",
+        "mockErrors": []
+      }
+    }
+  ],
+  "extras": [
+    {
+      "label": "after",
+      "file": "loading-modes-dark-1440x900.png",
+      "probe": {
+        "kind": "injected-demo",
+        "theme": "dark",
+        "skeletonSweep": "1.5s linear infinite skeleton-sweep",
+        "progressTransition": "transform 0.6s cubic-bezier(0.33, 1, 0.68, 1)",
+        "blurPendingFilter": "blur(14px)",
+        "blurLoadedFilter": "none"
+      }
+    },
+    {
+      "label": "after",
+      "file": "locked-glass-compare-dark-1440x900.png",
+      "probe": {
+        "kind": "injected-demo",
+        "theme": "dark",
+        "backdrop": "blur(28px) saturate(1.7)",
+        "tint": "rgba(255, 255, 255, 0.1)",
+        "highlight": "rgba(255, 255, 255, 0.533) 1px 1px 0px 0px inset",
+        "refraction": "url(\"#workbench-glass-refract\")"
+      }
+    },
+    {
+      "label": "after",
+      "file": "loading-modes-light-1440x900.png",
+      "probe": {
+        "kind": "injected-demo",
+        "theme": "light",
+        "skeletonSweep": "1.5s linear infinite skeleton-sweep",
+        "progressTransition": "transform 0.6s cubic-bezier(0.33, 1, 0.68, 1)",
+        "blurPendingFilter": "blur(14px)",
+        "blurLoadedFilter": "none"
+      }
+    },
+    {
+      "label": "after",
+      "file": "locked-glass-compare-light-1440x900.png",
+      "probe": {
+        "kind": "injected-demo",
+        "theme": "light",
+        "backdrop": "blur(28px) saturate(1.7)",
+        "tint": "rgba(255, 255, 255, 0.62)",
+        "highlight": "rgba(255, 255, 255, 0.95) 1px 1px 0px 0px inset",
+        "refraction": "url(\"#workbench-glass-refract\")"
+      }
+    },
+    {
+      "label": "after",
+      "file": "reduced-motion-skeleton-1440x900.png",
+      "probe": {
+        "reduced": true,
+        "sweepAnimation": "none",
+        "sweepOpacity": "0",
+        "rows": 6
+      }
+    }
+  ],
+  "consoleErrors": []
+}

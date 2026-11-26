@@ -1,0 +1,96 @@
+{
+  "results": [
+    {
+      "label": "before",
+      "file": "chats-dark-1440x900.png",
+      "probe": {
+        "hash": "#/chats",
+        "theme": "dark",
+        "glassNav": "none",
+        "glassSidebar": "none",
+        "glassCard": "none",
+        "skeleton": 0,
+        "text": "Agent\nWorkbench\n全部会话\nMuse 派发\n刚刚\n2\ndsh：玻璃 + 加载模式先出前后对比，别直接装。\nPhase 5 验收\n1 小时前\nClaude：后端 D3/D4/D5 已修，161/162 通过。\nGUI 视觉升级\n"
+      }
+    },
+    {
+      "label": "before",
+      "file": "chats-light-1440x900.png",
+      "probe": {
+        "hash": "#/chats",
+        "theme": "light",
+        "glassNav": "none",
+        "glassSidebar": "none",
+        "glassCard": "none",
+        "skeleton": 0,
+        "text": "Agent\nWorkbench\n全部会话\nMuse 派发\n12 秒前\n2\ndsh：玻璃 + 加载模式先出前后对比，别直接装。\nPhase 5 验收\n1 小时前\nClaude：后端 D3/D4/D5 已修，161/162 通过。\nGUI 视觉"
+      }
+    },
+    {
+      "label": "before",
+      "file": "chat-dark-1440x900.png",
+      "probe": {
+        "hash": "#/chats/c-1",
+        "theme": "dark",
+        "glassNav": "none",
+        "glassSidebar": "none",
+        "glassCard": null,
+        "skeleton": 0,
+        "text": "Agent\nWorkbench\n全部会话\nMuse 派发\n20 秒前\ndsh：玻璃 + 加载模式先出前后对比，别直接装。\nPhase 5 验收\n1 小时前\nClaude：后端 D3/D4/D5 已修，161/162 通过。\nGUI 视觉升级"
+      }
+    },
+    {
+      "label": "before",
+      "file": "chats-dark-1024x768.png",
+      "probe": {
+        "hash": "#/chats",
+        "theme": "dark",
+        "glassNav": "none",
+        "glassSidebar": "none",
+        "glassCard": "none",
+        "skeleton": 0,
+        "text": "Agent\nWorkbench\n群聊\n\n从左侧选择一个群聊，或新建一个。Muse 会读消息、拆任务并分配给 Claude 与 dsh。\n\n新建群聊\n最近会话\n5 个群聊 · 完整列表在左侧\nMuse 派发\n26 秒前\ndsh：玻璃 + 加载"
+      }
+    },
+    {
+      "label": "before",
+      "file": "chats-light-1024x768.png",
+      "probe": {
+        "hash": "#/chats",
+        "theme": "light",
+        "glassNav": "none",
+        "glassSidebar": "none",
+        "glassCard": "none",
+        "skeleton": 0,
+        "text": "Agent\nWorkbench\n群聊\n\n从左侧选择一个群聊，或新建一个。Muse 会读消息、拆任务并分配给 Claude 与 dsh。\n\n新建群聊\n最近会话\n5 个群聊 · 完整列表在左侧\nMuse 派发\n33 秒前\ndsh：玻璃 + 加载"
+      }
+    },
+    {
+      "label": "before",
+      "file": "skeleton-chats-dark-1440x900.png",
+      "probe": {
+        "hash": "#/chats",
+        "theme": "dark",
+        "glassNav": "none",
+        "glassSidebar": "none",
+        "glassCard": null,
+        "skeleton": 0,
+        "text": "Agent\nWorkbench\n全部会话\n\n正在读取群聊…\n\nAGENT 状态\nMuse\n—\nClaude\n—\ndsh\n—\n\n选中一个群聊后显示实时状态。\n\n新建会话\n群聊\n\n从左侧选择一个群聊，或新建一个。Muse 会读消息、拆任务并分配"
+      }
+    },
+    {
+      "label": "before",
+      "file": "skeleton-chats-light-1440x900.png",
+      "probe": {
+        "hash": "#/chats",
+        "theme": "light",
+        "glassNav": "none",
+        "glassSidebar": "none",
+        "glassCard": null,
+        "skeleton": 0,
+        "text": "Agent\nWorkbench\n全部会话\n\n正在读取群聊…\n\nAGENT 状态\nMuse\n—\nClaude\n—\ndsh\n—\n\n选中一个群聊后显示实时状态。\n\n新建会话\n群聊\n\n从左侧选择一个群聊，或新建一个。Muse 会读消息、拆任务并分配"
+      }
+    }
+  ],
+  "consoleErrors": []
+}

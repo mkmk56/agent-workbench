@@ -91,10 +91,14 @@
   padding: 12px 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
-  /* P1-3: one elevation level above the workspace, drawn by the same inner
-   * hairline the panels use. */
-  box-shadow: var(--elev-1);
-  background: var(--surface);
+  /* Glass card (2026-11-26): frosted sheet on the five-step recipe. Hover
+   * below swaps the tint for --glass-fill-hover (per theme) instead of the
+   * opaque --surface-hover, so the pointer state never drops out of the
+   * frosted look. */
+  box-shadow: var(--glass-ring);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   color: var(--text);
   text-align: left;
   cursor: pointer;
@@ -112,7 +116,7 @@
 @media (hover: hover) and (pointer: fine) {
   .chat-recent__card:hover {
     border-color: var(--border-strong);
-    background: var(--surface-hover);
+    background: var(--glass-fill-hover);
   }
 }
 
@@ -1752,7 +1756,10 @@
   padding: 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-ring);
 }
 
 .file-card__thumb {
@@ -2000,20 +2007,9 @@
   color: var(--text-muted);
 }
 
-.attach-item__progress {
-  display: block;
-  height: 3px;
-  margin-top: 4px;
-  border-radius: 2px;
-  background: var(--surface-hover);
-  overflow: hidden;
-}
-
-.attach-item__progress span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-}
+/* Upload progress moved to the shared smooth progress bar (loading mode B,
+ * 2026-11-26): `.progress` / `.progress__fill` live in brand.css §15 and the
+ * renderer uses <ProgressBar>. No width animation here any more. */
 
 .attach-item__remove {
   display: grid;

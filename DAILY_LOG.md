@@ -2243,3 +2243,15 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **测试**：新增 2 例（90 分钟无 sweep 仍重放；130 分钟超 2h 不重放）；D4 3/3 过。
 - **验证**：typecheck 0 错；`npm test` 164 例 / 163 过 / 1 失败（既有 P0-1 环境项，`workbench.env` 可读），与基线一致。
 - **文档**：`docs/testing/D4_REPLAY_LOOKBACK_FIX.md`；待交叉评审，未安装/未 push/未重启引擎。
+
+## 2026-11-26（周三）· 玻璃 + 加载模式落地（dsh）
+
+- **决定**：老大 2026-11-26 17:04 定——玻璃只上卡片、侧栏与锁定/受限态；气泡保持实色身份底；底色保持纯黑；加载模式做扫光骨架屏、平滑进度条、模糊到清晰。先出前后对比，不安装。
+- **玻璃**：`brand.css` 新增 `--glass-filter` / `--glass-fill` / `--glass-ring` / `--glass-fill-hover`；落 `.nav-rail`、`.chat-sidebar`、`.section`/`.panel`/`.rail-card`、`.executor-card`、`.screen-card`、`.chat-recent__card`、`.file-card`。深色严格用配方（10% 白 + `inset 1px 1px 0 #fff8`），浅色 tint 提到 62%（10% 在纸底不可见），两者都是 `blur(28px) saturate(170%)`。缺 backdrop-filter 时退回 `--surface`。
+- **折射**：`index.html` 零尺寸 SVG `feTurbulence baseFrequency="0.015 0.03"` + `feDisplacementMap scale="8"`，只给 `.glass-lock`（空遮罩层）用，避免扭曲正文。
+- **锁定态**：渲染器里暂无真实锁定 UI，交付样式 + 并排演示证据（旧纯色遮罩 vs 新玻璃）；真实入口待 Muse 确认。
+- **加载**：`Skeleton.tsx`（列表/消息流占位，1500ms 扫光只动 transform）、`ProgressBar.tsx` + `lib/progress.ts`（`scaleX`、600ms `cubic-bezier(0.33,1,0.68,1)`、只进不退，替换上传进度旧的 width 动画）、`BlurUpImage.tsx`（14px blur → 清晰，300ms）。
+- **未动**：气泡、HUD、页面底色、后端 `src/`、Token 生成层；`gui/src` 无渐变。
+- **验证**：typecheck 0 错；`npm test` 181/181 PASS（新增 14 条契约断言）；`npm run build` PASS；CDP（headless Edge + 本地 `dist`）0 exception/0 error，逐张 probe 记录玻璃计算值、骨架行数、气泡 backdrop、reduced-motion 表现。
+- **证据**：`docs/design/evidence/glass-loading-2026-11-26/`（before 7 张 / after 13 张 + capture json）；说明 `docs/design/GLASS_LOADING_2026-11-26.md`。
+- **状态**：待交叉评审 + 老大点头；未安装/替换 `app.asar`、未 push、未重启引擎、未动运行中的安装版 GUI。

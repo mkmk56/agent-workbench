@@ -20,6 +20,7 @@ import { formatClock } from '../lib/labels';
 import { mentionAgentFor, type MenuPoint } from '../lib/mention-menu';
 import { copyText } from '../lib/workbench';
 import type { ChatAgentId, ChatFile } from '../types';
+import { BlurUpImage } from './BlurUpImage';
 import { EditedFilesCard } from './EditedFilesCard';
 
 const IDENTITIES: Record<
@@ -413,7 +414,7 @@ function ImageThumbs({ files, chatId }: { files: ChatFile[]; chatId: string }) {
               window.open(url, '_blank', 'noopener,noreferrer');
             }}
           >
-            <img src={url} alt={file.name} loading="lazy" />
+            <BlurUpImage src={url} alt={file.name} loading="lazy" />
           </a>
         );
       })}
