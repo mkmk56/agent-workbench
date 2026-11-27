@@ -713,7 +713,7 @@ export class Scheduler {
     });
     this._recordExecutionMetrics(task, entry, summary);
     if (summary) this.store.appendSessionMessage(entry.sessionId, 'assistant', summary);
-// Phase 1.4: record the Run outcome separately from the task projection.
+    // Phase 1.4: record the Run outcome separately from the task projection.
     // A timeout is TIMED_OUT on the Run even though the task only has FAILED.
     let runState;
     if (entry.timedOut) runState = RUN_STATE.TIMED_OUT;

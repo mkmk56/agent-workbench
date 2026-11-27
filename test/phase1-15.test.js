@@ -174,9 +174,24 @@ function writeFakeDsh(dir, body, { argvOut = null, exitCode = 0 } = {}) {
     "import { writeFileSync } from 'node:fs';",
     argvOut ? `writeFileSync(${JSON.stringify(argvOut)}, process.argv.slice(2).join('\\n'));` : '',
     body,
-    `process.exit(${exitCode});`
+    // `process.exit()` can discard buffered pipe writes on Windows, which
+    // truncated the result block and made the run look like `no_result` in
+    // roughly one full-suite run out of four. Set the exit code and let the
+    // process end on its own so stdout is flushed.
+    `process.exitCode = ${exitCode};`
   ].join('\n'), 'utf8');
   return script;
+}
+
+// A failing assertion has to explain *why* the task settled where it did;
+// without the task log an intermittent failure is indistinguishable from a
+// product defect.
+function context(task, logs) {
+  return [
+    `state=${task.state} blocker=${task.blocker} exit=${task.exit_code} summary=${JSON.stringify(task.summary)}`,
+    '--- task log ---',
+    logs
+  ].join('\n');
 }
 
 async function runDshTask(dir, body, { argvOut = null, exitCode = 0 } = {}) {
@@ -216,9 +231,9 @@ test('1.5 e2e: a structured success block completes the task and persists files'
       })
     ].join('\n'), { argvOut });
 
-    assert.equal(task.state, 'COMPLETED');
-    assert.equal(task.blocker, null);
-    assert.equal(task.summary, '审计完成：结论 3/3 PASS');
+    assert.equal(task.state, 'COMPLETED', context(task, logs));
+    assert.equal(task.blocker, null, context(task, logs));
+    assert.equal(task.summary, '审计完成：结论 3/3 PASS', context(task, logs));
     assert.deepEqual(JSON.parse(task.files_modified_json), ['docs/testing/report.md']);
     assert.deepEqual(status.files_modified, ['docs/testing/report.md']);
     assert.match(logs, /dsh result block accepted: status=success files=1/);
@@ -242,10 +257,10 @@ test('1.5 e2e: progress text without a result block is FAILED/no_result', async 
       'console.log("step 2 done");',
       'console.log("still thinking...");'
     ].join('\n'));
-    assert.equal(task.state, 'FAILED');
-    assert.equal(task.process_state, 'exited_failure');
-    assert.equal(task.blocker, 'no_result');
-    assert.equal(task.summary, null);
+    assert.equal(task.state, 'FAILED', context(task, logs));
+    assert.equal(task.process_state, 'exited_failure', context(task, logs));
+    assert.equal(task.blocker, 'no_result', context(task, logs));
+    assert.equal(task.summary, null, context(task, logs));
     assert.match(logs, /without a usable result block: no WORKBENCH_RESULT block/);
     assert.match(logs, /completed without result/);
   } finally {
@@ -256,10 +271,10 @@ test('1.5 e2e: progress text without a result block is FAILED/no_result', async 
 test('1.5 e2e: empty stdout is FAILED/no_result', async () => {
   const dir = tempDir('p15-empty-');
   try {
-    const { task } = await runDshTask(dir, '');
-    assert.equal(task.state, 'FAILED');
-    assert.equal(task.blocker, 'no_result');
-    assert.equal(task.summary, null);
+    const { task, logs } = await runDshTask(dir, '');
+    assert.equal(task.state, 'FAILED', context(task, logs));
+    assert.equal(task.blocker, 'no_result', context(task, logs));
+    assert.equal(task.summary, null, context(task, logs));
   } finally {
     cleanup(dir);
   }
@@ -273,8 +288,8 @@ test('1.5 e2e: a failed status block fails the task even on exit 0', async () =>
       summary: 'tests failed: 2 errors in scheduler',
       files: []
     }));
-    assert.equal(task.state, 'FAILED');
-    assert.equal(task.summary, 'tests failed: 2 errors in scheduler');
+    assert.equal(task.state, 'FAILED', context(task, logs));
+    assert.equal(task.summary, 'tests failed: 2 errors in scheduler', context(task, logs));
     assert.match(logs, /result=dsh-result-marker\/failed/);
   } finally {
     cleanup(dir);
@@ -284,13 +299,13 @@ test('1.5 e2e: a failed status block fails the task even on exit 0', async () =>
 test('1.5 e2e: a non-zero exit is not upgraded by a success block', async () => {
   const dir = tempDir('p15-exit-');
   try {
-    const { task } = await runDshTask(dir, printBlock({
+    const { task, logs } = await runDshTask(dir, printBlock({
       status: 'success',
       summary: 'looks good to me',
       files: []
     }), { exitCode: 3 });
-    assert.equal(task.state, 'FAILED', 'a non-zero exit stays a failure');
-    assert.equal(task.exit_code, 3);
+    assert.equal(task.state, 'FAILED', `a non-zero exit stays a failure\n${context(task, logs)}`);
+    assert.equal(task.exit_code, 3, context(task, logs));
   } finally {
     cleanup(dir);
   }

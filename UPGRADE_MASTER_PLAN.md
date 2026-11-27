@@ -168,6 +168,7 @@
 | 2026-11-27 | 阶段 2 文档一致性修正（缺陷 30→31、研究目录状态、Q 数 12→13），并补独立复核记录 | dsh |
 | 2026-11-27 | 完成 Claude 第一阶段研究的交叉评审（16 项逐项 verdict，总 PASS），写入 `docs/upgrade/` 并补索引；v2 用 GitHub API 补验 git tree 聚合计数，新增 1 处模块名前缀勘误 | dsh |
 | 2026-11-27 | Phase 1.4（Run 一等公民，schema v10）+ 1.6（每 task git worktree）+ Q-B/Q-C 落地；本地验证 182/183（唯一失败为既有 P0-1 环境项），待 dsh 交叉评审。证据：`docs/testing/PHASE1_RUN_WORKTREE_2026-11-27.md` | claude |
+| 2026-11-27 | Phase 1.5（dsh 结构化结束标记，Q1=B）落地：dsh 提示词附结果契约、只认 `<<<WORKBENCH_RESULT>>>` 块、无块判 `FAILED/no_result` 且不自动回复；本地 typecheck 62/0，全量 198/197/1 连跑 8 次（唯一失败恒为既有 P0-1），待 Claude 交叉评审。证据：`docs/testing/PHASE1_15_DSH_RESULT_2026-11-27.md` | dsh |
 
 ---
 
@@ -176,3 +177,5 @@
 - 定稿：`docs/upgrade/UPGRADE_PLAN_2026-11-27.md`（对比 + 升级计划 + 决策清单，定稿 v1）
 - 18 条决策（Q1–Q18）已由老大 2026-11-27 确认：Q1=B、Q2=C、Q3=B、Q4=C、Q5=C+90天保留、Q6=B、Q7=A、Q8=C、Q9=A、Q10=A、Q11=B、Q12=B、Q13=B+C、Q14=B、Q15=B、Q16=B、Q17=B、Q18=B
 - Phase 1 P0（1.1 R1 / 1.2 R2 / 1.3 R3-R4）已派 Claude 执行，dsh 随后交叉评审。
+- Phase 1.5（dsh 结构化结果，Q1=B）已由 dsh 完成并本地验证，待 Claude 交叉评审；
+  证据 `docs/testing/PHASE1_15_DSH_RESULT_2026-11-27.md`。

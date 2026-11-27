@@ -84,13 +84,14 @@ Rules:
 
 | 文件 | 位置 | 内容 |
 |---|---|---|
-| `src/executors/dsh.js` | `:30` `:32` | `RESULT_BEGIN` / `RESULT_END` 标记 |
-| `src/executors/dsh.js` | `:36-58` | `RESULT_CONTRACT`（占位符不是合法 JSON，回显即解析失败） |
-| `src/executors/dsh.js` | `:60-72` | `normalizeResultStatus()` 状态别名 |
-| `src/executors/dsh.js` | `:74-135` | `parseDshResult()`（导出，便于单测与复评） |
+| `src/executors/dsh.js` | `:30-31` | `RESULT_BEGIN` / `RESULT_END` 标记 |
+| `src/executors/dsh.js` | `:36-49` | `RESULT_CONTRACT`（占位符不是合法 JSON，回显即解析失败） |
+| `src/executors/dsh.js` | `:58-61` | `normalizeResultStatus()` 状态别名 |
+| `src/executors/dsh.js` | `:74-116` | `parseDshResult()`（导出，便于单测与复评） |
 | `src/executors/dsh.js` | `:210` | 契约追加到 prompt 末尾（resume 拼接历史之后） |
-| `src/executors/dsh.js` | `:262-318` | `onExit`：有块才 `setResult`；无块只记日志、不造结果 |
-| `src/scheduler.js` | `:694-744` | 结果里的 `files` 落 `files_modified_json`；完成日志标注结果来源/状态 |
+| `src/executors/dsh.js` | `:264-312` | `onExit`：有块才 `setResult`；无块只记日志、不造结果 |
+| `src/scheduler.js` | `:695-713` | 结果里的 `files` 落 `files_modified_json`（无 files 时保留旧值） |
+| `src/scheduler.js` | `:737-744` | 完成日志标注结果来源/状态（`result=<source>/<status>`） |
 
 结果事件字段（`ctx.setResult`）：
 
@@ -127,14 +128,33 @@ Rules:
 | 项目 | 命令 | 结果 |
 |---|---|---|
 | 语法检查（主工作区） | `npm run typecheck` | **62 files, 0 failure** |
-| 新增回归（两处均跑） | `node --test test/phase1-15.test.js` | **15 tests, 15 pass** |
-| 全量后端（独立 worktree） | `node --test "test/*.test.js"` | **188 tests, 188 pass**（基线 173 + 新增 15） |
-| 全量后端（落地后主工作区） | `npm test` | **198 tests, 197 pass, 1 fail** |
+| 新增回归（单文件，连跑 6 次） | `node --test test/phase1-15.test.js` | **15 tests, 15 pass**，6/6 次一致 |
+| 全量后端（独立 worktree，实现期） | `node --test "test/*.test.js"` | **188 tests, 188 pass**（基线 173 + 新增 15） |
+| 全量后端（落地后主工作区，连跑 8 次） | `npm test` | **198/197/1 ×8**，唯一失败恒为既有 P0-1 |
 
 > 基线说明：Muse 给出的主工作区基线是 173/172/1，唯一失败为既有 P0-1 环境项
 > （`security-isolation.test.js` 的路径断言，依赖工作区绝对路径）。落地后主工作区
 > 为 **198/197/1**：唯一失败仍是同一个 P0-1 用例，**无新增失败**；198 与 188 的
 > 差值是 Claude 1.4/1.6 同分支新增的 10 条用例。
+
+### 6.1 提交前二次复核发现并修掉一处测试自身的偶发失败
+
+首次在主工作区跑全量时，本卡的 `1.5 e2e: a failed status block fails the task even on exit 0`
+失败过一次（同一轮 P0-1 也失败）：任务 `state=FAILED` 但 `summary=null`，与"块已解析、
+summary 非空"的预期不符。定位与处理：
+
+- 症状只可能是"结果块没被解析出来"或"launch 前抛错"两类；桩进程用 `process.exit(N)`
+  结束，Windows 上 0/非 0 退出都可能丢掉管道里最后一段未刷出的 stdout，最后一行正是
+  `<<<END_WORKBENCH_RESULT>>>`，丢掉后解析器报 `not terminated` → 无 result →
+  `FAILED/no_result`，与观察到的 `state=FAILED, summary=null` 完全吻合。
+- 两种机制都无法从事后日志证实（失败那轮未留全量日志），因此**不把机制写成结论**；
+  改为两条加固：
+  1. 桩进程改用 `process.exitCode = N` 自然退出，让 stdout 刷完再结束
+     （`test/phase1-15.test.js:171-186`）；
+  2. 五条端到端任务的断言消息附带 `state/blocker/exit/summary` 与完整任务日志
+     （`context()`，`test/phase1-15.test.js:189-200`），下次真复现时可直接区分
+     "块未解析"与"launch 失败"（后者日志会写 `launch failed:`）。
+- 加固后：单文件 6 次、全量 8 次连续通过，未再复现。残留风险见 §8-6。
 
 新增用例覆盖：
 
@@ -186,6 +206,12 @@ dsh --profile headless ("Reply with the single word pong." + <RESULT_CONTRACT>)
 3. **files 未做路径校验**（见 §7），最多 200 条、去重、只收字符串。
 4. **R20 指标归因未动**（4.5 卡片）：ledger 仍是全局差值、session id 仍按 mtime 认领。
 5. dsh 无原生 resume，`stitchPrompt` 仍是文本拼接；本卡未改变这一行为。
+6. **偶发失败的根因未证实**（见 §6.1）：共观察到 1 次，已加固桩进程刷出与断言诊断，
+   连跑 14 次未复现。若复评时复现，看新断言消息里的任务日志即可区分
+   `no WORKBENCH_RESULT block`（块被截断）与 `launch failed:`（spawn/启动层）。
+7. **`status=blocked` 的落点未单列**：blocked 只把 `isError` 置真，任务终态是
+   `FAILED` 且 `blocker=null`，UI 看不出"agent 自述被阻塞"。是否要给 blocked 单独的
+   blocker/状态与文案属于产品取舍（涉及 GUI 与 1.4 Run 状态映射），未擅自改，列入待确认。
 
 ## 9. 真实探针结果
 
@@ -215,15 +241,19 @@ exit code `0`。用本卡的 `parseDshResult()` 复跑该 stdout：
 执行”，不构成合规率统计；无块的任务会以 `no WORKBENCH_RESULT block` 记入任务日志，
 后续可按日志统计真实合规率（§8-2）。
 
+> 本次提交前二次复核**没有重跑**这条真实探针：它要嵌套调用一个真实 dsh（额外模型调用
+> 与额度消耗），且不影响本卡的验收判定。此结论沿用实现期记录，标记为
+> **[实测·实现期]**，不是本轮复核的实测。
+
 ## 10. 交叉评审建议核对点
 
-- `src/executors/dsh.js:74` `parseDshResult`：空 summary / 未知 status / 模板回显是否真的返回 `null`；
+- `src/executors/dsh.js:74-116` `parseDshResult`：空 summary / 未知 status / 模板回显是否真的返回 `null`；
 - `src/executors/dsh.js:210`：契约是否确实进入传给 dsh 的 prompt（测试读 argv 断言）；
-- `src/executors/dsh.js:262-318`：无块时是否**没有**调用 `setResult`；
-- `src/scheduler.js:694-710`：`files_modified_json` 是否只在有 files 时覆盖，失败态是否保留真实 summary；
-- `src/scheduler.js:738-744`：完成日志是否带 `result=<source>/<status>`（与 1.4 的 `run=` 同一行）；
-- `test/phase1-15.test.js`：15 条用例是否覆盖 §5 的六种场景；
-- 主工作区复跑 `npm test`，确认除既有 P0-1 外无新增失败（本次：198/197/1）。
+- `src/executors/dsh.js:264-312`：无块时是否**没有**调用 `setResult`；
+- `src/scheduler.js:695-713`：`files_modified_json` 是否只在有 files 时覆盖，失败态是否保留真实 summary；
+- `src/scheduler.js:737-744`：完成日志是否带 `result=<source>/<status>`（与 1.4 的 `run=` 同一行）；
+- `test/phase1-15.test.js`：15 条用例是否覆盖 §5 的六种场景（含 §6.1 的两处测试加固）；
+- 主工作区复跑 `npm test`，确认除既有 P0-1 外无新增失败（本次连跑 8 次：198/197/1）。
 
 ## 11. 结论
 
