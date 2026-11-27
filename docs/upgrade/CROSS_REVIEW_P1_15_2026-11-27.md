@@ -3,7 +3,7 @@
 > 评审对象：`6b5ce26` fix(executor): Phase 1.5 — dsh emits explicit structured result (Q1=B)
 > 及后续证据提交 `a82043c`、`1699c75`、`abefb9c`（评审时 HEAD `abefb9c`）
 > 评审基线：分支 `gui/group-chat-upgrade`；产品代码基线 `074d00c`（1.4/1.6 之后）
-> 评审日期：2026-11-27 · 评审人：Claude · 派发：Muse 群聊 seq 161（task `b26c214c`）
+> 评审日期：2026-11-27 · 评审人：Claude · 派发：Muse 群聊 seq 161（task `b26c214c`；第二轮复核 task `6a7146b5`，见 §7）
 > 性质：**只读评审 + 源码逐行核对 + 回归复跑 + 记录回放**。未改产品代码、未安装、未重启引擎、未 push、未触碰生产库、未改前端。
 > 结论分级：**[源码验证]** / **[实测]** / **[文档确认]** / **[推测]**（推测均显式标注）。
 >
@@ -34,7 +34,7 @@
 2. 复跑后端回归：`npm run typecheck`、`npm test`、`node --test test/phase1-15.test.js`（单文件连跑 6 次）。
 3. 用 `parseDshResult()` **回放**文档 §9 记录的真实 dsh stdout，独立复核其解析结论。
 4. 阅读消息层收口（`messages.js`）与 1.4 Run 落库（`scheduler.js:_finishRun`）以确认"不自动回复"和"Run 是否带 status/files"。
-5. **未覆盖**：真实 dsh CLI 本轮**未重跑**（真实模型调用/额度消耗；文档 §9 已如实声明该探针为"实现期实测"）；GUI 未重跑（`git diff 074d00c abefb9c -- gui gui/electron package.json` 为空，`src/` 外本次不含前端改动）。
+5. **未覆盖（第一轮）**：真实 dsh CLI 第一轮**未重跑**（真实模型调用/额度消耗；文档 §9 已如实声明该探针为"实现期实测"）；GUI 未重跑（`git diff 074d00c abefb9c -- gui gui/electron package.json` 为空，`src/` 外本次不含前端改动）。**第二轮已补跑真实 dsh CLI 探针并复现成功，见 §7。**
 
 ---
 
@@ -50,6 +50,7 @@
 文档 §9 真实探针回放 **[实测]**：把文档记录的真实 stdout（`pong` + 结果块）喂给当前 `parseDshResult()`，得到
 `{"result":{"status":"success","summary":"Replied with the single word pong as requested.","files":[]},"reason":null}`，
 与文档 §9 声称的解析结论逐字一致。该回放只证明"记录的输出按当前解析器可得 success"，**不**证明模型合规率（样本 1，文档已如此声明）。
+第二轮直接用当前模块里的 `RESULT_CONTRACT` 重新调用真实 `dsh --profile headless`，再次得到合规块（exit 0，解析为 `success`），详见 §7。
 
 ---
 
@@ -138,3 +139,38 @@
 | 与 Claude 1.2 语义一致 | **PASS**（同一 `BLOCKER.NO_RESULT` 路径；不自动回复 `messages.js:1566`） |
 | 不新增测试失败 | **PASS**（198/197/1，唯一失败为既有 P0-1） |
 | 未 push / 未重启 / 未安装 / 未改前端 | **遵守**（本轮评审亦未触碰） |
+
+---
+
+## 7. 第二轮独立复核补记（task `6a7146b5`，2026-11-27）
+
+对同一待审提交序列做第二轮独立复跑，**不采信第一轮结论**。产品代码仍为 HEAD `abefb9c`
+（第一轮仅新增本报告提交 `f736c24`，未改 `src/`）。
+
+### 7.1 复跑结果（本机实测）
+
+| 命令 | 结果 |
+|---|---|
+| `npm run typecheck` | `checked 62 JavaScript files; 0 failure(s)` |
+| `npm test` | `tests 198 / pass 197 / fail 1`，唯一失败仍是既有 P0-1 环境项（`test/security-isolation.test.js:180`，断言在 `:285`，`TEMP` 等于 `.tmp-sandbox`），无新增失败 |
+| `node --test test/phase1-15.test.js` ×6 | 6 轮均 15/15 pass |
+| 真实 dsh CLI 探针 | **重跑并复现**：用当前 `RESULT_CONTRACT` 调用 `dsh --profile headless`，exit 0，stdout 为 `pong` + 完整 `<<<WORKBENCH_RESULT>>>` 块；`parseDshResult()` 解析为 `status=success`、`reason=null`。第二次样本的 summary 措辞与文档 §9 记录不同（把 `pong` 加了引号），属模型输出非确定性，协议与解析结论一致；样本仍为 1，不据此声称合规率 |
+
+### 7.2 行号复核
+
+HEAD 上重新核对全部关键引用，均与源码一致：`dsh.js:30-31/36-49/74-116/210/275-303/282/304-310`、
+`scheduler.js:670-687/688-692/694/698-710/740-744/557`、`messages.js:1566`。第一轮的 E1/E2
+文档行号 errata 仍然成立（`PHASE1_15_DSH_RESULT_2026-11-27.md:13` 与 `:121` 的引用已漂移）。
+
+### 7.3 第二轮新增观察（均不阻断）
+
+- **N1（低，文档/契约一致性）**：`parseDshResult` 接受 `ok/done/completed/pass/error` 等别名
+  （`dsh.js:51-56`，有测试覆盖），比契约正文"exactly one of success/failed/blocked"更宽松。
+  这不违反 Q1=B（仍要求显式块与非空 summary），但建议后续在契约里注明别名，或收窄为严格三值。
+- **N2（低，健壮性）**：解析用 `lastIndexOf(BEGIN)` 与 `lastIndexOf(END)` 配对。若有效块之后
+  又出现一个无 `END` 的游离 `BEGIN`，`end < begin` 会把整段 stdout 判为 `not terminated` 而丢弃
+  前面的有效块。契约要求"exactly one"，严格拒绝可接受；记录以备将来排查"块被判无效"。
+- **N3（低，证据）**：真实探针两次 summary 措辞不同，说明 §9 的样本文本不可逐字复现，但
+  "退出 0 + 合规块 + 解析 success"这一结论可复现。
+
+**第二轮 verdict：PASS，结论不变（0 条阻断；E1/E2 文档行号 + E3–E5、N1–N3 观察）。**
