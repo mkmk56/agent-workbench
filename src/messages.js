@@ -1234,10 +1234,16 @@ export class MessageService {
     try {
       const sourceTask = this.store.getTask(message.task_id);
       const session = this.store.findThreadSession(message.thread_id, message.to_agent);
+      // Phase 1.6: a follow-up must not inherit the previous task's worktree
+      // (it was removed when that task ended). The scheduler returns undefined
+      // for a worktree cwd, which lets createTask allocate a fresh one.
+      const followupCwd = this.scheduler.resolveFollowupCwd
+        ? this.scheduler.resolveFollowupCwd(sourceTask)
+        : (sourceTask?.cwd || this.config.executorWorkspace || this.config.root);
       const created = this.scheduler.createTask({
         agent: message.to_agent,
         prompt: buildMessagePrompt(message),
-        cwd: sourceTask?.cwd || this.config.executorWorkspace || this.config.root,
+        cwd: followupCwd,
         sessionId: session?.session_id || undefined,
         threadId: message.thread_id,
         originMessageId: messageId

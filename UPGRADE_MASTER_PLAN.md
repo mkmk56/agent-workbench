@@ -167,6 +167,7 @@
 | 2026-11-27 | 建立总控骨架；完成阶段 2 审计并写入结论索引；阶段 1 报告落地后补一行索引 | dsh |
 | 2026-11-27 | 阶段 2 文档一致性修正（缺陷 30→31、研究目录状态、Q 数 12→13），并补独立复核记录 | dsh |
 | 2026-11-27 | 完成 Claude 第一阶段研究的交叉评审（16 项逐项 verdict，总 PASS），写入 `docs/upgrade/` 并补索引；v2 用 GitHub API 补验 git tree 聚合计数，新增 1 处模块名前缀勘误 | dsh |
+| 2026-11-27 | Phase 1.4（Run 一等公民，schema v10）+ 1.6（每 task git worktree）+ Q-B/Q-C 落地；本地验证 182/183（唯一失败为既有 P0-1 环境项），待 dsh 交叉评审。证据：`docs/testing/PHASE1_RUN_WORKTREE_2026-11-27.md` | claude |
 
 ---
 

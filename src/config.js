@@ -153,6 +153,17 @@ export const config = {
   taskTimeoutMs: intEnv('TASK_TIMEOUT_MS', 30 * 60 * 1000),
   staleAfterMs: intEnv('STALE_AFTER_MS', 10 * 60 * 1000),
   heartbeatMs: intEnv('HEARTBEAT_MS', 15 * 1000),
+  // Phase 1.4: a Run claims a lease on launch and refreshes it on every
+  // heartbeat. Recovery treats a non-terminal Run owned by another engine
+  // instance (or an expired lease) as INTERRUPTED; it is never re-executed.
+  runLeaseMs: intEnv('RUN_LEASE_MS', 30_000),
+  // Phase 1.6 (Q4=C, first step): each task runs in its own detached-HEAD git
+  // worktree under worktreeRoot, based on worktreeBase. Set
+  // WORKBENCH_TASK_WORKTREES=0 to restore the shared workspace.
+  taskWorktrees: boolEnv('WORKBENCH_TASK_WORKTREES', true),
+  worktreeBase: resolve(process.env.WORKBENCH_WORKTREE_BASE || root),
+  worktreeRoot: resolve(process.env.WORKBENCH_WORKTREE_DIR || join(dataDir, 'worktrees')),
+  worktreeBaseRef: process.env.WORKBENCH_WORKTREE_BASE_REF || 'HEAD',
   claudeBin: process.env.WORKBENCH_CLAUDE_BIN || 'claude',
   dshBin: process.env.WORKBENCH_DSH_BIN || 'dsh',
   nodeBin: process.execPath,

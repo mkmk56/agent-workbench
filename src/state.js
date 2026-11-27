@@ -5,6 +5,8 @@ export const PROCESS_STATE = Object.freeze({
   EXITING: 'exiting',
   EXITED_SUCCESS: 'exited_success',
   EXITED_FAILURE: 'exited_failure',
+  // Q-C: cancellation is persisted while the kill is being confirmed.
+  CANCELLING: 'cancelling',
   CANCELLED: 'cancelled'
 });
 
@@ -41,6 +43,10 @@ export const ORCH_STATE = Object.freeze({
   WAITING: 'WAITING',
   BLOCKED: 'BLOCKED',
   STALE: 'STALE',
+  // Q-C: persisted while a running task waits for kill confirmation. It
+  // survives a restart; recovery settles it to CANCELLED or freezes it as
+  // BLOCKED/stop_unverified. It is intentionally NOT terminal.
+  CANCELLING: 'CANCELLING',
   COMPLETED: 'COMPLETED',
   FAILED: 'FAILED',
   CANCELLED: 'CANCELLED'
@@ -64,6 +70,10 @@ function isStale(task, now) {
 
 export function deriveState(task, now = Date.now()) {
   if (task.state === ORCH_STATE.CANCELLED) return ORCH_STATE.CANCELLED;
+  // Q-C: the persisted cancellation wins over a stale process_state until the
+  // kill is confirmed (then finish() writes CANCELLED).
+  if (task.state === ORCH_STATE.CANCELLING) return ORCH_STATE.CANCELLING;
+  if (task.process_state === PROCESS_STATE.CANCELLING) return ORCH_STATE.CANCELLING;
   if (task.process_state === PROCESS_STATE.EXITED_SUCCESS) return ORCH_STATE.COMPLETED;
   if (task.process_state === PROCESS_STATE.EXITED_FAILURE) return ORCH_STATE.FAILED;
   if (task.process_state === PROCESS_STATE.CANCELLED) return ORCH_STATE.CANCELLED;

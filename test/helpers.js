@@ -54,6 +54,13 @@ export function makeConfig(dir, overrides = {}) {
     museLeaseTtlMs: 300000,
     agentTokenTtlMs: 2 * 60 * 60 * 1000,
     executorWorkspace: dir,
+    // Phase 1.6 tests enable worktrees explicitly against a temp git repo;
+    // every other test keeps the old shared-directory behaviour.
+    taskWorktrees: false,
+    worktreeBase: dir,
+    worktreeRoot: join(dir, 'worktrees'),
+    worktreeBaseRef: 'HEAD',
+    runLeaseMs: 30_000,
     credentialDir: join(dir, 'credentials'),
     taskConfigDir: join(dir, 'task-configs'),
     mcpUrl: 'http://127.0.0.1:1/mcp',

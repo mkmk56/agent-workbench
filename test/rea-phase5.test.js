@@ -120,7 +120,7 @@ test('Phase 5 migration creates four tables, backs up first and is rerunnable', 
 
     const backupDir = join(dir, 'backups');
     const first = runMigration({ dbPath, dataDir: dir, backupDir });
-    assert.equal(first.schema_version, 9);
+    assert.equal(first.schema_version, 10);
     assert.ok(existsSync(first.backup_path), 'a pre-migration snapshot exists');
     assert.match(first.backup_path, /\.pre-rea-phase5-/);
     assert.deepEqual(first.tables, [
@@ -131,7 +131,7 @@ test('Phase 5 migration creates four tables, backs up first and is rerunnable', 
     assert.equal(first.counts.group_invites, 0);
 
     store = new Store(dbPath, dir);
-    assert.equal(store.schemaVersion(), 9);
+    assert.equal(store.schemaVersion(), 10);
     assert.equal(store.getMessage('msg-mig').body, 'old row', 'existing data survives');
     // Every time column is TEXT (ISO), matching _now().
     const info = store.db.prepare('PRAGMA table_info(join_requests)').all();
@@ -143,7 +143,7 @@ test('Phase 5 migration creates four tables, backs up first and is rerunnable', 
     store = null;
 
     const second = runMigration({ dbPath, dataDir: dir, backupDir, backup: false });
-    assert.equal(second.schema_version, 9);
+    assert.equal(second.schema_version, 10);
     assert.equal(Number(new DatabaseSync(dbPath).prepare(
       "SELECT COUNT(*) AS n FROM schema_version WHERE version = 8"
     ).get().n), 1);

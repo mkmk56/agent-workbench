@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, appendFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { RUN_ACTIVE_STATES } from './runs.js';
 
 const MESSAGE_COLUMNS = [
   'id', 'thread_id', 'from_agent', 'to_agent', 'task_id', 'reply_to', 'summary', 'files_json',
@@ -95,6 +96,18 @@ const TASK_COLUMNS = [
 ];
 
 const UPDATABLE = new Set(TASK_COLUMNS.filter((c) => c !== 'id' && c !== 'created_at'));
+
+// Phase 1.4: Run columns. A Run is one execution attempt of a Task; it owns
+// state, lease, heartbeat, workspace and outcome. Tasks keep identity/inputs.
+const RUN_COLUMNS = [
+  'run_id', 'task_id', 'agent', 'attempt', 'state', 'parent_run_id', 'session_id',
+  'cwd', 'workspace_mode', 'worktree_path', 'worktree_base_ref',
+  'idempotency_key', 'stop_unverified', 'stop_reason',
+  'lease_owner', 'lease_expires_at', 'heartbeat_at',
+  'exit_code', 'result_json', 'error',
+  'started_at', 'ended_at', 'created_at', 'updated_at'
+];
+const RUN_UPDATABLE = new Set(RUN_COLUMNS.filter((c) => c !== 'run_id' && c !== 'created_at'));
 
 const CHAT_FILE_COLUMNS = [
   'file_id', 'chat_id', 'uploader_id', 'original_name', 'stored_path', 'mime', 'size',
@@ -459,6 +472,52 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS idx_model_calls_execution ON model_calls(execution_id);
       CREATE INDEX IF NOT EXISTS idx_model_calls_task ON model_calls(task_id, created_at);
+      -- Phase 1.4: first-class Runs. One row per execution attempt. The
+      -- idempotency key makes recovery/retry incapable of creating a duplicate
+      -- attempt. run_events is the audit trail that makes every task state
+      -- change traceable to the Run transition that produced it.
+      CREATE TABLE IF NOT EXISTS runs (
+        run_id TEXT PRIMARY KEY,
+        task_id TEXT,
+        agent TEXT NOT NULL,
+        attempt INTEGER NOT NULL DEFAULT 1,
+        state TEXT NOT NULL,
+        parent_run_id TEXT,
+        session_id TEXT,
+        cwd TEXT,
+        workspace_mode TEXT,
+        worktree_path TEXT,
+        worktree_base_ref TEXT,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        stop_unverified INTEGER NOT NULL DEFAULT 0,
+        stop_reason TEXT,
+        lease_owner TEXT,
+        lease_expires_at TEXT,
+        heartbeat_at TEXT,
+        exit_code INTEGER,
+        result_json TEXT,
+        error TEXT,
+        started_at TEXT,
+        ended_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_runs_task ON runs(task_id, attempt);
+      CREATE INDEX IF NOT EXISTS idx_runs_state ON runs(state);
+      CREATE INDEX IF NOT EXISTS idx_runs_lease ON runs(lease_owner, lease_expires_at);
+      CREATE TABLE IF NOT EXISTS run_events (
+        run_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        task_id TEXT,
+        kind TEXT NOT NULL,
+        from_state TEXT,
+        to_state TEXT,
+        task_state TEXT,
+        detail_json TEXT,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (run_id, seq)
+      );
+      CREATE INDEX IF NOT EXISTS idx_run_events_task ON run_events(task_id, created_at);
       -- Formal migration ledger. Every migration stores the inverse operation
       -- so a version can be rolled back deliberately (see docs/PERF_BASELINE.md
       -- for the measurement that justified the execution tables).
@@ -903,6 +962,14 @@ export class Store {
           + 'ON wake_events(status, throttle_reason, created_at)'
         );
       });
+
+    // Phase 1.4: schema v9 -> v10. Runs and run events are created by the
+    // constructor DDL (CREATE IF NOT EXISTS); this ledger entry makes the
+    // version explicit and records the inverse. Existing task rows are not
+    // rewritten: a task without a run simply predates the run model.
+    this._migrate(10, 'phase1-run-model',
+      'DROP TABLE IF EXISTS run_events; '
+      + 'DROP TABLE IF EXISTS runs;', () => {});
   }
 
   _migrate(version, name, inverse, fn) {
@@ -995,9 +1062,100 @@ export class Store {
   }
 
   nonTerminalTasks() {
+    // Q-C: CANCELLING is now persisted, so recovery must see it too. It is
+    // still non-terminal: the next start settles it after confirming the kill.
     return this.db.prepare(
-      "SELECT * FROM tasks WHERE state IN ('PENDING','STARTING','WORKING','WAITING','BLOCKED','STALE')"
+      "SELECT * FROM tasks WHERE state IN ('PENDING','STARTING','WORKING','WAITING','CANCELLING','BLOCKED','STALE')"
     ).all();
+  }
+
+  // -------------------------------------------------------------------------
+  // Phase 1.4: Runs (execution attempts) and their event trail.
+  // -------------------------------------------------------------------------
+  insertRun(run) {
+    // Idempotency: the same key always returns the same attempt. Recovery and
+    // retry call this without first checking, so this is the duplicate guard.
+    if (run.idempotency_key) {
+      const existing = this.getRunByIdempotencyKey(run.idempotency_key);
+      if (existing) return existing;
+    }
+    const now = this._now();
+    const row = {};
+    for (const c of RUN_COLUMNS) row[c] = run[c] ?? null;
+    row.attempt = row.attempt ?? 1;
+    row.stop_unverified = row.stop_unverified ?? 0;
+    row.created_at = row.created_at || now;
+    row.updated_at = row.updated_at || now;
+    const cols = RUN_COLUMNS.join(', ');
+    const marks = RUN_COLUMNS.map(() => '?').join(', ');
+    this.db.prepare(`INSERT INTO runs (${cols}) VALUES (${marks})`)
+      .run(...RUN_COLUMNS.map((c) => row[c]));
+    return this.getRun(row.run_id);
+  }
+
+  getRun(runId) {
+    return this.db.prepare('SELECT * FROM runs WHERE run_id = ?').get(runId) ?? null;
+  }
+
+  getRunByIdempotencyKey(key) {
+    return this.db.prepare('SELECT * FROM runs WHERE idempotency_key = ?').get(key) ?? null;
+  }
+
+  getLatestRunForTask(taskId) {
+    return this.db.prepare(
+      'SELECT * FROM runs WHERE task_id = ? ORDER BY attempt DESC, created_at DESC LIMIT 1'
+    ).get(taskId) ?? null;
+  }
+
+  listRunsForTask(taskId) {
+    return this.db.prepare(
+      'SELECT * FROM runs WHERE task_id = ? ORDER BY attempt ASC, created_at ASC'
+    ).all(taskId);
+  }
+
+  updateRun(runId, patch) {
+    const keys = Object.keys(patch).filter((k) => RUN_UPDATABLE.has(k));
+    if (keys.length === 0) return this.getRun(runId);
+    const sets = keys.map((k) => `${k} = ?`).join(', ');
+    this.db.prepare(`UPDATE runs SET ${sets}, updated_at = ? WHERE run_id = ?`).run(
+      ...keys.map((k) => patch[k] ?? null),
+      this._now(),
+      runId
+    );
+    return this.getRun(runId);
+  }
+
+  appendRunEvent(runId, {
+    kind, from = null, to = null, taskState = null, detail = null, created_at = this._now()
+  }) {
+    const row = this.db.prepare('SELECT MAX(seq) AS m FROM run_events WHERE run_id = ?').get(runId);
+    const seq = Number(row?.m ?? 0) + 1;
+    const taskId = this.getRun(runId)?.task_id ?? null;
+    this.db.prepare(
+      `INSERT INTO run_events (run_id, seq, task_id, kind, from_state, to_state, task_state, detail_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      runId, seq, taskId, kind, from, to, taskState,
+      detail === null || detail === undefined ? null : JSON.stringify(detail), created_at
+    );
+    return seq;
+  }
+
+  listRunEvents(runId) {
+    return this.db.prepare(
+      'SELECT * FROM run_events WHERE run_id = ? ORDER BY seq ASC'
+    ).all(runId);
+  }
+
+  listRunEventsForTask(taskId) {
+    return this.db.prepare(
+      'SELECT * FROM run_events WHERE task_id = ? ORDER BY created_at ASC, seq ASC'
+    ).all(taskId);
+  }
+
+  nonTerminalRuns() {
+    const marks = RUN_ACTIVE_STATES.map(() => '?').join(', ');
+    return this.db.prepare(`SELECT * FROM runs WHERE state IN (${marks})`).all(...RUN_ACTIVE_STATES);
   }
 
   appendLog(taskId, stream, line, ts = this._now()) {

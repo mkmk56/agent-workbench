@@ -1,15 +1,35 @@
 import { randomUUID } from 'node:crypto';
-import { statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import crossSpawn from 'cross-spawn';
 import { BLOCKER, ORCH_STATE, PROCESS_STATE, TURN_STATE, deriveState } from './state.js';
+import { RUN_EVENT, RUN_STATE, isRunTerminal } from './runs.js';
+import {
+  createTaskWorktree, detectRepoRoot, isUnderWorktreeRoot, removeTaskWorktree
+} from './worktree.js';
 import { claudeExecutor } from './executors/claude.js';
 import { dshExecutor } from './executors/dsh.js';
-import { killTree } from './executors/process.js';
+import { killTree, terminateTree } from './executors/process.js';
 import { issueAgentToken } from './auth.js';
 import { cleanupTaskMcpConfig } from './mcp-config.js';
 
-const EXECUTORS = { claude: claudeExecutor, dsh: dshExecutor };
 const TERMINAL = new Set([ORCH_STATE.COMPLETED, ORCH_STATE.FAILED, ORCH_STATE.CANCELLED]);
+
+// Compare paths the way the filesystem does on this platform. A requested cwd
+// equal to the configured default is not "explicit"; it means "use the default
+// workspace", which Phase 1.6 turns into a per-task worktree.
+function pathKey(value) {
+  if (!value) return null;
+  try {
+    const real = realpathSync.native(String(value));
+    return process.platform === 'win32' ? real.toLowerCase() : real;
+  } catch {
+    const abs = resolve(String(value));
+    return process.platform === 'win32' ? abs.toLowerCase() : abs;
+  }
+}
+
+const EXECUTORS = { claude: claudeExecutor, dsh: dshExecutor };
 
 function summaryText(value, max = 300) {
   const text = String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -29,6 +49,12 @@ export class Scheduler {
     this.pumping = false;
     this.versionCache = null;
     this.sweepTimer = null;
+    // Phase 1.4: identity for Run leases. A Run whose lease_owner is not this
+    // instance belongs to a dead engine and is recovered as INTERRUPTED.
+    this.instanceId = randomUUID();
+    // Recovery of persisted CANCELLING tasks is asynchronous (it verifies the
+    // kill). reconcile() stays synchronous; tests can await this promise.
+    this._recovery = Promise.resolve();
     // Phase 3 WakeService. Optional so scheduler-only tests keep working; when
     // present it is told about every terminal state of a tracked wake task.
     this.wake = null;
@@ -46,15 +72,11 @@ export class Scheduler {
     if (!executor) throw new Error(`unknown agent: ${agent}`);
     if (typeof prompt !== 'string' || prompt.length === 0) throw new Error('prompt must be a non-empty string');
 
-    // Executors default to a workspace outside the repository. The old default
-    // (repo root) contained workbench.env and made the master token readable.
-    const dir = cwd || this.config.executorWorkspace || this.config.root;
-    try {
-      if (!statSync(dir).isDirectory()) throw new Error('not a directory');
-    } catch {
-      throw new Error(`cwd does not exist or is not a directory: ${dir}`);
-    }
+    const id = randomUUID();
+    const now = this._now();
 
+    // Validate the session before touching the filesystem: a bad session id
+    // must not leave an allocated worktree behind.
     let resume = false;
     let sessionIdFinal = sessionId || null;
     if (sessionIdFinal) {
@@ -67,8 +89,19 @@ export class Scheduler {
     }
     this.store.ensureSession(sessionIdFinal, agent);
 
-    const id = randomUUID();
-    const now = this._now();
+    // Phase 1.6: choose the workspace before writing the task row, because cwd
+    // is part of the row. Default callers (no cwd, or the configured default
+    // workspace) get a per-task worktree; an explicit non-default cwd is
+    // honoured. Worktree failure falls back to the shared workspace.
+    const workspace = this._allocateWorkspace({ taskId: id, requestedCwd: cwd });
+    const dir = workspace.cwd;
+    try {
+      if (!statSync(dir).isDirectory()) throw new Error('not a directory');
+    } catch {
+      if (workspace.mode === 'worktree') this._removeWorktreePath(workspace.worktreePath);
+      throw new Error(`cwd does not exist or is not a directory: ${dir}`);
+    }
+
     const timeout = Math.max(1000, Number(timeoutMs) || this.config.taskTimeoutMs);
     const task = {
       id,
@@ -93,23 +126,54 @@ export class Scheduler {
       resume: resume ? 1 : 0,
       model: model || null
     };
-    this.store.insertTask(task);
-    this.store.setTaskThread(id, threadId || id, originMessageId || null);
-    // P1-5: one execution row per run, written at creation with the provider
-    // and model we can already prove. Claude's stream-json result later fills
-    // the token/cost/latency columns; dsh reports usage from its ledger or
-    // stays explicitly 'unknown'.
-    this.store.insertExecution({
-      execution_id: id,
-      task_id: id,
-      agent,
-      provider: this._providerFor(agent),
-      model: model || this._defaultModelFor(agent),
-      session_id: sessionIdFinal,
-      usage_source: 'pending',
-      created_at: now,
-      updated_at: now
-    });
+    let run;
+    try {
+      this.store.insertTask(task);
+      this.store.setTaskThread(id, threadId || id, originMessageId || null);
+      // P1-5: one execution row per run, written at creation with the provider
+      // and model we can already prove. Claude's stream-json result later fills
+      // the token/cost/latency columns; dsh reports usage from its ledger or
+      // stays explicitly 'unknown'.
+      this.store.insertExecution({
+        execution_id: id,
+        task_id: id,
+        agent,
+        provider: this._providerFor(agent),
+        model: model || this._defaultModelFor(agent),
+        session_id: sessionIdFinal,
+        usage_source: 'pending',
+        created_at: now,
+        updated_at: now
+      });
+      // Phase 1.4: one Run per attempt. The idempotency key is deterministic,
+      // so a recovery/retry path cannot create a second attempt for a task that
+      // was already queued.
+      run = this.store.insertRun({
+        run_id: randomUUID(),
+        task_id: id,
+        agent,
+        attempt: 1,
+        state: RUN_STATE.QUEUED,
+        session_id: sessionIdFinal,
+        cwd: dir,
+        workspace_mode: workspace.mode,
+        worktree_path: workspace.worktreePath ?? null,
+        worktree_base_ref: workspace.baseRef ?? null,
+        idempotency_key: `task:${id}:attempt:1`,
+        created_at: now,
+        updated_at: now
+      });
+      this.store.appendRunEvent(run.run_id, {
+        kind: RUN_EVENT.CREATED,
+        to: RUN_STATE.QUEUED,
+        taskState: ORCH_STATE.PENDING,
+        detail: { workspace_mode: workspace.mode, cwd: dir }
+      });
+    } catch (error) {
+      if (workspace.mode === 'worktree') this._removeWorktreePath(workspace.worktreePath);
+      throw error;
+    }
+
     // A chat sub-task keeps its own thread but is linked to the group chat, so
     // its conclusion can be stamped back into that chat.
     if (chatId) {
@@ -126,10 +190,78 @@ export class Scheduler {
       });
     }
     this.store.appendLog(id, 'system',
-      `queued agent=${agent} cwd=${dir} thread=${threadId || id}${chatId ? ` chat=${chatId}` : ''}`);
+      `queued agent=${agent} run=${run?.run_id ?? 'none'} workspace=${workspace.mode} `
+      + `cwd=${dir} thread=${threadId || id}${chatId ? ` chat=${chatId}` : ''}`);
+    if (workspace.error) {
+      this.store.appendLog(id, 'system',
+        `worktree unavailable (${workspace.error}); using shared workspace ${dir}`);
+    }
     this.queue.push(id);
     this.pump();
-    return { task_id: id, session_id: sessionIdFinal, status: ORCH_STATE.PENDING };
+    return {
+      task_id: id,
+      session_id: sessionIdFinal,
+      status: ORCH_STATE.PENDING,
+      run_id: run?.run_id ?? null,
+      workspace: workspace.mode,
+      cwd: dir
+    };
+  }
+
+  // Phase 1.6 (Q4=C, first step). `cwd` is explicit only when it differs from
+  // the configured default workspace; internal callers pass the default, so
+  // chat/wake/tool tasks all receive an isolated worktree.
+  _allocateWorkspace({ taskId, requestedCwd }) {
+    const fallback = requestedCwd || this.config.executorWorkspace || this.config.root;
+    if (this.config.taskWorktrees === false) {
+      return { cwd: fallback, mode: requestedCwd ? 'explicit' : 'shared' };
+    }
+    const defaults = new Set(
+      [this.config.executorWorkspace, this.config.root].filter(Boolean).map((p) => pathKey(p))
+    );
+    if (requestedCwd && !defaults.has(pathKey(requestedCwd))) {
+      return { cwd: requestedCwd, mode: 'explicit' };
+    }
+    const base = this.config.worktreeBase || this.config.root;
+    const repoRoot = detectRepoRoot(base);
+    if (!repoRoot) {
+      return { cwd: fallback, mode: 'shared', error: `not a git repository: ${base}` };
+    }
+    const worktreeRoot = this.config.worktreeRoot || join(this.config.dataDir, 'worktrees');
+    const created = createTaskWorktree({
+      repoRoot,
+      worktreeRoot,
+      taskId,
+      baseRef: this.config.worktreeBaseRef || 'HEAD'
+    });
+    if (!created.ok) return { cwd: fallback, mode: 'shared', error: created.error };
+    return {
+      cwd: created.path,
+      mode: 'worktree',
+      worktreePath: created.path,
+      baseRef: created.base_ref,
+      repoRoot
+    };
+  }
+
+  _isTaskWorktree(cwd) {
+    return isUnderWorktreeRoot(cwd, this.config.worktreeRoot);
+  }
+
+  // A follow-up task must not inherit the previous task's (now deleted)
+  // worktree. Returning undefined tells createTask to allocate a fresh one.
+  resolveFollowupCwd(task) {
+    if (!task?.cwd) return undefined;
+    if (this._isTaskWorktree(task.cwd)) return undefined;
+    return task.cwd;
+  }
+
+  _removeWorktreePath(worktreePath) {
+    if (!worktreePath) return null;
+    return removeTaskWorktree({
+      repoRoot: this.config.worktreeBase || this.config.root,
+      worktreePath
+    });
   }
 
   // Provider/model known at task creation. Claude's env tells us the gateway
@@ -189,10 +321,15 @@ export class Scheduler {
   }
 
   launch(task) {
+    const run = this.store.getLatestRunForTask(task.id);
     const entry = {
       taskId: task.id,
       agent: task.agent,
       sessionId: task.session_id,
+      // Phase 1.4: the Run this entry executes. Legacy tasks (seeded tests,
+      // pre-v10 rows) have no run; every run helper is a no-op for them.
+      runId: run?.run_id ?? null,
+      worktreePath: run?.worktree_path ?? null,
       startedAt: Date.now(),
       // lastOutputAt is heartbeat bookkeeping; lastRealOutputAt is the only
       // source of truth for "silent for 15 minutes" (the wake watchdog).
@@ -203,6 +340,7 @@ export class Scheduler {
       cancel: null,
       result: null,
       cancelled: false,
+      timedOut: false,
       finished: false
     };
     this.running.set(task.id, entry);
@@ -223,6 +361,7 @@ export class Scheduler {
       turn_state: TURN_STATE.STARTING,
       last_activity_at: this._now()
     });
+    this._transitionRun(entry, RUN_STATE.STARTING, { taskState: ORCH_STATE.STARTING });
     this.store.appendLog(task.id, 'system', `starting ${task.agent}`);
 
     const ctx = {
@@ -316,6 +455,11 @@ export class Scheduler {
         pid: started.pid ?? null,
         last_activity_at: this._now()
       });
+      this._transitionRun(entry, RUN_STATE.RUNNING, {
+        taskState: ORCH_STATE.WORKING,
+        detail: { pid: started.pid ?? null, auth: tokenKind }
+      });
+      this._heartbeatRun(entry);
       this.store.appendLog(task.id, 'system',
         `running pid=${started.pid ?? 'unknown'} auth=${tokenKind}`);
     } catch (error) {
@@ -328,12 +472,18 @@ export class Scheduler {
       if (entry.finished) return;
       this.store.appendLog(task.id, 'system', `timeout after ${task.timeout_ms} ms`);
       entry.cancelled = true;
+      // The task has no TIMED_OUT state; the Run does. This is the clearest
+      // case of "Run outcome is richer than the task projection".
+      entry.timedOut = true;
       try { entry.cancel?.(); } catch { /* ignore */ }
       this.finish(entry, { code: null, signal: null }, ORCH_STATE.FAILED, 'tooling');
     }, task.timeout_ms);
 
     entry.heartbeatTimer = setInterval(() => {
       if (entry.finished) return;
+      // Lease renewal is independent of output: it proves this engine still
+      // owns the Run, not that the agent is productive.
+      this._heartbeatRun(entry);
       if (Date.now() - entry.lastOutputAt >= this.config.heartbeatMs) {
         this.store.appendLog(task.id, 'system', 'heartbeat: no output');
         // Heartbeat cadence only. Advancing lastRealOutputAt here is what made
@@ -342,6 +492,106 @@ export class Scheduler {
         entry.lastOutputAt = Date.now();
       }
     }, this.config.heartbeatMs);
+  }
+
+  // ---------------------------------------------------------------------------
+// Phase 1.4 Run helpers. Every helper is a no-op for legacy tasks with no Run.
+// ---------------------------------------------------------------------------
+  _transitionRun(entry, to, { taskState = null, detail = null } = {}) {
+    if (!entry.runId) return;
+    try {
+      const current = this.store.getRun(entry.runId);
+      if (!current) return;
+      const patch = { state: to };
+      if (to === RUN_STATE.RUNNING && !current.started_at) patch.started_at = this._now();
+      this.store.updateRun(entry.runId, patch);
+      this.store.appendRunEvent(entry.runId, {
+        kind: RUN_EVENT.STATE,
+        from: current.state,
+        to,
+        taskState,
+        detail
+      });
+    } catch (error) {
+      try {
+        this.store.appendLog(entry.taskId, 'system', `run transition ${to} failed: ${error.message}`);
+      } catch { /* store may be the failing component */ }
+    }
+  }
+
+  _runEvent(entry, { kind, from = null, to = null, taskState = null, detail = null }) {
+    if (!entry.runId) return;
+    try {
+      this.store.appendRunEvent(entry.runId, { kind, from, to, taskState, detail });
+    } catch (error) {
+      try {
+        this.store.appendLog(entry.taskId, 'system', `run event ${kind} failed: ${error.message}`);
+      } catch { /* ignore */ }
+    }
+  }
+
+  _heartbeatRun(entry) {
+    if (!entry.runId) return;
+    try {
+      const leaseMs = Math.max(5_000, Number(this.config.runLeaseMs) || 30_000);
+      const now = Date.now();
+      this.store.updateRun(entry.runId, {
+        heartbeat_at: new Date(now).toISOString(),
+        lease_owner: this.instanceId,
+        lease_expires_at: new Date(now + leaseMs).toISOString()
+      });
+    } catch (error) {
+      try {
+        this.store.appendLog(entry.taskId, 'system', `run heartbeat failed: ${error.message}`);
+      } catch { /* ignore */ }
+    }
+  }
+
+  _finishRun(entry, state, { exitCode = null, summary = null, error = null } = {}) {
+    if (!entry.runId) return;
+    try {
+      const current = this.store.getRun(entry.runId);
+      this.store.updateRun(entry.runId, {
+        state,
+        exit_code: exitCode,
+        result_json: summary ? JSON.stringify({ summary }) : null,
+        error,
+        ended_at: this._now(),
+        lease_owner: null,
+        lease_expires_at: null
+      });
+      this.store.appendRunEvent(entry.runId, {
+        kind: RUN_EVENT.STATE,
+        from: current?.state ?? null,
+        to: state,
+        taskState: this.store.getTask(entry.taskId)?.state ?? null,
+        detail: { exit_code: exitCode, summary: summaryText(summary, 200) }
+      });
+    } catch (error) {
+      try {
+        this.store.appendLog(entry.taskId, 'system', `run finalize failed: ${error.message}`);
+      } catch { /* ignore */ }
+    }
+  }
+
+  // Remove the task worktree once its process is confirmed gone. A frozen
+  // stop_unverified run keeps its worktree: the child may still be using it.
+  _cleanupWorktree(entry) {
+    if (!entry.worktreePath) return;
+    const worktreePath = entry.worktreePath;
+    entry.worktreePath = null;
+    const result = this._removeWorktreePath(worktreePath) || { ok: true };
+    try {
+      this.store.appendLog(entry.taskId, 'system', result.ok
+        ? `worktree cleaned (${result.method ?? 'removed'})`
+        : `worktree cleanup failed: ${result.error}`);
+    } catch { /* ignore */ }
+    if (result.ok) {
+      this._runEvent(entry, {
+        kind: RUN_EVENT.WORKSPACE,
+        detail: { worktree_path: worktreePath, cleaned: true, method: result.method ?? null }
+      });
+    }
   }
 
   // R1: launch() failed before it could hand the entry to finish(). Release
@@ -454,7 +704,30 @@ export class Scheduler {
     });
     this._recordExecutionMetrics(task, entry, summary);
     if (summary) this.store.appendSessionMessage(entry.sessionId, 'assistant', summary);
-    this.store.appendLog(task.id, 'system', `finished state=${state} exit=${info?.code ?? 'n/a'}`);
+
+    // Phase 1.4: record the Run outcome separately from the task projection.
+    // A timeout is TIMED_OUT on the Run even though the task only has FAILED.
+    let runState;
+    if (entry.timedOut) runState = RUN_STATE.TIMED_OUT;
+    else if (state === ORCH_STATE.COMPLETED) runState = RUN_STATE.SUCCEEDED;
+    else if (state === ORCH_STATE.CANCELLED) runState = RUN_STATE.CANCELLED;
+    else runState = RUN_STATE.FAILED;
+    if (state === ORCH_STATE.CANCELLED && entry.runId) {
+      try { this.store.updateRun(entry.runId, { stop_unverified: 0, stop_reason: null }); } catch { /* ignore */ }
+    }
+    this._finishRun(entry, runState, {
+      exitCode: info?.code ?? null,
+      summary,
+      error: runState === RUN_STATE.SUCCEEDED || runState === RUN_STATE.CANCELLED
+        ? null
+        : (info?.error?.message || (entry.result?.isError ? 'result is_error' : (blocker ?? 'failed')))
+    });
+    // The process is confirmed gone on every path that reaches finish(), so
+    // the per-task worktree can be removed. stop_unverified never gets here.
+    this._cleanupWorktree(entry);
+
+    this.store.appendLog(task.id, 'system',
+      `finished state=${state} run=${runState} exit=${info?.code ?? 'n/a'}`);
     this.pump();
     try {
       this.messages?.onTaskFinished(task.id);
@@ -550,6 +823,9 @@ export class Scheduler {
         blocker: null
       });
       this.store.appendLog(taskId, 'system', 'cancelled while queued');
+      // Phase 1.4: the Run reaches a terminal state here too; no process was
+      // ever started, so its worktree can be removed immediately.
+      this._cancelQueuedRun(taskId, 'cancelled while queued');
       // R3: this path never reaches finish(), so the message layer must be
       // told explicitly. Otherwise the origin message and its chat_deliveries
       // stay "delivered" forever: the UI claims the agent got the message and
@@ -569,6 +845,21 @@ export class Scheduler {
       // R4 (Q2=C): return "cancelling", not a terminal state. The task only
       // becomes CANCELLED after the executor confirms the process is gone.
       entry.cancelled = true;
+      // Q-C: persist CANCELLING. Before this change it was only an API return
+      // value, so a restart rewrote the row to FAILED and the operator lost
+      // the fact that a kill was already in flight. It stays non-terminal;
+      // recovery settles it to CANCELLED or freezes it as stop_unverified.
+      this.store.updateTask(taskId, {
+        state: ORCH_STATE.CANCELLING,
+        process_state: PROCESS_STATE.CANCELLING,
+        last_activity_at: this._now()
+      });
+      this._runEvent(entry, {
+        kind: RUN_EVENT.CANCEL_REQUESTED,
+        from: RUN_STATE.RUNNING,
+        to: RUN_STATE.RUNNING,
+        taskState: ORCH_STATE.CANCELLING
+      });
       this.store.appendLog(taskId, 'system',
         'cancel requested; waiting for process exit confirmation');
       // R4: the confirmation loop is async and fire-and-forget. If the store
@@ -588,10 +879,44 @@ export class Scheduler {
       state: ORCH_STATE.CANCELLED,
       process_state: PROCESS_STATE.CANCELLED
     });
+    this._cancelQueuedRun(taskId, 'cancelled before dispatch');
     this._failTaskDeliveries(taskId, 'task cancelled before dispatch');
     this._notifyTaskFinished(taskId);
     this._notifyWakeTerminal(taskId, ORCH_STATE.CANCELLED);
     return { task_id: taskId, status: ORCH_STATE.CANCELLED };
+  }
+
+  // Phase 1.4: terminal Run bookkeeping for a task that never started. Also
+// removes the per-task worktree, which no process ever used.
+  _cancelQueuedRun(taskId, reason) {
+    try {
+      const run = this.store.getLatestRunForTask(taskId);
+      if (!run || isRunTerminal(run.state)) return;
+      this.store.updateRun(run.run_id, {
+        state: RUN_STATE.CANCELLED,
+        ended_at: this._now(),
+        lease_owner: null,
+        lease_expires_at: null,
+        error: reason
+      });
+      this.store.appendRunEvent(run.run_id, {
+        kind: RUN_EVENT.STATE,
+        from: run.state,
+        to: RUN_STATE.CANCELLED,
+        taskState: ORCH_STATE.CANCELLED,
+        detail: { reason }
+      });
+      if (run.worktree_path) {
+        const result = this._removeWorktreePath(run.worktree_path) || { ok: true };
+        this.store.appendLog(taskId, 'system', result.ok
+          ? `worktree cleaned (${result.method ?? 'removed'})`
+          : `worktree cleanup failed: ${result.error}`);
+      }
+    } catch (error) {
+      try {
+        this.store.appendLog(taskId, 'system', `run cancel finalize failed: ${error.message}`);
+      } catch { /* ignore */ }
+    }
   }
 
   // R3: the dispatch row for a cancelled task must not keep claiming the agent
@@ -661,8 +986,51 @@ export class Scheduler {
         turn_state: TURN_STATE.BLOCKED,
         last_activity_at: this._now()
       });
+      // Phase 1.4: stop_unverified is a flag on the Run, not a Run state. The
+      // lease is released so a later engine start does not mistake the frozen
+      // run for an active one; recovery preserves it instead of failing it.
+      if (entry.runId) {
+        this.store.updateRun(entry.runId, {
+          stop_unverified: 1,
+          stop_reason: 'kill could not be confirmed',
+          lease_owner: null,
+          lease_expires_at: null,
+          heartbeat_at: this._now()
+        });
+        this.store.appendRunEvent(entry.runId, {
+          kind: RUN_EVENT.STOP_UNVERIFIED,
+          from: RUN_STATE.RUNNING,
+          to: RUN_STATE.RUNNING,
+          taskState: ORCH_STATE.BLOCKED,
+          detail: { reason: 'kill could not be confirmed' }
+        });
+      }
     } catch (error) {
       try { this.store.appendLog(taskId, 'system', `stop unverified record failed: ${error.message}`); } catch { /* ignore */ }
+    }
+    // Q-B: the origin message must say "conclusion not delivered" immediately.
+    // This run is frozen, so it will never reach onTaskFinished() on its own;
+    // leaving the origin "delivered" is exactly the silent-success the audit
+    // flagged. Q13 wants the failure visible where the operator looks.
+    this._markOriginUnreported(taskId, '停止未确认 (stop_unverified)');
+  }
+
+  _markOriginUnreported(taskId, reason) {
+    try {
+      const link = this.store.getTaskThread(taskId);
+      const originId = link?.origin_message_id;
+      if (!originId) return;
+      const origin = this.store.getMessage(originId);
+      if (!origin || origin.status === 'answered') return;
+      this.store.updateMessage(originId, {
+        status: 'failed',
+        error: `结论未送达：${reason}`
+      });
+      this.store.appendLog(taskId, 'system', `origin message ${originId} marked 结论未送达`);
+    } catch (error) {
+      try {
+        this.store.appendLog(taskId, 'system', `origin unreported mark failed: ${error.message}`);
+      } catch { /* ignore */ }
     }
   }
 
@@ -695,6 +1063,7 @@ export class Scheduler {
     const thread = this.store.getThreadForTask(task.id);
     const approval = this.approvals?.describeForTask(task.id) ?? null;
     const execution = this.store.getExecutionForTask?.(task.id) ?? null;
+    const run = this.store.getLatestRunForTask?.(task.id) ?? null;
     return {
       task_id: task.id,
       session_id: task.session_id,
@@ -727,6 +1096,21 @@ export class Scheduler {
         enabled: Boolean(this.config.agentApprovalGate)
       },
       approval,
+      // Phase 1.4: the execution attempt behind this state. Task state is a
+      // projection; the Run carries the workspace, lease and richer outcome
+      // (for example TIMED_OUT while the task only has FAILED).
+      run: run ? {
+        run_id: run.run_id,
+        state: run.state,
+        attempt: run.attempt,
+        workspace_mode: run.workspace_mode ?? null,
+        worktree_path: run.worktree_path ?? null,
+        stop_unverified: Boolean(run.stop_unverified),
+        lease_expires_at: run.lease_expires_at ?? null,
+        started_at: run.started_at ?? null,
+        ended_at: run.ended_at ?? null,
+        error: run.error ?? null
+      } : null,
       execution: execution ? {
         execution_id: execution.execution_id,
         provider: execution.provider ?? null,
@@ -770,7 +1154,12 @@ export class Scheduler {
       deliveries_failed: [],
       replayed: { legacy: 0, chat: 0 },
       agents: null,
-      sweep_interval_ms: null
+      sweep_interval_ms: null,
+      // Phase 1.4 / Q-C recovery accounting.
+      interrupted_runs: [],
+      frozen_runs: [],
+      frozen_tasks: [],
+      cancelling_tasks: []
     };
 
     // P1-1 also covers the REA Phase 2 tables: built-in identities, canonical
@@ -785,7 +1174,24 @@ export class Scheduler {
       }
     }
 
+    // Runs first: an interrupted Run is the evidence for the task failure that
+    // follows. A stop_unverified Run is frozen, not interrupted.
+    this._reconcileRuns(reason, summary);
+
     for (const task of this.store.nonTerminalTasks()) {
+      if (task.blocker === BLOCKER.STOP_UNVERIFIED) {
+        summary.frozen_tasks.push(task.id);
+        this.store.appendLog(task.id, 'system',
+          `reconcile(${reason}): stop_unverified run stays frozen; no automatic retry`);
+        continue;
+      }
+      if (task.state === ORCH_STATE.CANCELLING || task.process_state === PROCESS_STATE.CANCELLING) {
+        // Q-C: the operator already asked to cancel. Do not rewrite this to
+        // FAILED; settle it only after the kill is confirmed.
+        summary.cancelling_tasks.push(task.id);
+        this._recoverPersistedCancellation(task, reason);
+        continue;
+      }
       this._markTaskFailed(task, reason, summary);
     }
 
@@ -804,12 +1210,178 @@ export class Scheduler {
       `reconcile(${reason}): failed_tasks=${summary.failed_tasks.length}`
       + ` origin_messages_failed=${summary.origin_messages_failed.length}`
       + ` deliveries_failed=${summary.deliveries_failed.length}`
+      + ` interrupted_runs=${summary.interrupted_runs.length}`
+      + ` frozen_runs=${summary.frozen_runs.length}`
+      + ` cancelling_tasks=${summary.cancelling_tasks.length}`
       + ` replayed_legacy=${summary.replayed.legacy} replayed_chat=${summary.replayed.chat}`
       + ` agents_builtins=${summary.agents?.builtins_inserted ?? 0}`
       + ` agents_members=${summary.agents?.memberships_inserted ?? 0}`
       + ` agents_cursors=${summary.agents?.cursors_inserted ?? 0}`
     );
     return summary;
+  }
+
+  // Phase 1.4 recovery. A Run is recoverable by this engine only if it holds
+  // this instance's lease. Every other non-terminal Run belongs to a dead
+  // process: it becomes INTERRUPTED and is never re-executed (the task is
+  // failed by the caller; the idempotency key blocks a duplicate attempt).
+  _reconcileRuns(reason, summary) {
+    let runs;
+    try {
+      runs = this.store.nonTerminalRuns();
+    } catch (error) {
+      console.error(`reconcile: run listing failed: ${error.message}`);
+      return;
+    }
+    for (const run of runs) {
+      if (run.lease_owner === this.instanceId) continue;
+      const task = this.store.getTask(run.task_id);
+      const frozen = Number(run.stop_unverified) === 1
+        || task?.blocker === BLOCKER.STOP_UNVERIFIED;
+      const cancelling = task?.state === ORCH_STATE.CANCELLING
+        || task?.process_state === PROCESS_STATE.CANCELLING;
+      try {
+        if (cancelling) {
+          // Q-C: the operator already asked to stop this run. Leave the Run
+          // non-terminal so _recoverPersistedCancellation can settle it to
+          // CANCELLED (or freeze it) after verifying the kill.
+          this.store.updateRun(run.run_id, { lease_owner: null, lease_expires_at: null });
+          this.store.appendRunEvent(run.run_id, {
+            kind: RUN_EVENT.RECOVERED,
+            from: run.state,
+            to: run.state,
+            taskState: ORCH_STATE.CANCELLING,
+            detail: { pending_cancellation: true, reason }
+          });
+          continue;
+        }
+        if (frozen) {
+          this.store.updateRun(run.run_id, { lease_owner: null, lease_expires_at: null });
+          this.store.appendRunEvent(run.run_id, {
+            kind: RUN_EVENT.RECOVERED,
+            from: run.state,
+            to: run.state,
+            taskState: task?.state ?? null,
+            detail: { frozen: true, reason: 'stop_unverified' }
+          });
+          summary.frozen_runs.push(run.run_id);
+          continue;
+        }
+        this.store.updateRun(run.run_id, {
+          state: RUN_STATE.INTERRUPTED,
+          lease_owner: null,
+          lease_expires_at: null,
+          ended_at: this._now(),
+          error: `engine restart: ${reason}`
+        });
+        this.store.appendRunEvent(run.run_id, {
+          kind: RUN_EVENT.RECOVERED,
+          from: run.state,
+          to: RUN_STATE.INTERRUPTED,
+          taskState: task?.state ?? null,
+          detail: { reason }
+        });
+        summary.interrupted_runs.push(run.run_id);
+        if (run.worktree_path) this._cleanupOrphanWorktree(run, reason);
+      } catch (error) {
+        console.error(`reconcile: run ${run.run_id} recovery failed: ${error.message}`);
+      }
+    }
+  }
+
+  _cleanupOrphanWorktree(run, reason) {
+    const result = this._removeWorktreePath(run.worktree_path) || { ok: true };
+    try {
+      this.store.appendLog(run.task_id, 'system', result.ok
+        ? `worktree cleaned after ${reason} (${result.method ?? 'removed'})`
+        : `worktree cleanup failed: ${result.error}`);
+    } catch { /* ignore */ }
+  }
+
+  // Q-C: a CANCELLING task was persisted before the restart. Keep that state
+  // until the kill is confirmed, then settle CANCELLED; if confirmation fails,
+  // freeze it exactly like an in-process unverified stop.
+  _recoverPersistedCancellation(task, reason) {
+    const settle = async () => {
+      let result;
+      try {
+        result = await terminateTree(task.pid);
+      } catch (error) {
+        result = { ok: false, reason: error.message };
+      }
+      const run = this.store.getLatestRunForTask(task.id);
+      if (result?.ok) {
+        this.store.updateTask(task.id, {
+          state: ORCH_STATE.CANCELLED,
+          process_state: PROCESS_STATE.CANCELLED,
+          turn_state: TURN_STATE.NONE,
+          blocker: null,
+          last_activity_at: this._now()
+        });
+        this.store.appendLog(task.id, 'system',
+          `reconcile(${reason}): persisted cancellation settled (${result.method ?? 'kill'})`);
+        if (run && !isRunTerminal(run.state)) {
+          this.store.updateRun(run.run_id, {
+            state: RUN_STATE.CANCELLED,
+            ended_at: this._now(),
+            lease_owner: null,
+            lease_expires_at: null,
+            stop_unverified: 0,
+            stop_reason: null,
+            error: `cancelled before ${reason}`
+          });
+          this.store.appendRunEvent(run.run_id, {
+            kind: RUN_EVENT.RECOVERED,
+            from: run.state,
+            to: RUN_STATE.CANCELLED,
+            taskState: ORCH_STATE.CANCELLED,
+            detail: { reason, method: result.method ?? null }
+          });
+        }
+        if (run?.worktree_path) this._cleanupOrphanWorktree(run, reason);
+        this._notifyTaskFinished(task.id);
+        this._notifyWakeTerminal(task.id, ORCH_STATE.CANCELLED);
+      } else {
+        this.store.updateTask(task.id, {
+          state: ORCH_STATE.BLOCKED,
+          blocker: BLOCKER.STOP_UNVERIFIED,
+          turn_state: TURN_STATE.BLOCKED,
+          last_activity_at: this._now()
+        });
+        this.store.appendLog(task.id, 'system',
+          `reconcile(${reason}): persisted cancellation unconfirmed (${result?.reason ?? 'unknown'}); frozen stop_unverified`);
+        if (run) {
+          this.store.updateRun(run.run_id, {
+            stop_unverified: 1,
+            stop_reason: 'persisted cancellation could not be confirmed',
+            lease_owner: null,
+            lease_expires_at: null
+          });
+          this.store.appendRunEvent(run.run_id, {
+            kind: RUN_EVENT.STOP_UNVERIFIED,
+            from: run.state,
+            to: run.state,
+            taskState: ORCH_STATE.BLOCKED,
+            detail: { reason: result?.reason ?? 'unconfirmed' }
+          });
+        }
+        this._markOriginUnreported(task.id, '停止未确认 (stop_unverified)');
+      }
+      this.pump();
+    };
+    this._recovery = this._recovery
+      .then(settle)
+      .catch((error) => {
+        try {
+          this.store.appendLog(task.id, 'system',
+            `reconcile cancellation settlement failed: ${error.message}`);
+        } catch { /* ignore */ }
+      });
+  }
+
+  // Await the asynchronous part of reconcile() in tests/tools.
+  recoverySettled() {
+    return this._recovery;
   }
 
   _markTaskFailed(task, reason, summary) {
@@ -826,6 +1398,30 @@ export class Scheduler {
       blocker: 'tooling',
       exit_code: null
     });
+    // The Run that owned this task died with the engine. Record it as
+    // INTERRUPTED; this is the audit evidence for the task failure below.
+    try {
+      const run = this.store.getLatestRunForTask(task.id);
+      if (run && !isRunTerminal(run.state)) {
+        this.store.updateRun(run.run_id, {
+          state: RUN_STATE.INTERRUPTED,
+          lease_owner: null,
+          lease_expires_at: null,
+          ended_at: this._now(),
+          error: `engine restart: ${reason}`
+        });
+        this.store.appendRunEvent(run.run_id, {
+          kind: RUN_EVENT.RECOVERED,
+          from: run.state,
+          to: RUN_STATE.INTERRUPTED,
+          taskState: ORCH_STATE.FAILED,
+          detail: { reason }
+        });
+        if (run.worktree_path) this._cleanupOrphanWorktree(run, reason);
+      }
+    } catch (error) {
+      console.error(`reconcile: run finalize for ${task.id} failed: ${error.message}`);
+    }
     this.store.appendLog(task.id, 'system', `reconciled after ${reason}; marked FAILED`);
 
     // The originating message cannot be considered delivered: the task died
@@ -958,21 +1554,38 @@ export class Scheduler {
     this._stopSweep();
     const summary = {
       reason, failed_tasks: [], origin_messages_failed: [], deliveries_failed: [],
-      replayed: { legacy: 0, chat: 0 }
+      replayed: { legacy: 0, chat: 0 }, frozen_tasks: [], cancelling_tasks: []
     };
     const inflight = [
       ...this.running.values(),
-      ...[...new Set(this.queue)].map((taskId) => ({ taskId, cancel: null, timeoutTimer: null, heartbeatTimer: null }))
+      ...[...new Set(this.queue)].map((taskId) => ({ taskId, cancel: null, timeoutTimer: null, heartbeatTimer: null, runId: null }))
     ];
     for (const entry of inflight) {
       entry.cancelled = true;
-      // Prevent a late child-exit callback from overwriting the FAILED state
-      // we are about to write.
+      // Prevent a late child-exit callback from overwriting the state we are
+      // about to write.
       entry.finished = true;
       clearTimeout(entry.timeoutTimer);
       clearInterval(entry.heartbeatTimer);
       try { entry.cancel?.(); } catch { /* ignore */ }
       const task = this.store.getTask(entry.taskId);
+      if (task?.blocker === BLOCKER.STOP_UNVERIFIED) {
+        // A frozen run is not a normal shutdown casualty: keep it frozen so the
+        // next start can retry the kill instead of auto-retrying the task.
+        summary.frozen_tasks.push(task.id);
+        this.store.appendLog(task.id, 'system',
+          `shutdown(${reason}): stop_unverified run left frozen`);
+        cleanupTaskMcpConfig(this.config, entry.taskId);
+        continue;
+      }
+      if (task && (task.state === ORCH_STATE.CANCELLING || task.process_state === PROCESS_STATE.CANCELLING)) {
+        // Q-C: a cancellation already in flight must survive the restart.
+        summary.cancelling_tasks.push(task.id);
+        this.store.appendLog(task.id, 'system',
+          `shutdown(${reason}): cancellation still pending; CANCELLING preserved for recovery`);
+        cleanupTaskMcpConfig(this.config, entry.taskId);
+        continue;
+      }
       if (task && !TERMINAL.has(task.state)) {
         this._markTaskFailed(task, reason, summary);
       }
@@ -984,6 +1597,8 @@ export class Scheduler {
       `shutdown reconcile(${reason}): failed_tasks=${summary.failed_tasks.length}`
       + ` origin_messages_failed=${summary.origin_messages_failed.length}`
       + ` deliveries_failed=${summary.deliveries_failed.length}`
+      + ` frozen_tasks=${summary.frozen_tasks.length}`
+      + ` cancelling_tasks=${summary.cancelling_tasks.length}`
     );
     return summary;
   }
