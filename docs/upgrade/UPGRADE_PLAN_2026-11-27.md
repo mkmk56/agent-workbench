@@ -465,3 +465,9 @@
 ---
 
 *定稿结束。定稿已入库 `docs/upgrade/UPGRADE_PLAN_2026-11-27.md`，Phase 1 P0（1.1/1.2/1.3）已派 Claude 执行，dsh 随后交叉评审。*
+
+## 附：2026-11-27 补充决策（dsh 交叉评审后）
+- Q-D（冻结占槽）：接受。stop_unverified 冻结保留槽位；maxParallel=1 时一个未确认停止会拖住整个队列，直到子进程自行退出或重试取消成功。接受这一 Q2=C 代价。
+- Q-A（1.5 收口前置）：要。dsh 结构化结果（计划 1.5）作为 Phase 1 收口的前置条件。
+- Q-B（冻结标结论未送达）：要。stop_unverified 冻结时 origin 消息立即标“结论未送达”。
+- Q-C（CANCELLING 持久化）：要。CANCELLING 状态持久化，重启后不丢。
