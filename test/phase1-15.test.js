@@ -175,9 +175,9 @@ function writeFakeDsh(dir, body, { argvOut = null, exitCode = 0 } = {}) {
     argvOut ? `writeFileSync(${JSON.stringify(argvOut)}, process.argv.slice(2).join('\\n'));` : '',
     body,
     // `process.exit()` can discard buffered pipe writes on Windows, which
-    // truncated the result block and made the run look like `no_result` in
-    // roughly one full-suite run out of four. Set the exit code and let the
-    // process end on its own so stdout is flushed.
+    // truncated the result block and made the run look like `no_result` in one
+    // of the first full-suite runs. Set the exit code and let the process end
+    // on its own so stdout is flushed.
     `process.exitCode = ${exitCode};`
   ].join('\n'), 'utf8');
   return script;

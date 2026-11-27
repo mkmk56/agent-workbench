@@ -150,9 +150,9 @@ summary 非空"的预期不符。定位与处理：
 - 两种机制都无法从事后日志证实（失败那轮未留全量日志），因此**不把机制写成结论**；
   改为两条加固：
   1. 桩进程改用 `process.exitCode = N` 自然退出，让 stdout 刷完再结束
-     （`test/phase1-15.test.js:171-186`）；
+     （`test/phase1-15.test.js:171-184`）；
   2. 五条端到端任务的断言消息附带 `state/blocker/exit/summary` 与完整任务日志
-     （`context()`，`test/phase1-15.test.js:189-200`），下次真复现时可直接区分
+     （`context()`，`test/phase1-15.test.js:189-195`），下次真复现时可直接区分
      "块未解析"与"launch 失败"（后者日志会写 `launch failed:`）。
 - 加固后：单文件 6 次、全量 8 次连续通过，未再复现。残留风险见 §8-6。
 
