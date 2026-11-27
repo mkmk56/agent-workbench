@@ -25,6 +25,12 @@ export const BLOCKER = Object.freeze({
   NO_ACTIVE_THREAD: 'no_active_thread',
   PREFLIGHT: 'preflight',
   TOOLING: 'tooling',
+  // R2: the process exited 0 but the executor never produced an explicit
+  // result event (or produced an empty summary).
+  NO_RESULT: 'no_result',
+  // R4: cancellation could not be confirmed. The run is frozen with its slot
+  // held so a retry cannot start a second process next to the old one.
+  STOP_UNVERIFIED: 'stop_unverified',
   UNKNOWN: 'unknown'
 });
 

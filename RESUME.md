@@ -1330,3 +1330,16 @@ dsh：
 - **证据**：`docs/design/evidence/glass-loading-2026-11-26/{before,after}/`（前 7 张、后 13 张 + `capture-{before,after}.json`）；说明文档 `docs/design/GLASS_LOADING_2026-11-26.md`。
 - **已知取舍**：① 纯平底色上 blur 没有可模糊的内容，玻璃的可见差异来自叠白 + 亮边（按要求未换柔光底）；② 卡片多时 `backdrop-filter` 是持续合成开销，未做视口裁剪；③ headless 报告 `hover: none / pointer: coarse`，`:hover` 规则在取证环境不匹配，hover 只做静态核对（规则 + token + 对比度），未出图。
 - **状态**：待交叉评审 + 老大点头；未安装/替换 `app.asar`、未 electron-builder、未 push、未重启引擎、未动 `engine.env`/token/Task Scheduler；未触碰运行中的安装版 GUI。
+
+## XIX 2026-11-27：Phase 1 P0 修复 — R1 槽泄漏 / R2 空结果 / R3+R4 取消收敛
+
+> 执行：claude；仓库 `C:\Claude\agent-workbench`，分支 `gui/group-chat-upgrade`，起点 HEAD `8d6a69c`（审计基线 `76e1194`，产品代码未变）。决定：Q1=B、Q2=C（老大 2026-11-27 13:00 已确认）。只改本地分支，未 push、未重启引擎、未安装 `app.asar`、未动 `engine.env`/token。
+
+- **1.1 R1 并发槽泄漏**：`launch()` 拆出 `_launch()`，外层 `try/catch → _failLaunch()`（日志 + 杀子进程 + `finish(FAILED)`）；`_failLaunch` 自身全兜底，store 也坏时走 `_abandonLaunchSlot()` 强制清槽；`pump()` 再包一层最后防线。验收探针：前 4 个任务在 try 前抛错，全部 FAILED，第 5 个仍被调度并 WORKING。
+- **1.2 R2 空结果判成功（Q1=B）**：`finish()` 现在要求执行器显式 result 且 summary 非空；缺失/空白 → `FAILED` + `blocker=no_result`，不显示 COMPLETED，消息层把原消息标 failed、不发自动回复。非空结果仍 COMPLETED。dsh 无独立结束标记的残留已写入文档。
+- **1.3 R3 队列取消**：queued 分支补 `_failTaskDeliveries()`（非 visible 投递标 `failed`/`cancelled`）并调用 `messages.onTaskFinished()`，原消息不再永久停在 delivered。
+- **1.3 R4 取消收敛（Q2=C）**：运行中取消返回 `CANCELLING`，等 kill 确认后才 `CANCELLED`；`process.js` 新增 `terminateTree()`——taskkill 退出码检查、二次强杀、`tasklist` 镜像身份校验 + `isAlive` 防 PID 复用；kill 失败两次 → `BLOCKED` + `blocker=stop_unverified`，保留 running 槽位冻结（CrewVela UnverifiedStop），后续 `task_cancel` 可重试，子进程自己退出也能收敛。
+- **测试**：新增 `test/phase1-p0.test.js` 9 例（R1 探针、R2 三例、R3 一例、R4 四例，含真实子进程 kill 与身份 mismatch）。
+- **验证**：`npm run typecheck` 0 错（60 文件）；`npm test` **173 例 / 172 过 / 1 失败**，唯一失败为既有 P0-1 环境项（`security-isolation.test.js:285`，仓库根 `workbench.env` 可读），基线 164/163/1 同一项，无新增失败；定向 9/9 过。
+- **文档**：`docs/testing/PHASE1_P0_FIXES_2026-11-27.md`（逐卡 verdict + 证据 + 残留）。
+- **状态**：待 dsh 交叉评审。

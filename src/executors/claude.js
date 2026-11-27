@@ -1,6 +1,6 @@
 import { describeResolution, resolveClaudeCommand } from '../config.js';
 import { writeTaskMcpConfig } from '../mcp-config.js';
-import { spawnProcess, killTree, appendPathOnce } from './process.js';
+import { spawnProcess, appendPathOnce, terminateTree } from './process.js';
 
 function buildArgs(task, config) {
   const args = [
@@ -149,7 +149,13 @@ export const claudeExecutor = {
     });
     return {
       pid: child.pid,
-      cancel: () => killTree(child.pid)
+      // R4: report the kill outcome and verify the PID still belongs to this
+      // launch chain. cross-spawn runs .cmd shims through cmd.exe, so both the
+      // resolved command and the shim are accepted images.
+      cancel: () => terminateTree(child.pid, {
+        expectedImages: [resolved.command, resolved.entry, 'cmd', 'node'].filter(Boolean),
+        isAlive: () => child.exitCode === null && child.signalCode === null
+      })
     };
   }
 };

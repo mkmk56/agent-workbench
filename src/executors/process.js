@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import crossSpawn from 'cross-spawn';
 
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
@@ -122,19 +123,122 @@ export function spawnProcess({ command, prefixArgs = [], args, cwd, env, onLine,
   return child;
 }
 
-export function killTree(pid, done) {
-  if (!pid) {
-    done?.();
-    return;
+// ---------------------------------------------------------------------------
+// R4: a kill is not a request, it is an operation with an outcome.
+//
+// The old killTree() fired taskkill and ignored its exit code, so a denied or
+// failed kill looked identical to a successful one: the task was marked
+// CANCELLED while the child kept running (and burning tokens). The helpers
+// below report what happened, verify the PID still belongs to a process from
+// the launch chain before killing it (PID reuse safety), and retry once.
+// ---------------------------------------------------------------------------
+
+function runFile(command, args) {
+  return new Promise((resolve) => {
+    execFile(command, args, { windowsHide: true, timeout: 15000 }, (error, stdout, stderr) => {
+      resolve({
+        code: error ? (typeof error.code === 'number' ? error.code : 1) : 0,
+        stdout: String(stdout ?? ''),
+        stderr: String(stderr ?? ''),
+        error
+      });
+    });
+  });
+}
+
+// Compare only the executable stem: tasklist prints "node.exe", while the
+// resolved command may be a full path or a cross-spawn .cmd shim.
+export function normalizeImageName(value) {
+  const base = String(value ?? '').split(/[\\/]/).pop() || '';
+  return base.replace(/\.(exe|cmd|bat|com|ps1)$/i, '').toLowerCase();
+}
+
+async function liveProcessImage(pid) {
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      return { exists: error.code === 'EPERM', image: null };
+    }
+    let image = null;
+    try { image = normalizeImageName(readFileSync(`/proc/${pid}/comm`, 'utf8').trim()); } catch { /* /proc may be absent */ }
+    return { exists: true, image };
   }
+  const result = await runFile('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);
+  const line = result.stdout.split(/\r?\n/).find((row) => row.trim().startsWith('"'));
+  if (!line) return { exists: false, image: null };
+  const columns = line.match(/"([^"]*)"/g)?.map((cell) => cell.slice(1, -1)) ?? [];
+  return { exists: true, image: columns[0] ? normalizeImageName(columns[0]) : null };
+}
+
+async function killOnce(pid) {
   if (process.platform === 'win32') {
-    execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => done?.());
-    return;
+    const result = await runFile('taskkill', ['/PID', String(pid), '/T', '/F']);
+    if (result.code === 0) return { ok: true, method: 'taskkill' };
+    const output = `${result.stdout} ${result.stderr}`;
+    // 128 / "not found" means the process already exited: the desired state.
+    if (result.code === 128 || /not found|no running instance|没有运行/i.test(output)) {
+      return { ok: true, method: 'already-exited' };
+    }
+    return {
+      ok: false,
+      reason: `taskkill exit ${result.code}${result.stderr.trim() ? `: ${result.stderr.trim()}` : ''}`
+    };
   }
+  let lastError = null;
+  for (const target of [-pid, pid]) {
+    try {
+      process.kill(target, 'SIGKILL');
+      return { ok: true, method: 'sigkill' };
+    } catch (error) {
+      if (error.code === 'ESRCH') return { ok: true, method: 'already-exited' };
+      lastError = error;
+    }
+  }
+  return { ok: false, reason: lastError ? `${lastError.code}: ${lastError.message}` : 'kill failed' };
+}
+
+/**
+ * Terminate a process tree and report whether it is confirmed gone.
+ * Never rejects: callers turn the result into task state.
+ *
+ * @param {number|null} pid
+ * @param {{expectedImages?: string[], isAlive?: (() => boolean)|null}} options
+ * @returns {Promise<{ok: boolean, method?: string, reason?: string, attempts?: number}>}
+ */
+export async function terminateTree(pid, { expectedImages = [], isAlive = null } = {}) {
+  if (!pid) return { ok: true, method: 'no-pid' };
+  // The child object knows whether Node has seen it exit. After exit the PID
+  // may already belong to another process, so never taskkill it.
+  if (typeof isAlive === 'function' && !isAlive()) return { ok: true, method: 'already-exited' };
   try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    const live = await liveProcessImage(pid);
+    if (!live.exists) return { ok: true, method: 'already-exited' };
+
+    const expected = new Set(expectedImages.map(normalizeImageName).filter(Boolean));
+    if (expected.size > 0 && live.image && !expected.has(live.image)) {
+      return {
+        ok: false,
+        reason: `pid ${pid} identity mismatch: expected ${[...expected].join('|')}, found ${live.image}`
+      };
+    }
+
+    const first = await killOnce(pid);
+    if (first.ok) return { ...first, attempts: 1 };
+    // R4 secondary force kill: the first taskkill can race a still-starting
+    // process tree. One more attempt before we declare the stop unverified.
+    const second = await killOnce(pid);
+    if (second.ok) return { ...second, attempts: 2 };
+    return { ok: false, reason: second.reason || first.reason, attempts: 2 };
+  } catch (error) {
+    return { ok: false, reason: `kill error: ${error.message}` };
   }
-  done?.();
+}
+
+// Backward-compatible fire-and-forget wrapper. Existing callers (startup
+// reconciliation, shutdown) pass the optional callback and ignore the promise.
+export function killTree(pid, done) {
+  const promise = terminateTree(pid);
+  if (typeof done === 'function') promise.then(done);
+  return promise;
 }

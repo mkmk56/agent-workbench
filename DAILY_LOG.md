@@ -2255,3 +2255,13 @@ Muse 经公网隧道调用 `/mcp` 持续收到 401，保险库中的 token 与�
 - **验证**：typecheck 0 错；`npm test` 181/181 PASS（新增 14 条契约断言）；`npm run build` PASS；CDP（headless Edge + 本地 `dist`）0 exception/0 error，逐张 probe 记录玻璃计算值、骨架行数、气泡 backdrop、reduced-motion 表现。
 - **证据**：`docs/design/evidence/glass-loading-2026-11-26/`（before 7 张 / after 13 张 + capture json）；说明 `docs/design/GLASS_LOADING_2026-11-26.md`。
 - **状态**：待交叉评审 + 老大点头；未安装/替换 `app.asar`、未 push、未重启引擎、未动运行中的安装版 GUI。
+
+## 2026-11-27（周四）· Phase 1 P0 修复（claude）
+
+- **范围**：只做三张 P0 卡（R1/R2/R3+R4），按 Q1=B、Q2=C；未动前端、日志保留（Q5）、toast/主题时长，未 push、未重启引擎、未安装 `app.asar`。
+- **R1**：`launch()` 拆 `_launch()` + `_failLaunch()` + `_abandonLaunchSlot()`，`pump()` 加最后防线；探针 4 次 try 前抛错后第 5 个任务仍调度。
+- **R2**：`finish()` 必须有显式 result 且 summary 非空，否则 `FAILED`/`no_result`，不自动回复。
+- **R3**：队列取消补投递失败标记 + `messages.onTaskFinished()`。
+- **R4**：运行中取消返回 `CANCELLING`；`terminateTree()` 校验 kill 退出码、重试、镜像身份校验；两次失败 → `BLOCKED`/`stop_unverified` 冻结并保留槽位。
+- **验证**：typecheck 0 错；`npm test` 173/172/1（唯一失败为既有 P0-1 环境项，与基线一致）；定向 9/9 过。
+- **文档**：`docs/testing/PHASE1_P0_FIXES_2026-11-27.md`；待 dsh 交叉评审。

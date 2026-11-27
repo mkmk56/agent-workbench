@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describeResolution, resolveDshCommand } from '../config.js';
 import { writeTaskMcpConfig } from '../mcp-config.js';
-import { spawnProcess, killTree, appendPathOnce } from './process.js';
+import { spawnProcess, appendPathOnce, terminateTree } from './process.js';
 
 const MAX_HISTORY_CHARS = 12000;
 
@@ -191,7 +191,10 @@ export const dshExecutor = {
     });
     return {
       pid: child.pid,
-      cancel: () => killTree(child.pid)
+      cancel: () => terminateTree(child.pid, {
+        expectedImages: [resolved.command, resolved.entry, 'cmd', 'node'].filter(Boolean),
+        isAlive: () => child.exitCode === null && child.signalCode === null
+      })
     };
   }
 };

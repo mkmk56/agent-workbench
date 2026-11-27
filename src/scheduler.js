@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import crossSpawn from 'cross-spawn';
-import { ORCH_STATE, PROCESS_STATE, TURN_STATE, deriveState } from './state.js';
+import { BLOCKER, ORCH_STATE, PROCESS_STATE, TURN_STATE, deriveState } from './state.js';
 import { claudeExecutor } from './executors/claude.js';
 import { dshExecutor } from './executors/dsh.js';
 import { killTree } from './executors/process.js';
@@ -174,7 +174,14 @@ export class Scheduler {
           continue;
         }
         this.queue.splice(index, 1);
-        this.launch(task);
+        // R1: one bad task must not abort the whole pump loop. launch() has
+        // its own guard, but keep a last-resort catch here so the slot is
+        // always released and the next queued task is still considered.
+        try {
+          this.launch(task);
+        } catch (error) {
+          this._abandonLaunchSlot(task.id, error);
+        }
       }
     } finally {
       this.pumping = false;
@@ -199,6 +206,17 @@ export class Scheduler {
       finished: false
     };
     this.running.set(task.id, entry);
+    try {
+      this._launch(task, entry);
+    } catch (error) {
+      this._failLaunch(entry, error);
+    }
+  }
+
+  // Body of launch(). Any throw in here (DB write, prompt rendering, token
+  // issue, executor start) must settle the entry. R1 is exactly the case where
+  // an exception left the task in `running` with no timers and no finish().
+  _launch(task, entry) {
     this.store.updateTask(task.id, {
       state: ORCH_STATE.STARTING,
       process_state: PROCESS_STATE.STARTING,
@@ -326,6 +344,51 @@ export class Scheduler {
     }, this.config.heartbeatMs);
   }
 
+  // R1: launch() failed before it could hand the entry to finish(). Release
+  // the concurrency slot and record a terminal FAILED state. Every step is
+  // guarded because the failure itself was probably a store error.
+  _failLaunch(entry, error) {
+    const taskId = entry.taskId;
+    try {
+      this.store.appendLog(taskId, 'system', `launch failed: ${error?.message ?? error}`);
+    } catch { /* store may be the failing component */ }
+    try { entry.cancel?.(); } catch { /* executor never started or failed to stop */ }
+    try {
+      this.finish(entry, { code: null, signal: null, error }, ORCH_STATE.FAILED);
+    } catch (finishError) {
+      try {
+        this.store.appendLog(taskId, 'system', `launch cleanup failed: ${finishError.message}`);
+      } catch { /* ignore */ }
+      this._abandonLaunchSlot(taskId);
+    }
+  }
+
+  // Last-resort slot release. finish() normally deletes the entry; if it threw
+  // before doing so, or launch() threw outside its own guard, clear it here.
+  _abandonLaunchSlot(taskId, error = null) {
+    const entry = this.running.get(taskId);
+    if (entry) {
+      entry.finished = true;
+      clearTimeout(entry.timeoutTimer);
+      clearInterval(entry.heartbeatTimer);
+      try { entry.cancel?.(); } catch { /* ignore */ }
+      this.running.delete(taskId);
+    }
+    if (error) {
+      try {
+        this.store.appendLog(taskId, 'system', `pump launch error: ${error.message}`);
+        const task = this.store.getTask(taskId);
+        if (task && !TERMINAL.has(task.state)) {
+          this.store.updateTask(taskId, {
+            state: ORCH_STATE.FAILED,
+            process_state: PROCESS_STATE.EXITED_FAILURE,
+            blocker: BLOCKER.TOOLING
+          });
+        }
+      } catch { /* ignore */ }
+    }
+  }
+
   finish(entry, info, forcedState = null, forcedBlocker = null) {
     if (entry.finished) return;
     entry.finished = true;
@@ -355,9 +418,23 @@ export class Scheduler {
       blocker = 'tooling';
       this.store.appendLog(task.id, 'system', `process error: ${info.error.message}`);
     } else if (info?.code === 0 && !entry.result?.isError) {
-      state = ORCH_STATE.COMPLETED;
-      processState = PROCESS_STATE.EXITED_SUCCESS;
-      blocker = null;
+      // R2 (Q1=B): exit 0 alone is not success. The executor must have set an
+      // explicit result event with a non-empty summary. A missing result (for
+      // example Claude's stream-json produced no `result`) or an empty summary
+      // is FAILED/no_result, so the UI never shows COMPLETED and the message
+      // layer marks the origin failed instead of auto-replying.
+      const resultText = entry.result?.text?.trim() || null;
+      if (!entry.result || !resultText) {
+        state = ORCH_STATE.FAILED;
+        processState = PROCESS_STATE.EXITED_FAILURE;
+        blocker = BLOCKER.NO_RESULT;
+        this.store.appendLog(task.id, 'system',
+          'completed without result: no explicit result event or empty summary; marked FAILED');
+      } else {
+        state = ORCH_STATE.COMPLETED;
+        processState = PROCESS_STATE.EXITED_SUCCESS;
+        blocker = null;
+      }
     } else {
       state = ORCH_STATE.FAILED;
       processState = PROCESS_STATE.EXITED_FAILURE;
@@ -473,6 +550,12 @@ export class Scheduler {
         blocker: null
       });
       this.store.appendLog(taskId, 'system', 'cancelled while queued');
+      // R3: this path never reaches finish(), so the message layer must be
+      // told explicitly. Otherwise the origin message and its chat_deliveries
+      // stay "delivered" forever: the UI claims the agent got the message and
+      // no reply or retry ever follows.
+      this._failTaskDeliveries(taskId, 'task cancelled while queued');
+      this._notifyTaskFinished(taskId);
       // This path never reaches finish(), so wake accounting has to be told
       // explicitly. Otherwise its (chat, agent) slot stays occupied forever
       // and every later event for that pair is wrongly merged.
@@ -482,24 +565,104 @@ export class Scheduler {
     }
 
     const entry = this.running.get(taskId);
-    if (entry) {
+    if (entry && !entry.finished) {
+      // R4 (Q2=C): return "cancelling", not a terminal state. The task only
+      // becomes CANCELLED after the executor confirms the process is gone.
       entry.cancelled = true;
-      this.store.appendLog(taskId, 'system', 'cancel requested');
-      try { entry.cancel?.(); } catch { /* ignore */ }
-      setTimeout(() => {
-        if (entry.finished) return;
-        this.store.appendLog(taskId, 'system', 'cancel grace expired; forcing finalize');
-        this.finish(entry, { code: null, signal: null }, ORCH_STATE.CANCELLED);
-      }, 5000);
-      return { task_id: taskId, status: ORCH_STATE.CANCELLED };
+      this.store.appendLog(taskId, 'system',
+        'cancel requested; waiting for process exit confirmation');
+      this._confirmCancel(entry);
+      return { task_id: taskId, status: 'CANCELLING' };
     }
 
     this.store.updateTask(taskId, {
       state: ORCH_STATE.CANCELLED,
       process_state: PROCESS_STATE.CANCELLED
     });
+    this._failTaskDeliveries(taskId, 'task cancelled before dispatch');
+    this._notifyTaskFinished(taskId);
     this._notifyWakeTerminal(taskId, ORCH_STATE.CANCELLED);
     return { task_id: taskId, status: ORCH_STATE.CANCELLED };
+  }
+
+  // R3: the dispatch row for a cancelled task must not keep claiming the agent
+  // received the message. Visible rows (observers) are left alone.
+  _failTaskDeliveries(taskId, reason) {
+    try {
+      for (const delivery of this.store.deliveriesForTask(taskId)) {
+        if (delivery.status === 'visible') continue;
+        this.store.updateDelivery(delivery.message_id, delivery.agent, {
+          status: 'failed',
+          error_kind: 'cancelled',
+          error: reason,
+          next_attempt_at: null
+        });
+      }
+    } catch (error) {
+      this.store.appendLog(taskId, 'system', `delivery failure mark failed: ${error.message}`);
+    }
+  }
+
+  // R4: kill, verify, retry once, then freeze. Never call finish(CANCELLED)
+  // on an unconfirmed kill: that was the old 5s timer, and it left the child
+  // running while the DB and UI said "cancelled".
+  async _confirmCancel(entry) {
+    const taskId = entry.taskId;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      if (entry.finished) return;
+      let result;
+      try {
+        result = await entry.cancel?.();
+      } catch (error) {
+        result = { ok: false, reason: error.message };
+      }
+      if (entry.finished) return;
+      // No executor cancel hook (or no PID) means there is nothing to verify.
+      if (!result && !this.store.getTask(taskId)?.pid) {
+        result = { ok: true, method: 'no-pid' };
+      }
+      if (result?.ok) {
+        this.store.appendLog(taskId, 'system',
+          `cancel confirmed (${result.method ?? 'kill'}${result.attempts ? `, attempts=${result.attempts}` : ''})`);
+        this.finish(entry, { code: null, signal: null }, ORCH_STATE.CANCELLED);
+        return;
+      }
+      const reason = result?.reason || result?.error || 'kill not confirmed';
+      this.store.appendLog(taskId, 'system', `cancel kill attempt ${attempt} failed: ${reason}`);
+      if (attempt === 1) await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    this._markStopUnverified(entry);
+  }
+
+  // CrewVela's UnverifiedStop: keep the run and its concurrency slot, mark it
+  // BLOCKED/stop_unverified, and let a later task_cancel retry the kill or the
+  // child's own exit settle it. Freeing the slot would allow a second process
+  // to run beside one that may still be alive.
+  _markStopUnverified(entry) {
+    const taskId = entry.taskId;
+    if (entry.finished) return;
+    clearTimeout(entry.timeoutTimer);
+    clearInterval(entry.heartbeatTimer);
+    try {
+      this.store.appendLog(taskId, 'system',
+        'stop unverified: kill could not be confirmed; run frozen, slot held for manual retry');
+      this.store.updateTask(taskId, {
+        state: ORCH_STATE.BLOCKED,
+        blocker: BLOCKER.STOP_UNVERIFIED,
+        turn_state: TURN_STATE.BLOCKED,
+        last_activity_at: this._now()
+      });
+    } catch (error) {
+      try { this.store.appendLog(taskId, 'system', `stop unverified record failed: ${error.message}`); } catch { /* ignore */ }
+    }
+  }
+
+  _notifyTaskFinished(taskId) {
+    try {
+      this.messages?.onTaskFinished(taskId);
+    } catch (error) {
+      this.store.appendLog(taskId, 'system', `message routing failed: ${error.message}`);
+    }
   }
 
   // Terminal states reached outside finish() still have to settle the wake
