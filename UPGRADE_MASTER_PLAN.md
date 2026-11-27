@@ -44,7 +44,7 @@
 | 项 | 状态 | 报告 |
 |---|---|---|
 | CrewVela 源码级研究（架构/多 Agent/通信/执行/审批/记忆/工程化等 16 项） | ✅ 完成（2026-11-27，研究 HEAD `1342c00`） | [`docs/research/CREWVELA_RESEARCH_2026-11-27_1342c00.md`](docs/research/CREWVELA_RESEARCH_2026-11-27_1342c00.md) |
-| 第一阶段研究交叉评审（dsh，16 项 PASS，2 处文字勘误不阻断） | ✅ 完成（2026-11-27，评审 `21fac80`+`da1dee6`） | [`docs/upgrade/XREVIEW_CREWVELA_RESEARCH_2026-11-27.md`](docs/upgrade/XREVIEW_CREWVELA_RESEARCH_2026-11-27.md) |
+| 第一阶段研究交叉评审（dsh，16 项 PASS，3 处勘误 + 2 处口径注记，均不阻断；v2 已用 GitHub API 补验聚合计数） | ✅ 完成（2026-11-27，评审 `21fac80`+`da1dee6`） | [`docs/upgrade/XREVIEW_CREWVELA_RESEARCH_2026-11-27.md`](docs/upgrade/XREVIEW_CREWVELA_RESEARCH_2026-11-27.md) |
 
 **边界**：禁止 clone/下载/构建/运行 CrewVela，只通过 GitHub API 或 raw 文本读取；结论分级（源码验证/文档确认/推测）。
 
@@ -166,4 +166,4 @@
 |---|---|---|
 | 2026-11-27 | 建立总控骨架；完成阶段 2 审计并写入结论索引；阶段 1 报告落地后补一行索引 | dsh |
 | 2026-11-27 | 阶段 2 文档一致性修正（缺陷 30→31、研究目录状态、Q 数 12→13），并补独立复核记录 | dsh |
-| 2026-11-27 | 完成 Claude 第一阶段研究的交叉评审（16 项逐项 verdict，总 PASS），写入 `docs/upgrade/` 并补索引 | dsh |
+| 2026-11-27 | 完成 Claude 第一阶段研究的交叉评审（16 项逐项 verdict，总 PASS），写入 `docs/upgrade/` 并补索引；v2 用 GitHub API 补验 git tree 聚合计数，新增 1 处模块名前缀勘误 | dsh |
