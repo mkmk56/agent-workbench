@@ -1155,6 +1155,67 @@ export class Store {
     return this.getRun(runId);
   }
 
+  // B-1: the session lease key must follow the executor's real session id.
+  // createTask() generates a placeholder UUID when no session is supplied, so
+  // the Run created for that task starts under the placeholder. When the
+  // executor reports its real session id, both the Run (the lease holder) and
+  // every PENDING task queued under the placeholder must move together in one
+  // transaction; otherwise findActiveRunForSession(realId) sees no active Run
+  // and a second process can resume the same session concurrently.
+  //
+  // Scope is deliberately the current task's Run history plus the queued tasks
+  // that share the old id -- never every Run with that id, because a resumed
+  // real session id can be shared with unrelated task lineages. Queued tasks
+  // are migrated only when the old id was the generator's placeholder
+  // (migrateQueued), i.e. when no session was supplied at creation; a resumed
+  // real id may have forks that belong to other lineages.
+  migrateSessionLease(fromSessionId, toSessionId, taskId, { migrateQueued = true } = {}) {
+    if (!fromSessionId || !toSessionId || fromSessionId === toSessionId) {
+      return { runs: 0, tasks: 0, queued_task_ids: [] };
+    }
+    const result = this._transaction(() => {
+      const queued = migrateQueued
+        ? this.db.prepare(
+          "SELECT id FROM tasks WHERE session_id = ? AND state = 'PENDING'"
+        ).all(fromSessionId).map((row) => row.id)
+        : [];
+      const runIds = new Set();
+      if (taskId) {
+        for (const row of this.db.prepare('SELECT run_id FROM runs WHERE task_id = ?').all(taskId)) {
+          runIds.add(row.run_id);
+        }
+      }
+      if (queued.length) {
+        const marks = queued.map(() => '?').join(',');
+        const rows = this.db.prepare(
+          `SELECT run_id FROM runs WHERE task_id IN (${marks})`
+        ).all(...queued);
+        for (const row of rows) runIds.add(row.run_id);
+      }
+      const now = this._now();
+      const updateRunSql = this.db.prepare(
+        'UPDATE runs SET session_id = ?, updated_at = ? WHERE run_id = ?'
+      );
+      for (const runId of runIds) updateRunSql.run(toSessionId, now, runId);
+      if (queued.length) {
+        const marks = queued.map(() => '?').join(',');
+        this.db.prepare(
+          `UPDATE tasks SET session_id = ?, updated_at = ? WHERE id IN (${marks})`
+        ).run(toSessionId, now, ...queued);
+      }
+      return { runs: runIds.size, tasks: queued.length, queued_task_ids: queued };
+    });
+    // Keep the per-task meta mirror in sync after the DB commit. A mirror
+    // write failure must not roll back the lease migration.
+    for (const id of result.queued_task_ids) {
+      try {
+        const row = this.getTask(id);
+        if (row) writeFileSync(this._metaPath(id), JSON.stringify(row, null, 2));
+      } catch { /* the DB is the source of truth */ }
+    }
+    return result;
+  }
+
   appendRunEvent(runId, {
     kind, from = null, to = null, taskState = null, detail = null, created_at = this._now()
   }) {

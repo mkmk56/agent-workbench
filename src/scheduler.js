@@ -348,7 +348,15 @@ export class Scheduler {
           continue;
         }
         this.queue.splice(index, 1);
-        this._sessionHoldLogged.delete(taskId);
+        // E-9: log the release so a "stayed queued" line always has a matching
+        // "released" line in the task log timeline.
+        if (this._sessionHoldLogged.has(taskId)) {
+          this._sessionHoldLogged.delete(taskId);
+          try {
+            this.store.appendLog(taskId, 'system',
+              `session ${task.session_id} lease released; starting task`);
+          } catch { /* the store may be the failing component */ }
+        }
         // R1: one bad task must not abort the whole pump loop. launch() has
         // its own guard, but keep a last-resort catch here so the slot is
         // always released and the next queued task is still considered.
@@ -416,8 +424,29 @@ export class Scheduler {
       },
       setSessionId: (sessionId) => {
         if (!sessionId || sessionId === entry.sessionId) return;
+        const previousSessionId = entry.sessionId;
         entry.sessionId = sessionId;
         this.store.updateTask(task.id, { session_id: sessionId });
+        // 1.5b/R10 + B-1: the session lease is keyed on runs.session_id. The
+        // task row and the executor now use the real session id, so the Run
+        // (and every task queued behind the old placeholder id) must move to
+        // it in the same step. Leaving runs.session_id behind lets a second
+        // createTask({sessionId: realId}) -- e.g. task_send({task_id}) --
+        // find no active Run and launch a concurrent resume in one session.
+        try {
+          const migrated = this.store.migrateSessionLease(previousSessionId, sessionId, task.id, {
+            // Only a generated placeholder is guaranteed to belong to this
+            // task's lineage; a resumed real id may be shared with others.
+            migrateQueued: !task.resume
+          });
+          if (migrated.tasks > 0) {
+            this.store.appendLog(task.id, 'system',
+              `session lease migrated ${previousSessionId} -> ${sessionId}; `
+              + `queued tasks moved=${migrated.tasks}`);
+          }
+        } catch (error) {
+          this.store.appendLog(task.id, 'system', `session lease migration failed: ${error.message}`);
+        }
         // 1.5b/R10: the executor's real session locator must exist in the
         // sessions table (and have its updated_at refreshed), otherwise
         // getSession()/resume-by-session later reports "session not found".
@@ -426,9 +455,6 @@ export class Scheduler {
         } catch (error) {
           this.store.appendLog(task.id, 'system', `session row update failed: ${error.message}`);
         }
-        // The Run keeps its creation-time session locator: it is the lease key
-      // that queued same-session tasks were matched against. Rewriting it here
-      // would release that lease mid-run and let a second process start.
       },
       setResult: (result) => {
         entry.result = result;
@@ -1457,7 +1483,12 @@ export class Scheduler {
           detail: { reason }
         });
         summary.interrupted_runs.push(run.run_id);
-        if (run.worktree_path) this._cleanupOrphanWorktree(run, reason);
+        // B-2: do not delete the worktree while the task is still non-terminal.
+        // The task loop below (_markTaskFailed) first verifies whether the PID
+        // identity was persisted and awaits the kill; only a confirmed kill
+        // may remove the worktree. Terminal/orphan tasks are cleaned here.
+        const settledByTaskLoop = Boolean(task && !TERMINAL.has(task.state));
+        if (run.worktree_path && !settledByTaskLoop) this._cleanupOrphanWorktree(run, reason);
       } catch (error) {
         console.error(`reconcile: run ${run.run_id} recovery failed: ${error.message}`);
       }
@@ -1574,20 +1605,99 @@ export class Scheduler {
   }
 
   _markTaskFailed(task, reason, summary) {
-    // E1: the engine restart path has no child handle. Kill only when the Run
-    // persisted the PID's accepted images; otherwise the PID may have been
-    // reused by an unrelated process, so leave it alone and log the decision.
-    if (task.pid) {
-      const expectedImages = this._persistedProcessImages(task.id);
-      if (expectedImages.length > 0) {
-        terminateTree(task.pid, { expectedImages }).catch(() => { /* best effort */ });
-      } else {
+    // E1/B-2: the engine restart path has no child handle, so the persisted
+    // PID identity is the only safe kill gate. Decide the task's terminal
+    // projection from it before touching the task row:
+    //   - no pid            -> nothing can be running, FAILED is safe
+    //   - pid, no identity  -> the PID may have been reused; freeze rather
+    //                          than blind-kill (same as the Q-C path)
+    //   - pid + identity    -> await the kill; only a confirmed kill FAILs
+    if (!task.pid) {
+      this._finalizeFailedTask(task, reason, summary, { cleanWorktree: true });
+      return;
+    }
+    const expectedImages = this._persistedProcessImages(task.id);
+    if (expectedImages.length === 0) {
+      this._freezeStopUnverifiedTask(task, reason, summary,
+        'no persisted process identity; refusing to kill a possibly reused PID');
+      return;
+    }
+    // Keep reap/reconcile() synchronous while still awaiting the kill: the
+    // settle is chained on the recovery promise that recoverySettled() returns.
+    // terminateTree never rejects, so its {ok:false} reason must be read and
+    // surfaced here instead of being swallowed by a .catch().
+    this._recovery = this._recovery
+      .then(() => this._settleFailedTaskKill(task, reason, summary, expectedImages))
+      .catch((error) => {
         try {
           this.store.appendLog(task.id, 'system',
-            'recovery: no persisted process identity; not killing a possibly reused PID');
+            `reconcile(${reason}): kill settle failed: ${error.message}; freezing stop_unverified`);
         } catch { /* ignore */ }
-      }
+        this._freezeStopUnverifiedTask(task, reason, summary, error.message);
+      });
+  }
+
+  async _settleFailedTaskKill(task, reason, summary, expectedImages) {
+    let result;
+    try {
+      result = await terminateTree(task.pid, { expectedImages });
+    } catch (error) {
+      result = { ok: false, reason: error.message };
     }
+    try {
+      this.store.appendLog(task.id, 'system', result?.ok
+        ? `recovery: kill confirmed (${result.method ?? 'kill'}`
+          + `${result.attempts ? `, attempts=${result.attempts}` : ''}); finalizing FAILED`
+        : `recovery: kill not confirmed: ${result?.reason ?? 'unknown'}; `
+          + 'freezing stop_unverified (worktree kept)');
+    } catch { /* ignore */ }
+    if (!result?.ok) {
+      this._freezeStopUnverifiedTask(task, reason, summary,
+        result?.reason ?? 'kill not confirmed');
+      return;
+    }
+    this._finalizeFailedTask(task, reason, summary, { cleanWorktree: true });
+  }
+
+  // B-2: a failed task whose process could not be proven gone is frozen, not
+  // marked FAILED. Mirrors _markStopUnverified()/the Q-C recovery path so the
+  // UI sees "stop not verified" and the worktree is kept for a later retry.
+  _freezeStopUnverifiedTask(task, reason, summary, detail) {
+    try {
+      this.store.updateTask(task.id, {
+        state: ORCH_STATE.BLOCKED,
+        blocker: BLOCKER.STOP_UNVERIFIED,
+        turn_state: TURN_STATE.BLOCKED,
+        last_activity_at: this._now()
+      });
+      this.store.appendLog(task.id, 'system',
+        `reconcile(${reason}): ${detail}; frozen stop_unverified (worktree kept)`);
+      const run = this.store.getLatestRunForTask(task.id);
+      if (run) {
+        this.store.updateRun(run.run_id, {
+          stop_unverified: 1,
+          stop_reason: detail,
+          lease_owner: null,
+          lease_expires_at: null
+        });
+        this.store.appendRunEvent(run.run_id, {
+          kind: RUN_EVENT.STOP_UNVERIFIED,
+          from: run.state,
+          to: run.state,
+          taskState: ORCH_STATE.BLOCKED,
+          detail: { reason: detail, source: 'recovery' }
+        });
+      }
+    } catch (error) {
+      console.error(`reconcile: freeze for ${task.id} failed: ${error.message}`);
+    }
+    // Q-B: the origin message must say the conclusion was not delivered even
+    // though the task is frozen rather than FAILED.
+    this._markOriginUnreported(task.id, '停止未确认 (stop_unverified)');
+    if (summary) summary.frozen_tasks.push(task.id);
+  }
+
+  _finalizeFailedTask(task, reason, summary, { cleanWorktree = true } = {}) {
     this.store.updateTask(task.id, {
       state: ORCH_STATE.FAILED,
       process_state: PROCESS_STATE.EXITED_FAILURE,
@@ -1597,8 +1707,9 @@ export class Scheduler {
     });
     // The Run that owned this task died with the engine. Record it as
     // INTERRUPTED; this is the audit evidence for the task failure below.
+    let run = null;
     try {
-      const run = this.store.getLatestRunForTask(task.id);
+      run = this.store.getLatestRunForTask(task.id);
       if (run && !isRunTerminal(run.state)) {
         this.store.updateRun(run.run_id, {
           state: RUN_STATE.INTERRUPTED,
@@ -1614,7 +1725,6 @@ export class Scheduler {
           taskState: ORCH_STATE.FAILED,
           detail: { reason }
         });
-        if (run.worktree_path) this._cleanupOrphanWorktree(run, reason);
       } else if (run) {
         // _reconcileRuns() already settled this Run (it normally reaches a
         // non-terminal Run first and leaves it INTERRUPTED). The task FAILED
@@ -1631,6 +1741,10 @@ export class Scheduler {
     } catch (error) {
       console.error(`reconcile: run finalize for ${task.id} failed: ${error.message}`);
     }
+    // B-2/E-2: worktree removal happens only here, after the process was
+    // proven gone (no pid, or a confirmed kill). A frozen task passes
+    // cleanWorktree=false and keeps it.
+    if (cleanWorktree && run?.worktree_path) this._cleanupOrphanWorktree(run, reason);
     this.store.appendLog(task.id, 'system', `reconciled after ${reason}; marked FAILED`);
 
     // The originating message cannot be considered delivered: the task died

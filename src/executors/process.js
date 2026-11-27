@@ -234,11 +234,3 @@ export async function terminateTree(pid, { expectedImages = [], isAlive = null }
     return { ok: false, reason: `kill error: ${error.message}` };
   }
 }
-
-// Backward-compatible fire-and-forget wrapper. Existing callers (startup
-// reconciliation, shutdown) pass the optional callback and ignore the promise.
-export function killTree(pid, done) {
-  const promise = terminateTree(pid);
-  if (typeof done === 'function') promise.then(done);
-  return promise;
-}

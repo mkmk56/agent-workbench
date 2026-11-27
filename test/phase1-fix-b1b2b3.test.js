@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Store } from '../src/store.js';
 import { Scheduler } from '../src/scheduler.js';
-import { makeConfig, tempDir } from './helpers.js';
+import { registerTools } from '../src/tools.js';
+import { authMaster, makeConfig, makeServices, tempDir } from './helpers.js';
 
 // Phase 1 fix card (2026-11-27): 1.6 B1/B2/B3, E1, decision ① (blocked
 // blocker), decision ② (session lease + setSessionId sessions sync), plus
@@ -460,6 +461,253 @@ test('E3: timeout with an unconfirmed kill freezes instead of deleting the workt
 // ---------------------------------------------------------------------------
 // E4 — the last-resort launch-slot path still records a task_state event.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// B-1 — setSessionId migrates the session lease key: the active Run and every
+// PENDING task queued under the creation-time placeholder move to the real id.
+// ---------------------------------------------------------------------------
+test('B-1: setSessionId migrates the active Run and queued tasks to the real session id', () => {
+  const dir = tempDir('b1-lease-migrate-');
+  let store = null;
+  let scheduler = null;
+  try {
+    store = new Store(join(dir, 'workbench.db'), dir);
+    const { executor, contexts } = fakeExecutor();
+    scheduler = new Scheduler(store, schedulerConfig(dir, { maxParallel: 4 }), {
+      executors: { claude: executor }
+    });
+
+    const first = scheduler.createTask({ agent: 'claude', prompt: 'first' });
+    const placeholder = first.session_id;
+    assert.ok(placeholder && placeholder !== 'real-session-b1');
+
+    // A follow-up created before the executor reports its real id is queued
+    // under the same placeholder.
+    const second = scheduler.createTask({ agent: 'claude', prompt: 'second', sessionId: placeholder });
+    assert.equal(store.getRun(second.run_id).state, 'QUEUED');
+
+    const realSession = 'real-session-b1';
+    contexts[first.task_id].setSessionId(realSession);
+
+    assert.equal(store.getTask(first.task_id).session_id, realSession);
+    assert.equal(store.getRun(first.run_id).session_id, realSession,
+      'the active Run holds the lease under the real session id');
+    assert.equal(store.getTask(second.task_id).session_id, realSession,
+      'the queued task moves with the lease');
+    assert.equal(store.getRun(second.run_id).session_id, realSession,
+      'the queued Run moves too, so it will hold the real id when it launches');
+    assert.equal(store.getRun(second.run_id).state, 'QUEUED');
+    assert.equal(store.findActiveRunForSession(realSession)?.run_id, first.run_id);
+    assert.match(store.getLogs(first.task_id).map((row) => row.line).join('\n'),
+      /session lease migrated .*queued tasks moved=1/);
+
+    contexts[first.task_id].setResult({ isError: false, text: 'first done' });
+    contexts[first.task_id].exit({ code: 0, signal: null });
+    assert.equal(store.getRun(second.run_id).state, 'RUNNING',
+      'the queued task launches only after the lease owner settles');
+
+    contexts[second.task_id].setResult({ isError: false, text: 'second done' });
+    contexts[second.task_id].exit({ code: 0, signal: null });
+  } finally {
+    stopTimers(scheduler);
+    try { scheduler?.shutdown(); } catch { /* ignore */ }
+    cleanup(dir, store);
+  }
+});
+
+// B-1 through the real entry point: MCP task_send({task_id}) reads the task's
+// current (real) session id and must not start a concurrent resume.
+test('B-1: task_send({task_id}) after setSessionId keeps the second Run queued', async () => {
+  const dir = tempDir('b1-task-send-');
+  let services = null;
+  let scheduler = null;
+  try {
+    services = makeServices(dir, {
+      config: { maxParallel: 4, dshParallel: 1, heartbeatMs: 60_000, taskTimeoutMs: 60_000, staleAfterMs: 60_000 }
+    });
+    const { executor, contexts } = fakeExecutor();
+    scheduler = new Scheduler(services.store, services.config, { executors: { claude: executor } });
+
+    const handlers = new Map();
+    registerTools({
+      registerTool(name, _definition, handler) { handlers.set(name, handler); }
+    }, {
+      scheduler,
+      store: services.store,
+      messages: services.messages,
+      approvals: {},
+      chats: services.chats,
+      files: services.files,
+      config: services.config,
+      agents: services.agents
+    }, authMaster);
+
+    const first = scheduler.createTask({ agent: 'claude', prompt: 'first' });
+    const realSession = 'claude-real-session-task-send';
+    contexts[first.task_id].setSessionId(realSession);
+
+    const result = await handlers.get('task_send')({ task_id: first.task_id, prompt: 'follow-up' });
+    assert.equal(result.isError, undefined, result.content?.[0]?.text);
+    const second = JSON.parse(result.content[0].text);
+
+    assert.equal(second.session_id, realSession);
+    assert.equal(services.store.getRun(second.run_id).state, 'QUEUED',
+      'the real entry point cannot start a second process in the same session');
+    assert.equal(services.store.getTask(second.task_id).state, 'PENDING');
+    assert.equal(services.store.findActiveRunForSession(realSession)?.run_id, first.run_id);
+    assert.match(services.store.getLogs(second.task_id).map((row) => row.line).join('\n'),
+      /already has an active run; task stays queued/);
+
+    contexts[first.task_id].setResult({ isError: false, text: 'first done' });
+    contexts[first.task_id].exit({ code: 0, signal: null });
+    assert.equal(services.store.getRun(second.run_id).state, 'RUNNING',
+      'the follow-up runs after the first settles');
+
+    contexts[second.task_id].setResult({ isError: false, text: 'follow-up done' });
+    contexts[second.task_id].exit({ code: 0, signal: null });
+  } finally {
+    stopTimers(scheduler);
+    try { scheduler?.shutdown(); } catch { /* ignore */ }
+    cleanup(dir, services?.store);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// B-2 — the restart failure path proves the PID identity before deciding:
+// no identity freezes, an identity mismatch freezes, a confirmed kill FAILs
+// and only then removes the worktree.
+// ---------------------------------------------------------------------------
+function seedInflightTask(store, {
+  pid = 999999, images = null, state = 'WORKING', worktreePath = null
+} = {}) {
+  const now = new Date().toISOString();
+  const taskId = randomUUID();
+  const runId = randomUUID();
+  const cwd = worktreePath || process.cwd();
+  store.insertTask({
+    id: taskId,
+    session_id: `session-${taskId}`,
+    agent: 'claude',
+    cwd,
+    prompt: 'inflight when the engine died',
+    state,
+    process_state: 'running',
+    turn_state: 'working',
+    created_at: now,
+    updated_at: now,
+    last_activity_at: now,
+    timeout_ms: 600000,
+    stale_after_ms: 600000,
+    resume: 0,
+    pid
+  });
+  store.insertRun({
+    run_id: runId,
+    task_id: taskId,
+    agent: 'claude',
+    attempt: 1,
+    state: 'RUNNING',
+    session_id: `session-${taskId}`,
+    cwd,
+    workspace_mode: worktreePath ? 'worktree' : 'shared',
+    worktree_path: worktreePath,
+    process_images_json: images ? JSON.stringify(images) : null,
+    idempotency_key: `task:${taskId}:attempt:1`,
+    created_at: now,
+    updated_at: now
+  });
+  return { taskId, runId };
+}
+
+function makeWorktreeDir(dir, name) {
+  const path = join(dir, 'worktrees', name);
+  mkdirSync(path, { recursive: true });
+  return path;
+}
+
+test('B-2: a failed task with a pid but no persisted identity freezes stop_unverified', () => {
+  const dir = tempDir('b2-no-identity-');
+  let store = null;
+  let scheduler = null;
+  try {
+    store = new Store(join(dir, 'workbench.db'), dir);
+    scheduler = new Scheduler(store, schedulerConfig(dir), { executors: {} });
+    // process.pid is definitely alive: a blind kill would be catastrophic.
+    const { taskId, runId } = seedInflightTask(store, { pid: process.pid, images: null });
+
+    const summary = scheduler.reconcile({ replay: false, reason: 'test' });
+    const task = store.getTask(taskId);
+    assert.equal(task.state, 'BLOCKED', 'no identity must not be written as FAILED');
+    assert.equal(task.blocker, 'stop_unverified');
+    assert.equal(store.getRun(runId).stop_unverified, 1);
+    assert.ok(store.listRunEvents(runId).some((row) => row.kind === 'stop_unverified'),
+      'the freeze is recorded in run_events');
+    assert.ok(summary.frozen_tasks.includes(taskId));
+    const logs = store.getLogs(taskId).map((row) => row.line).join('\n');
+    assert.match(logs, /no persisted process identity; refusing to kill a possibly reused PID/);
+    assert.doesNotMatch(logs, /marked FAILED/);
+  } finally {
+    cleanup(dir, store);
+  }
+});
+
+test('B-2: a kill with an identity mismatch freezes and keeps the worktree', async () => {
+  const dir = tempDir('b2-identity-mismatch-');
+  let store = null;
+  let scheduler = null;
+  try {
+    store = new Store(join(dir, 'workbench.db'), dir);
+    scheduler = new Scheduler(store, schedulerConfig(dir), { executors: {} });
+    const worktree = makeWorktreeDir(dir, 'wt-mismatch');
+    // Live node PID, but the Run accepted only notepad -> identity mismatch.
+    const { taskId, runId } = seedInflightTask(store, {
+      pid: process.pid, images: ['notepad'], worktreePath: worktree
+    });
+
+    scheduler.reconcile({ replay: false, reason: 'test' });
+    await scheduler.recoverySettled();
+
+    const task = store.getTask(taskId);
+    assert.equal(task.state, 'BLOCKED');
+    assert.equal(task.blocker, 'stop_unverified');
+    assert.equal(store.getRun(runId).stop_unverified, 1);
+    assert.equal(existsSync(worktree), true, 'worktree is kept while the kill is unconfirmed');
+    const logs = store.getLogs(taskId).map((row) => row.line).join('\n');
+    assert.match(logs, /kill not confirmed: .*identity mismatch/);
+    assert.doesNotMatch(logs, /marked FAILED/);
+  } finally {
+    cleanup(dir, store);
+  }
+});
+
+test('B-2: a confirmed kill (already exited) FAILs the task and removes the worktree', async () => {
+  const dir = tempDir('b2-kill-confirmed-');
+  let store = null;
+  let scheduler = null;
+  try {
+    store = new Store(join(dir, 'workbench.db'), dir);
+    scheduler = new Scheduler(store, schedulerConfig(dir), { executors: {} });
+    const worktree = makeWorktreeDir(dir, 'wt-confirmed');
+    const { taskId, runId } = seedInflightTask(store, {
+      pid: 999999, images: ['node'], worktreePath: worktree
+    });
+
+    const summary = scheduler.reconcile({ replay: false, reason: 'test' });
+    await scheduler.recoverySettled();
+
+    const task = store.getTask(taskId);
+    assert.equal(task.state, 'FAILED');
+    assert.equal(task.blocker, 'tooling');
+    assert.equal(store.getRun(runId).state, 'INTERRUPTED');
+    assert.equal(existsSync(worktree), false, 'worktree is removed only after a confirmed kill');
+    assert.ok(summary.failed_tasks.includes(taskId));
+    const logs = store.getLogs(taskId).map((row) => row.line).join('\n');
+    assert.match(logs, /kill confirmed \(already-exited/);
+    assert.match(logs, /marked FAILED/);
+  } finally {
+    cleanup(dir, store);
+  }
+});
+
 test('E4: _abandonLaunchSlot records the FAILED projection in run_events', () => {
   const dir = tempDir('e4-abandon-');
   let store = null;

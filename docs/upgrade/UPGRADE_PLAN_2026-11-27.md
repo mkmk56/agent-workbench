@@ -122,7 +122,7 @@
 | 1.1 | R1 并发槽泄漏修复（P0） | `pump` 包 try/catch；`launch` 整体 try/finally，失败时 `running.delete` + `finish(FAILED)`（审计 §7 R1 方向） | 无 | 构造 try 前抛错的探针：槽位被回收，累计 4 次后引擎仍可调度；后端测试全过 | Claude 后端；dsh 交叉评审 |
 | 1.2 | R2 空结果判成功修复（P0） | 执行器显式返回 outcome；无 result/空 summary 至少判 `completed_without_result` 或 FAILED（审计 §7 R2 方向） | **Q1 已定 B** | 空输出任务不再显示 COMPLETED；自动回复不触发；后端测试全过 | Claude 后端；dsh 交叉评审 |
 | 1.3 | R3/R4 取消收敛（P0） | 取消路径统一走 `finish` 或显式调消息层；kill 结果回报 + 二次强杀 + 进程身份校验；停止未确认冻结（CrewVela `UnverifiedStop` 模式，研究 §9.4） | **Q2 已定 C** | taskkill 失败可见于任务日志/UI；取消后无孤儿进程（进程表核对）；队列取消补发失败标记 | Claude 后端；dsh 交叉评审 |
-| 1.4 | Run 一等公民 + 租约/心跳 | Run/attempt/lease/heartbeat/stop state/acceptance/session locator 建模进 DB；claim 租约 + 15s 心跳；停止未确认隔离；崩溃后回收过期租约（研究 §6.2、§9、§17.1 #1） | 1.1–1.3 完成 | Run 状态机可查询；kill -9 引擎后重启，过期租约被回收且不重复执行；停止未确认的 Run 被冻结 | Claude 后端；dsh 交叉评审 |
+| 1.4 | Run 一等公民 + 租约/心跳 | Run/attempt/lease/heartbeat/stop state/acceptance/session locator 建模进 DB；claim 租约 + 15s 心跳；停止未确认隔离；崩溃后回收过期租约（研究 §6.2、§9、§17.1 #1） | 1.1–1.3 完成 | Run 状态机可查询；kill -9 引擎后重启，过期租约被回收且不重复执行；停止未确认的 Run 被冻结。Run 结果契约固定为 `result_json = {summary,status,files}`（1.5 决策①；评审 E-5） | Claude 后端；dsh 交叉评审 |
 | 1.5 | dsh 结构化结果 + session 互斥 | dsh 返回结构化结束标记（必须做，Q1 已定 B；替代“退出码 = isError”）；同 session 活动任务互斥；`setSessionId` 同步 `sessions` 表（审计 R10、R20） | 1.2（结果契约已定，Q1=B） | dsh 空输出不再假成功；同 session 并发 resume 被拒；`task_send` 不再 `session not found` 死信 | Claude 后端；dsh 交叉评审 |
 | 1.6 | per-task 工作目录第一步 | 每个 task 一个 git worktree + 清理策略（Q4 已定 C）；执行器 cwd、附件路径随之改 | **Q4 已定 C** | 并发任务不再互相覆盖文件；旧任务目录可清理；附件路径解析通过 | Claude 后端；dsh 交叉评审 |
 
