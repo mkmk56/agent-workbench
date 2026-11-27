@@ -130,6 +130,10 @@ live child untracked.
   model). Freeing the slot would let a second process run beside the old one.
 - A later `task_cancel` on the frozen run retries the kill; the child's own
   exit also settles it through the normal `finish()` path.
+- The async confirmation loop is invoked with a `.catch`: if the store throws
+  while logging/verifying (the same failure mode R1 hardens), the run is frozen
+  through `_markStopUnverified()` instead of surfacing an unhandled rejection
+  that could take the engine down.
 
 **Tests:** running cancel → `CANCELLING`, not terminal, then `CANCELLED` after
 confirmation with the slot released; denied taskkill → two logged attempts,

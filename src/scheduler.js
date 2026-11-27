@@ -571,7 +571,16 @@ export class Scheduler {
       entry.cancelled = true;
       this.store.appendLog(taskId, 'system',
         'cancel requested; waiting for process exit confirmation');
-      this._confirmCancel(entry);
+      // R4: the confirmation loop is async and fire-and-forget. If the store
+      // throws while we log/verify (the failure mode R1 guards elsewhere), do
+      // not leave an unhandled rejection that can take the engine down and
+      // unknown-slot the run: freeze it as stop_unverified instead.
+      this._confirmCancel(entry).catch((error) => {
+        try {
+          this.store.appendLog(taskId, 'system', `cancel confirmation failed: ${error.message}`);
+        } catch { /* store may be the failing component */ }
+        this._markStopUnverified(entry);
+      });
       return { task_id: taskId, status: 'CANCELLING' };
     }
 
