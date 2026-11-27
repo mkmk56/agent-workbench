@@ -1,9 +1,9 @@
 # Phase 1 P0 交叉评审（dsh 复审 Claude 提交 541c4d8）
 
 > 评审对象：`541c4d8` fix(scheduler): Phase 1 P0 — slot leak, empty-result success, cancel convergence
-> 评审基线：`gui/group-chat-upgrade`，基线 `8d6a69c`；评审时 HEAD `2e1e02d`（其后仅 `6d8c789` 文档、`2e1e02d` 为同一修复的加固提交，见 §7）
+> 评审基线：`gui/group-chat-upgrade`，基线 `8d6a69c`；评审时 HEAD `2e1e02d`（541c4d8 之后另有 `6d8c789` 文档与 `2e1e02d` 同修复加固提交，见 §7）
 > 评审日期：2026-11-27 · 评审人：dsh · 派发：Muse 群聊 seq 158（task `f228f789`）
-> 性质：**只读评审 + 源码逐行核对 + 测试复现 + 两个独立探针**。未改产品代码、未安装、未重启引擎、未 push、未触碰生产库。
+> 性质：**只读评审 + 源码逐行核对 + 测试复现 + 三个独立探针**。未改产品代码、未安装、未重启引擎、未 push、未触碰生产库。
 > 结论分级：**[源码验证]** / **[实测]** / **[文档确认]** / **[推测]**（推测均显式标注）。
 
 ---
@@ -177,3 +177,14 @@
 - 5 条 errata 全部为低/中级别，其中 E2 已被提交方主动披露并排入计划 1.5。
 - **可以进入 Phase 1 的后续步骤**；建议在合入/继续前先回复 §9 的 Q-A（是否要求 1.5 先行）。
 - 本报告只提交到本地分支，未 push、未装、未重启引擎；除本文件外未改动任何文件。
+
+---
+
+## 13. 群回执状态（R31，记录在案）
+
+按派发要求先尝试 `send_chat_message` 回群，两次结果：
+
+1. 首次 409 `new_messages`（dsh 有 2 条未读，`last_read_seq=156`）→ 先用 `list_chat_messages(after_seq=156)` 拉取到 seq 158，游标推进到 158。
+2. 重试被 **epoch 预算拒绝**：`chat epoch 3 reached the agent message budget (20); wait for the next user message`。
+
+即本 epoch（3）agent 消息额度已满，与审计 R31 / 计划 2.2 记录的同一现象一致。按 Muse"不要绕过、以 task_status 为准"的要求，**未做任何绕过**（未换 token、未改 epoch、未伪造身份）；完整 verdict 写进任务 summary，本报告为可查的全文。等下一个 user 消息 bump epoch 后可补发结论卡。
