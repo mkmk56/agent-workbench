@@ -13,6 +13,108 @@ function truncate(value, max = 300) {
   return text.length > max ? `${text.slice(0, max)}…(${text.length})` : text;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 1.5 (Q1=B): explicit structured result for dsh.
+//
+// The headless profile prints the final assistant message and exits, and the
+// old executor treated "exit 0 + non-empty stdout" as success. A run that only
+// printed progress text (or stopped half-way) therefore looked COMPLETED, and
+// the message layer auto-replied to it (cross-review E2 on 541c4d8).
+//
+// The executor now appends a result contract to the prompt and requires one
+// machine-readable block in stdout. The block carries status/summary/files, so
+// success is the agent's explicit statement instead of an inference from the
+// exit code. No usable block means no result event; the scheduler then applies
+// the 1.2 rule (FAILED, blocker=no_result) and posts no auto-reply.
+// ---------------------------------------------------------------------------
+export const RESULT_BEGIN = '<<<WORKBENCH_RESULT>>>';
+export const RESULT_END = '<<<END_WORKBENCH_RESULT>>>';
+
+// Placeholders are deliberately not valid JSON values: an agent that echoes the
+// template instead of filling it in must fail parsing rather than report a
+// fabricated success.
+export const RESULT_CONTRACT = [
+  '',
+  '[agent-workbench result contract]',
+  'Your run is not complete until your final answer contains exactly one result block:',
+  RESULT_BEGIN,
+  '{"status":"<success|failed|blocked>","summary":"<your conclusion, non-empty>","files":["<relative/path>"]}',
+  RESULT_END,
+  'Rules:',
+  '- Replace every <...> placeholder. The block must be valid JSON on its own.',
+  '- "status" is exactly one of "success", "failed", "blocked".',
+  '- "summary" is required and non-empty; an empty summary counts as no result and the run is marked FAILED (no_result).',
+  '- "files" lists paths you created or changed, relative to your task working directory; use [] when nothing changed.',
+  '- Put the block at the very end of your final answer, after the prose, even when the answer is short.'
+].join('\n');
+
+const RESULT_STATUS_ALIASES = new Map([
+  ['success', 'success'], ['succeeded', 'success'], ['ok', 'success'],
+  ['completed', 'success'], ['done', 'success'], ['pass', 'success'], ['passed', 'success'],
+  ['failed', 'failed'], ['failure', 'failed'], ['error', 'failed'], ['fail', 'failed'],
+  ['blocked', 'blocked'], ['blocker', 'blocked']
+]);
+
+export function normalizeResultStatus(value) {
+  if (typeof value !== 'string') return null;
+  return RESULT_STATUS_ALIASES.get(value.trim().toLowerCase()) ?? null;
+}
+
+/**
+ * Extract the executor result event from dsh stdout.
+ *
+ * Tolerant only about presentation (a fenced JSON body, several blocks where
+ * the last one wins); strict about content (non-empty summary, known status),
+ * because the whole point of Q1=B is that "something was printed" is not a
+ * result.
+ *
+ * @param {string} stdout
+ * @returns {{result: {status: string, summary: string, files: string[]}|null, reason: string|null}}
+ */
+export function parseDshResult(stdout) {
+  const text = String(stdout ?? '');
+  if (!text.trim()) return { result: null, reason: 'stdout is empty' };
+  const begin = text.lastIndexOf(RESULT_BEGIN);
+  const end = text.lastIndexOf(RESULT_END);
+  if (begin < 0) return { result: null, reason: 'no WORKBENCH_RESULT block' };
+  if (end < begin) return { result: null, reason: 'WORKBENCH_RESULT block is not terminated' };
+
+  let body = text.slice(begin + RESULT_BEGIN.length, end).trim();
+  const fenced = body.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fenced) body = fenced[1].trim();
+
+  let payload;
+  try {
+    payload = JSON.parse(body);
+  } catch (error) {
+    return { result: null, reason: `WORKBENCH_RESULT is not valid JSON (${error.message})` };
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { result: null, reason: 'WORKBENCH_RESULT is not a JSON object' };
+  }
+
+  const summary = typeof payload.summary === 'string' ? payload.summary.trim() : '';
+  if (!summary) return { result: null, reason: 'WORKBENCH_RESULT has an empty summary' };
+  // Defence in depth for the contract template: if the agent pasted it back
+  // verbatim, the placeholder prose is not a conclusion.
+  if (/<[^<>]+>/.test(summary) && /your conclusion|non-empty/i.test(summary)) {
+    return { result: null, reason: 'WORKBENCH_RESULT still contains template placeholders' };
+  }
+
+  const status = normalizeResultStatus(payload.status);
+  if (!status) {
+    return { result: null, reason: `WORKBENCH_RESULT has an unknown status: ${String(payload.status)}` };
+  }
+
+  const files = Array.isArray(payload.files)
+    ? [...new Set(payload.files
+      .filter((file) => typeof file === 'string' && file.trim())
+      .map((file) => file.trim()))].slice(0, 200)
+    : [];
+
+  return { result: { status, summary, files }, reason: null };
+}
+
 function dshHome() {
   return process.env.DSH_HOME ? String(process.env.DSH_HOME) : join(homedir(), '.dsh');
 }
@@ -103,7 +205,9 @@ export const dshExecutor = {
     if (!resolved.found) {
       throw new Error('dsh executable not found; set WORKBENCH_DSH_ENTRY or add dsh to PATH');
     }
-    const prompt = task.resume ? stitchPrompt(ctx.history, task.prompt) : task.prompt;
+    // The contract is appended after the task text (and after the stitched
+    // history on a resume) so it is the last instruction the model reads.
+    const prompt = `${task.resume ? stitchPrompt(ctx.history, task.prompt) : task.prompt}${RESULT_CONTRACT}`;
     const startedAt = Date.now();
     const ledgerBefore = ledgerBaseline();
     let out = '';
@@ -158,7 +262,9 @@ export const dshExecutor = {
         }
       },
       onExit: (info) => {
-        const summary = out.trim();
+        // Q1=B: only an explicit result block is a result. Progress text on
+        // stdout is evidence, never a conclusion.
+        const parsed = parseDshResult(out);
         const ledger = ledgerDelta(ledgerBefore);
         const hasLedger = Boolean(ledger && ledger.events.length > 0);
         // The ledger reports a total, not an input/output split. Record the
@@ -166,26 +272,42 @@ export const dshExecutor = {
         const tokenUsage = hasLedger
           ? { input: null, output: null, total_tokens: ledger.tokens, source: 'dsh-ledger' }
           : null;
-        ctx.setResult({
-          isError: info.code !== 0,
-          text: summary,
-          tokens: null,
-          metrics: {
-            provider: ctx.config?.dshProvider ?? null,
-            model: hasLedger ? ledger.model : null,
-            provider_request_id: providerRequestId,
-            token_usage: tokenUsage,
-            token_usage_json: tokenUsage ? JSON.stringify(tokenUsage) : null,
-            cost_usd: hasLedger ? ledger.cost : null,
-            latency_ms: Date.now() - startedAt,
-            duration_api_ms: null,
-            ttft_ms: null,
-            usage_source: hasLedger ? 'dsh-ledger' : 'unknown',
-            session_id: dshSessionIdFor(task.cwd || ctx.config?.root, startedAt),
-            request_summary: truncate(errText),
-            response_summary: truncate(summary)
-          }
-        });
+        if (parsed.result) {
+          ctx.log('system',
+            `dsh result block accepted: status=${parsed.result.status} files=${parsed.result.files.length}`);
+          ctx.setResult({
+            // The block states the outcome; the scheduler still fails a
+            // non-zero exit, so the process result cannot be upgraded by a
+            // hopeful "success".
+            isError: parsed.result.status !== 'success',
+            text: parsed.result.summary,
+            status: parsed.result.status,
+            files: parsed.result.files,
+            source: 'dsh-result-marker',
+            tokens: null,
+            metrics: {
+              provider: ctx.config?.dshProvider ?? null,
+              model: hasLedger ? ledger.model : null,
+              provider_request_id: providerRequestId,
+              token_usage: tokenUsage,
+              token_usage_json: tokenUsage ? JSON.stringify(tokenUsage) : null,
+              cost_usd: hasLedger ? ledger.cost : null,
+              latency_ms: Date.now() - startedAt,
+              duration_api_ms: null,
+              ttft_ms: null,
+              usage_source: hasLedger ? 'dsh-ledger' : 'unknown',
+              session_id: dshSessionIdFor(task.cwd || ctx.config?.root, startedAt),
+              request_summary: truncate(errText),
+              response_summary: truncate(parsed.result.summary)
+            }
+          });
+        } else {
+          // No result event at all: keep the reason in the task log so the
+          // FAILED/no_result verdict is auditable instead of mysterious.
+          ctx.log('system',
+            `dsh finished without a usable result block: ${parsed.reason}; the scheduler will mark the run no_result`);
+          if (out.trim()) ctx.log('system', `dsh stdout tail: ${truncate(out, 400)}`);
+        }
         ctx.exit(info);
       }
     });

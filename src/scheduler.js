@@ -692,6 +692,12 @@ export class Scheduler {
     }
 
     const summary = entry.result?.text?.trim() || null;
+    // Phase 1.5: a dsh result block also lists the files it touched. Persist
+    // them so task_status.files_modified is real data instead of always [].
+    // A result without files keeps whatever the row already had.
+    const resultFiles = Array.isArray(entry.result?.files)
+      ? entry.result.files.filter((file) => typeof file === 'string' && file.trim())
+      : [];
     this.store.updateTask(task.id, {
       state,
       process_state: processState,
@@ -699,13 +705,15 @@ export class Scheduler {
       blocker,
       exit_code: info?.code ?? null,
       summary,
+      files_modified_json: resultFiles.length > 0
+        ? JSON.stringify(resultFiles)
+        : (task.files_modified_json ?? null),
       tokens_json: entry.result?.tokens ? JSON.stringify(entry.result.tokens) : null,
       last_activity_at: this._now()
     });
     this._recordExecutionMetrics(task, entry, summary);
     if (summary) this.store.appendSessionMessage(entry.sessionId, 'assistant', summary);
-
-    // Phase 1.4: record the Run outcome separately from the task projection.
+// Phase 1.4: record the Run outcome separately from the task projection.
     // A timeout is TIMED_OUT on the Run even though the task only has FAILED.
     let runState;
     if (entry.timedOut) runState = RUN_STATE.TIMED_OUT;
@@ -726,8 +734,14 @@ export class Scheduler {
     // the per-task worktree can be removed. stop_unverified never gets here.
     this._cleanupWorktree(entry);
 
+    // Phase 1.5: name the result source in the same line, so a dsh run's
+    // outcome is traceable to its result block (or to no_result) without a
+    // second log query.
+    const resultLabel = entry.result?.source
+      ? ` result=${entry.result.source}${entry.result.status ? `/${entry.result.status}` : ''}`
+      : '';
     this.store.appendLog(task.id, 'system',
-      `finished state=${state} run=${runState} exit=${info?.code ?? 'n/a'}`);
+      `finished state=${state} run=${runState} exit=${info?.code ?? 'n/a'}${resultLabel}`);
     this.pump();
     try {
       this.messages?.onTaskFinished(task.id);
