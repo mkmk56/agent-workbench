@@ -24,6 +24,7 @@ import {
   ENGINE_STATE_LABELS,
   LOG_STREAM_LABELS,
   STATUS_LABELS,
+  isCancellingEngineState,
   formatClock,
   formatDuration,
   formatRelative,
@@ -51,6 +52,7 @@ type LogFilter = 'all' | LogStream;
 
 const STATUS_TONE: Record<TaskStatus, 'running' | 'success' | 'error' | 'neutral'> = {
   running: 'running',
+  cancelling: 'neutral',
   success: 'success',
   failed: 'error',
   cancelled: 'neutral',
@@ -161,6 +163,9 @@ export function TaskDetailPage({ id }: { id: string }) {
   }
 
   const taskStatus = toTaskStatus(task.state);
+  // Q-C: CANCELLING is not terminal — the kill is still unconfirmed — but a
+  // second cancel request would only re-enter the same window, so it is off.
+  const cancelling = isCancellingEngineState(task.state);
   const terminal =
     task.state === 'COMPLETED' || task.state === 'FAILED' || task.state === 'CANCELLED';
   const title = taskDisplayTitle(task.task_id, task.summary);
@@ -292,8 +297,14 @@ export function TaskDetailPage({ id }: { id: string }) {
             label="取消任务"
             tone="danger"
             size="sm"
-            isDisabled={terminal || actionBusy}
-            title={terminal ? '任务已结束，无需取消' : '取消前会二次确认'}
+            isDisabled={terminal || cancelling || actionBusy}
+            title={
+              terminal
+                ? '任务已结束，无需取消'
+                : cancelling
+                  ? '取消请求已发出，正在等待进程退出确认'
+                  : '取消前会二次确认'
+            }
             onClick={() => setCancelOpen(true)}
           />
         </div>

@@ -12,6 +12,9 @@ import type {
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   running: '运行中',
+  // Q-C kill-confirmation window: the task is still alive, but no longer
+  // "running" in the sense the user understands, so it gets its own label.
+  cancelling: '取消中',
   success: '成功',
   failed: '失败',
   cancelled: '已取消',
@@ -34,6 +37,9 @@ export const ENGINE_STATE_LABELS: Record<EngineState, string> = {
   COMPLETED: 'COMPLETED · 完成',
   FAILED: 'FAILED · 失败',
   CANCELLED: 'CANCELLED · 已取消',
+  // Persisted while the kill is unconfirmed (Q-C). Without this key the task
+  // list / detail header rendered an empty status for the whole window.
+  CANCELLING: 'CANCELLING · 取消中',
 };
 
 const SUCCESS_STATES = new Set<EngineState>(['COMPLETED']);
@@ -44,9 +50,17 @@ export function isTerminalEngineState(state: EngineState): boolean {
   return state === 'COMPLETED' || state === 'FAILED' || state === 'CANCELLED';
 }
 
+/** A cancel request was accepted but the kill is not confirmed yet (Q-C). */
+export function isCancellingEngineState(state: EngineState): boolean {
+  return state === 'CANCELLING';
+}
+
 export function toTaskStatus(state: EngineState): TaskStatus {
   if (SUCCESS_STATES.has(state)) {
     return 'success';
+  }
+  if (state === 'CANCELLING') {
+    return 'cancelling';
   }
   if (state === 'CANCELLED') {
     return 'cancelled';

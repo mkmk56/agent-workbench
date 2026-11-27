@@ -41,6 +41,7 @@ const PAGE_SIZE = 40;
 
 const STATUS_TONE = {
   running: 'running',
+  cancelling: 'neutral',
   success: 'success',
   failed: 'error',
   cancelled: 'neutral',
@@ -144,6 +145,11 @@ export function TasksPage({ scope }: { scope?: 'history' }) {
   const segments = [
     { value: 'all', label: `全部 ${counts.all ?? 0}` },
     { value: 'running', label: `运行中 ${counts.running ?? 0}` },
+    // Q-C: a CANCELLING task is neither "running" nor history, so without its
+    // own segment it could only be found under 全部.
+    ...(counts.cancelling
+      ? [{ value: 'cancelling', label: `取消中 ${counts.cancelling}` }]
+      : []),
     { value: 'history', label: `历史 ${counts.history ?? 0}` },
     { value: 'success', label: `成功 ${counts.success ?? 0}` },
     { value: 'failed', label: `失败 ${counts.failed ?? 0}` },
@@ -172,7 +178,7 @@ export function TasksPage({ scope }: { scope?: 'history' }) {
         subtitle={
           tasksState.error
             ? `引擎数据读取失败：${tasksState.error}`
-            : `${tasksState.tasks.length} 个任务 · ${counts.running ?? 0} 个运行中 · 最后更新 ${lastUpdated}`
+            : `${tasksState.tasks.length} 个任务 · ${counts.running ?? 0} 个运行中${counts.cancelling ? ` · ${counts.cancelling} 个取消中` : ''} · 最后更新 ${lastUpdated}`
         }
         actions={
           <>

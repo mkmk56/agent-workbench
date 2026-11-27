@@ -56,6 +56,9 @@ const ACTIVE_STATES = new Set([
   'WAITING',
   'BLOCKED',
   'STALE',
+  // Q-C: a task waiting for its kill to be confirmed still holds a slot and is
+  // still this executor's live work, so the HUD must count it as active.
+  'CANCELLING',
 ]);
 const ERROR_ACTIVE_STATES = new Set(['BLOCKED', 'STALE']);
 const RECENT_FAILURE_MS = 15 * 60 * 1000;
@@ -161,6 +164,15 @@ function agentSlot(
       state = 'error';
       statusText = STATE_TEXT.error;
       detail = '有任务被阻塞或已静默（BLOCKED / STALE）。';
+    } else if (active.some((task) => task.state === 'CANCELLING')) {
+      // Q-C kill-confirmation window. The slot stays "active" (ring keeps its
+      // working colour) but the text must say 取消中 instead of 干活中.
+      const head = active.find((task) => task.state === 'CANCELLING');
+      state = 'working';
+      statusText = '取消中';
+      detail = head != null
+        ? `${taskTitle(head)} · 取消请求已发出，等待进程退出确认。`
+        : '取消请求已发出，等待进程退出确认。';
     } else if (active.length > 0) {
       const head = active[0];
       state = 'working';
@@ -232,9 +244,14 @@ function museSlot(
     statusText = '离线';
     detail = 'Muse 心跳已过期，编排器当前离线。';
   } else if (active.length > 0) {
+    // Q-C: a CANCELLING task is still in `active`, so the count is honest; the
+    // detail says how many are already waiting for the kill confirmation.
+    const cancelling = active.filter((task) => task.state === 'CANCELLING').length;
     state = 'working';
-    statusText = STATE_TEXT.working;
-    detail = `${active.length} 个任务正在执行（通过引擎任务活动间接感知）。`;
+    statusText = cancelling === active.length ? '取消中' : STATE_TEXT.working;
+    detail = cancelling > 0
+      ? `${active.length} 个任务进行中（其中 ${cancelling} 个取消中）。`
+      : `${active.length} 个任务正在执行（通过引擎任务活动间接感知）。`;
   }
 
   return {

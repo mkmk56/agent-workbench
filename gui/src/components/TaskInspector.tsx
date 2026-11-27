@@ -24,6 +24,7 @@ import {
   ENGINE_STATE_LABELS,
   LOG_STREAM_LABELS,
   STATUS_LABELS,
+  isCancellingEngineState,
   formatClock,
   formatDuration,
   formatRelative,
@@ -52,6 +53,7 @@ type Notice = { tone: 'info' | 'success' | 'warning' | 'error'; title: string; t
 
 const STATUS_TONE: Record<TaskStatus, string> = {
   running: 'is-running',
+  cancelling: 'is-muted',
   success: 'is-success',
   failed: 'is-error',
   cancelled: 'is-muted',
@@ -315,6 +317,9 @@ export function TaskInspector({
   const terminal =
     task != null &&
     (task.state === 'COMPLETED' || task.state === 'FAILED' || task.state === 'CANCELLED');
+  // Q-C: the cancel request is accepted but the kill is unconfirmed; keep the
+  // action disabled instead of queueing a second request.
+  const cancelling = task != null && isCancellingEngineState(task.state);
   const status = task != null ? toTaskStatus(task.state) : null;
 
   return (
@@ -382,8 +387,14 @@ export function TaskInspector({
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              disabled={terminal || busy}
-              title={terminal ? '任务已结束' : '中断执行器进程'}
+              disabled={terminal || cancelling || busy}
+              title={
+                terminal
+                  ? '任务已结束'
+                  : cancelling
+                    ? '取消请求已发出，等待进程退出确认'
+                    : '中断执行器进程'
+              }
               onClick={() => setCancelOpen(true)}
             >
               <CircleAlert size={13} aria-hidden="true" />

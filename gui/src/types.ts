@@ -1,6 +1,12 @@
 export type Executor = 'claude' | 'dsh';
 
-export type TaskStatus = 'running' | 'success' | 'failed' | 'cancelled' | 'queued';
+export type TaskStatus =
+  | 'running'
+  | 'cancelling'
+  | 'success'
+  | 'failed'
+  | 'cancelled'
+  | 'queued';
 
 export type EngineState =
   | 'PENDING'
@@ -11,7 +17,13 @@ export type EngineState =
   | 'STALE'
   | 'COMPLETED'
   | 'FAILED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  /**
+   * Persisted transitional state (Q-C, engine `deriveState`): the cancel request
+   * was accepted and the engine is waiting for the kill to be confirmed. It is
+   * not terminal — `CANCELLED` is only written after the process exits.
+   */
+  | 'CANCELLING';
 
 export type LogStream = 'system' | 'out' | 'warn';
 
