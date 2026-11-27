@@ -213,3 +213,31 @@ engine.env/token 未变。
 5 条 errata 均非阻断：E-1（结论流文案）与 E-3（筛选段边界）建议单开 GUI 小卡；E-2 是跨层
 耦合，建议后端补 `AGENT_STATUS.CANCELLING` 并加一条 GUI 优先级测试；E-4/E-5 为文档与测试
 健壮性改进。
+---
+
+## 9. 追加：交付轮独立复验（HEAD `f634960`）
+
+> Date: 2026-11-28 · 复验时 HEAD: `f634960`（在 `c785848` 之上仅 `ba99b0f`/`f634960` 两条
+> review 文档提交；`115fa91` 的 8 个 GUI 文件与 `c785848` 的证据包逐字节未变）
+
+需求方的验收数字全部在本轮独立重跑，未采信上轮结果：
+
+| 检查 | 本轮结果 |
+| --- | --- |
+| `cd gui && npm run typecheck` | exit 0（`tsconfig.json` + `tsconfig.electron.json` 均无错） |
+| `npm run test:layout` | tests 16 / pass 16 / fail 0 |
+| `npm run test:chat`（`npm test` 的 chat 段） | tests 185 / pass 185 / fail 0 |
+| `git show --name-only 115fa91` | 8 个文件全部在 `gui/**`；无 `src/**`、后端 `test/**` |
+| `git branch -r --contains 115fa91` | 空（未 push） |
+| 引擎进程 | PID 17884，创建于 2026-11-25 04:05，早于 115fa91（11-27 20:52）与 c785848（21:01），未重启 |
+| `gui/release/win-unpacked/resources/app.asar` | mtime 2026-11-22 20:27，未安装 |
+| `workbench.env` | mtime 2026-11-18 02:16，未改 |
+
+源码复核仍成立：`labels.ts:72-78` 的 `isTerminalEngineState('CANCELLING') === false`、
+`isCancellingEngineState` 只认 CANCELLING；`hud.ts:61/167/249` 的活跃计数与「取消中」文案；
+证据 JSON 中 `dsh，取消中，1 个活跃任务` 与筛选段「取消中 1」均与代码路径一致。3 条主要
+errata 亦现场复核：E-1 在 `ConversationPanel.tsx:335` 的终态集合确实不含 CANCELLING、`:370`
+仍写「任务正在执行」；E-2 在 `src/agent-status.js` 的 `AGENT_STATUS` 确实缺 CANCELLING
+（落到 `status:'idle'`）；E-3 的分段确为条件插入。
+
+**结论不变：PASS，0 blockers，5 条非阻断 errata。**
