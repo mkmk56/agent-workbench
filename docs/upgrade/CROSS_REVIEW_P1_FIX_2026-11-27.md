@@ -4,9 +4,10 @@
 > （父提交 `115fa91`；证据 `docs/testing/PHASE1_FIX_B1B2B3_2026-11-27.md`）
 > 评审分支：`gui/group-chat-upgrade`；评审开始时 HEAD `c785848`（其父即 `b9b560e`；`c785848` 只加
 > GUI 证据文档）。评审期间 Claude 的 GUI 评审文档 `ba99b0f` 落库，HEAD 前进到 `ba99b0f`；
-> `git diff --stat b9b560e..HEAD` 只含 `docs/`（GUI 证据 + 两份评审报告），`src/`、`gui/`、`test/`
-> 零漂移，本文行号按该实现标注。
-> 评审日期：2026-11-27 · 评审人：dsh · 派发：Muse 群聊 seq 166（task `083e5eb2`）
+> 交付前 HEAD 为 `f634960`（本文档自身的提交）。`git diff --stat b9b560e..HEAD` 只含 `docs/`
+> （GUI 证据 + 两份评审报告），`src/`、`gui/`、`test/` 零漂移，本文行号按该实现标注。
+> 评审日期：2026-11-27 · 评审人：dsh · 派发：Muse 群聊 seq 166（task `083e5eb2`；交付轮
+> `139b5e75`，同一 message_id `7d1104e4`，本轮为交付前的独立复核，未改结论）
 > 性质：**只读评审 + 逐行源码核对 + 回归独立复跑 + 3 组独立探针**。未改产品代码、未 push、
 > 未重启引擎、未安装 `app.asar`、未改 `engine.env`/token。
 > 结论分级：**[源码验证]** / **[实测]** / **[文档确认]** / **[推测]**。
@@ -47,7 +48,8 @@
 3. 3 组独立探针（未跟踪的 `.tmp-review-probe*.mjs`，临时目录建库，跑完删除；不进产品代码）：
    - P1：`setSessionId` 之后用真实 session id 建第二个任务，观察 session 租约（B-1 证据）；
    - P2：`process_images_json` 是否在 RUNNING 前落库（E1 主路径）；
-   - P3：`_markTaskFailed` 在“无身份”下的终态（B-2 证据）。
+   - P3：`_markTaskFailed` 在“无身份”与“身份不匹配”两种状态下的终态（B-2 证据）。
+   交付前（HEAD `f634960`）用同一组探针再跑一遍，输出与首次一致（见 §4/§5 的实测块）。
 4. **未覆盖**：真实 `claude`/`dsh` CLI 进程与真实 PID 复用实验（沿用 1.5/1.6 评审口径，属行为级
    探针）；GUI 未启动 Electron（本次 GUI 改动只影响文案映射，已用 typecheck 覆盖）；未做引擎
    重启验证（评审约束禁止重启）。
@@ -60,7 +62,7 @@
 |---|---|---|
 | `npm run typecheck` | `checked 62 JavaScript files; 0 failure(s)`，exit 0 | 一致 |
 | `npm test` | **209 tests / 208 pass / 1 fail**，exit 1 | 一致 |
-| 唯一失败 | `test/security-isolation.test.js:285`（本机 TEMP 在仓库内 `.tmp-sandbox`），既有 P0-1 环境项；TEMP 在仓库外时失败点移到 `:292`（Claude 的 E6 口径正确） | 一致，无新增失败 |
+| 唯一失败 | `test/security-isolation.test.js:285`（本机 TEMP 在仓库内 `.tmp-sandbox`），既有 P0-1 环境项；TEMP 在仓库外时失败点移到 `:292`（Claude 的 E6 口径正确）。[实测] 把 `TEMP/TMP` 指到 `C:\Users\Public\dsh-temp` 单独复跑该文件：7/8，唯一失败落在 `:292`，E6 口径成立 | 一致，无新增失败 |
 | `node --test test/phase1-fix-b1b2b3.test.js` | **11/11 pass** | 一致 |
 | `npm --prefix gui run typecheck` | exit 0 | 一致 |
 | 基线对比 | 198/197/1 → 209/208/1，失败数仍 1 | 一致 |
@@ -70,7 +72,8 @@
 ## 3. 约束核对
 
 - **未 push** **[实测]**：`git branch -r --contains b9b560e` 为空；本地分支领先
-  `origin/gui/group-chat-upgrade` 61 个提交（`git rev-list --count`），评审对象不在任何远端分支。
+  `origin/gui/group-chat-upgrade` 64 个提交（评审开始时 61，此后为两份评审提交 + 本报告），
+  评审对象不在任何远端分支。
 - **未重启引擎** **[实测]**：当前引擎进程 PID 17884（`node --env-file-if-exists=workbench.env
   src\server.js`）启动时间 `2026/11/25 04:05:04`，早于 `b9b560e`（11-27 20:56）与 `115fa91`，
   说明引擎仍跑旧代码，未被本提交重启。
@@ -90,7 +93,7 @@
 2. Claude 执行器在 system/init 事件里调 `ctx.setSessionId(event.session_id)`
    （`src/executors/claude.js:132-134`），`ctx.setSessionId`（`src/scheduler.js:417-432`）只更新
    `tasks.session_id` 与 `sessions` 表，**故意不改 Run 的 `session_id`**（注释 429-431）。
-3. `_sessionLeaseBusy()`（`:298-315`）与 `store.findActiveRunForSession()`（`store.js:1122-1135`）
+3. `_sessionLeaseBusy()`（`:298-315`）与 `store.findActiveRunForSession()`（`store.js:1122-1138`）
    只按 `runs.session_id` 匹配。于是：任务 A 运行时其 Run 的 `session_id` 仍是占位 UUID；任何用
    **真实 session id** 创建的第二任务都查不到活动 Run。
 
@@ -110,6 +113,10 @@ t2_run_state    = RUNNING      ← 同 session 第二个 Run 未被租约挡住
 t2_task_state   = WORKING
 findActiveRunForSession('real-session-A', t2) = false
 ```
+
+（交付前复跑输出一致：`first_run_session` 为占位 UUID `3e463730-…`、
+`first_task_session_after_setSessionId='real-session-A'`、`second_run_state='RUNNING'`、
+`second_task_state='WORKING'`、`active_run_under_real_id=null`、`running_entries=2`。）
 
 **测试为何没抓到**：`test/phase1-fix-b1b2b3.test.js:357-391` 的第二个任务用的是
 `first.session_id`，但那是在 `setSessionId` **之前**读到的占位值——恰好是唯一会被挡住的形态。
@@ -158,21 +165,28 @@ this.store.updateTask(task.id, { state: ORCH_STATE.FAILED, blocker: 'tooling', �
 - 紧接着 `:1617` 的 `_cleanupOrphanWorktree()` 在 kill 未确认时即删 worktree——与 E3 已修的
   timeout 顺序问题同类（E3 修了 timeout 路径，这条恢复路径没修）。
 
-**探针 P3 [实测]**（临时库，`pid=999998`，Run 无 `process_images_json`）：
+**探针 P3 [实测]**（临时库，真实 `reconcile()`，交付前复跑；输出原样）：
 
 ```
-markTaskFailed_no_identity = {
-  state: 'FAILED',
-  blocker: 'tooling',
-  logs: [
-    'recovery: no persisted process identity; not killing a possibly reused PID',
-    'reconciled after probe; marked FAILED'
-  ]
-}
+P3a  pid=999998, Run 无 process_images_json
+  state='FAILED'  blocker='tooling'  run.stop_unverified=0
+  logs = ['recovery: no persisted process identity; not killing a possibly reused PID',
+          'reconciled after probe-restart; marked FAILED']
+
+P3b  pid=<本进程 node>, Run 记录 process_images_json=["notepad"]（身份不匹配）
+  state='FAILED'  blocker='tooling'
+  任何日志提到 mismatch/kill = false          ← terminateTree 的 {ok:false} 完全无痕
+  logs = ['reconciled after probe-restart; marked FAILED']
 ```
 
 对照 `_recoverPersistedCancellation()`（`:1479-1501`）在同条件下是 `BLOCKED/stop_unverified` +
 `stop_unverified=1` + `STOP_UNVERIFIED` 事件——同一进程里两套“拿不到身份”的处置不一致。
+
+更强的旁证：提交自带的证据文档 §11.3 写的是“E1 无身份冻结：恢复时宁可冻结也不盲杀”，
+`_markTaskFailed` 却恰恰不冻结——文档承诺与代码不符。测试为何没抓到：
+`test/phase1-run-worktree.test.js:169-209` 的“dead engine”用例用的是 `pid:null` 的假执行器，
+`task.pid` 存在且无身份的路径从未被覆盖；`test/phase1-fix-b1b2b3.test.js` 的 E1 两条只覆盖
+CANCELLING 恢复路径。
 
 **影响面**：`_markTaskFailed` 只处理“重启/关停时非终态、且不是 CANCELLING/frozen”的任务；新任务在
 launch 时都会写 `process_images_json`（`scheduler.js:508`，探针 P2 确认 RUNNING 前已落库），所以
@@ -283,6 +297,8 @@ pump 的门（`scheduler.js:339-352`）只在“租约命中”时生效——�
 ---
 
 ## 8. 非阻断 errata 清单
+
+> 本节的 `E-1`…`E-9` 是本次评审自己新增的编号，与 §7 核对的上轮 errata `E2`–`E8` 无关。
 
 | 编号 | 级别 | 问题 | 位置 | 建议 |
 |---|---|---|---|---|
