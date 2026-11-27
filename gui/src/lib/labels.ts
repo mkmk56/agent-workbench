@@ -42,6 +42,29 @@ export const ENGINE_STATE_LABELS: Record<EngineState, string> = {
   CANCELLING: 'CANCELLING · 取消中',
 };
 
+// Blocker values are backend-defined (src/state.js). Unknown values fall back
+// to the raw token so a new blocker is never hidden by the UI.
+const BLOCKER_LABELS: Record<string, string> = {
+  agent_blocked: 'Agent 自述被阻塞',
+  no_result: '执行器未返回结果',
+  stop_unverified: '停止未确认',
+  tooling: '执行器/工具错误',
+  auth: '认证失败',
+  permission: '权限不足',
+  context_limit: '上下文超限',
+  no_active_thread: '无活动会话',
+  preflight: '预检失败',
+  onboarding: '待引导',
+  unknown: '未知原因',
+};
+
+export function blockerLabel(blocker: string | null | undefined): string | null {
+  if (blocker == null) {
+    return null;
+  }
+  return BLOCKER_LABELS[blocker] ?? blocker;
+}
+
 const SUCCESS_STATES = new Set<EngineState>(['COMPLETED']);
 const FAILED_STATES = new Set<EngineState>(['FAILED', 'BLOCKED', 'STALE']);
 const QUEUED_STATES = new Set<EngineState>(['PENDING']);

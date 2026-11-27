@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { realpathSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import crossSpawn from 'cross-spawn';
 import { BLOCKER, ORCH_STATE, PROCESS_STATE, TURN_STATE, deriveState } from './state.js';
 import { RUN_EVENT, RUN_STATE, isRunTerminal } from './runs.js';
@@ -9,25 +9,11 @@ import {
 } from './worktree.js';
 import { claudeExecutor } from './executors/claude.js';
 import { dshExecutor } from './executors/dsh.js';
-import { killTree, terminateTree } from './executors/process.js';
+import { terminateTree } from './executors/process.js';
 import { issueAgentToken } from './auth.js';
 import { cleanupTaskMcpConfig } from './mcp-config.js';
 
 const TERMINAL = new Set([ORCH_STATE.COMPLETED, ORCH_STATE.FAILED, ORCH_STATE.CANCELLED]);
-
-// Compare paths the way the filesystem does on this platform. A requested cwd
-// equal to the configured default is not "explicit"; it means "use the default
-// workspace", which Phase 1.6 turns into a per-task worktree.
-function pathKey(value) {
-  if (!value) return null;
-  try {
-    const real = realpathSync.native(String(value));
-    return process.platform === 'win32' ? real.toLowerCase() : real;
-  } catch {
-    const abs = resolve(String(value));
-    return process.platform === 'win32' ? abs.toLowerCase() : abs;
-  }
-}
 
 const EXECUTORS = { claude: claudeExecutor, dsh: dshExecutor };
 
@@ -46,6 +32,10 @@ export class Scheduler {
     this.executors = executors;
     this.queue = [];
     this.running = new Map();
+    // 1.5b/R10: task ids currently held back because another Run already owns
+    // their session. Used only to log the hold once per task instead of on
+    // every pump pass.
+    this._sessionHoldLogged = new Set();
     this.pumping = false;
     this.versionCache = null;
     this.sweepTimer = null;
@@ -90,10 +80,28 @@ export class Scheduler {
     this.store.ensureSession(sessionIdFinal, agent);
 
     // Phase 1.6: choose the workspace before writing the task row, because cwd
-    // is part of the row. Default callers (no cwd, or the configured default
-    // workspace) get a per-task worktree; an explicit non-default cwd is
-    // honoured. Worktree failure falls back to the shared workspace.
-    const workspace = this._allocateWorkspace({ taskId: id, requestedCwd: cwd });
+    // is part of the row. Only an absent cwd means "use the default"; any cwd
+    // the caller supplied is explicit and is honoured (B2). Worktree failure
+    // falls back to the shared workspace.
+    //
+    // B3: a GUI "rerun" replays task_status.cwd verbatim. For a worktree task
+    // that directory was removed at finish(), so it is a stale path under
+    // worktreeRoot, not a user error. Reallocate instead of throwing, and
+    // record the retry lineage (attempt N+1 of the task named by the worktree
+    // directory). This is decided here once, not by each UI caller.
+    const requestedCwd = cwd || null;
+    const staleWorktreeCwd = requestedCwd
+      && this._isTaskWorktree(requestedCwd)
+      && !existsSync(requestedCwd);
+    const retryOfTaskId = staleWorktreeCwd ? basename(requestedCwd) : null;
+    const retrySource = retryOfTaskId ? this.store.getTask(retryOfTaskId) : null;
+    const priorRun = retrySource ? this.store.getLatestRunForTask(retrySource.id) : null;
+    const attempt = priorRun ? Math.max(1, Number(priorRun.attempt) || 1) + 1 : 1;
+
+    const workspace = this._allocateWorkspace({
+      taskId: id,
+      requestedCwd: staleWorktreeCwd ? null : requestedCwd
+    });
     const dir = workspace.cwd;
     try {
       if (!statSync(dir).isDirectory()) throw new Error('not a directory');
@@ -152,14 +160,15 @@ export class Scheduler {
         run_id: randomUUID(),
         task_id: id,
         agent,
-        attempt: 1,
+        attempt,
         state: RUN_STATE.QUEUED,
+        parent_run_id: priorRun?.run_id ?? null,
         session_id: sessionIdFinal,
         cwd: dir,
         workspace_mode: workspace.mode,
         worktree_path: workspace.worktreePath ?? null,
         worktree_base_ref: workspace.baseRef ?? null,
-        idempotency_key: `task:${id}:attempt:1`,
+        idempotency_key: `task:${id}:attempt:${attempt}`,
         created_at: now,
         updated_at: now
       });
@@ -192,6 +201,11 @@ export class Scheduler {
     this.store.appendLog(id, 'system',
       `queued agent=${agent} run=${run?.run_id ?? 'none'} workspace=${workspace.mode} `
       + `cwd=${dir} thread=${threadId || id}${chatId ? ` chat=${chatId}` : ''}`);
+    if (staleWorktreeCwd) {
+      this.store.appendLog(id, 'system',
+        `stale worktree cwd ${requestedCwd} no longer exists; reallocated workspace=${workspace.mode} `
+        + `cwd=${dir} retry_of=${retrySource?.id ?? 'unknown'} attempt=${attempt}`);
+    }
     if (workspace.error) {
       this.store.appendLog(id, 'system',
         `worktree unavailable (${workspace.error}); using shared workspace ${dir}`);
@@ -208,19 +222,16 @@ export class Scheduler {
     };
   }
 
-  // Phase 1.6 (Q4=C, first step). `cwd` is explicit only when it differs from
-  // the configured default workspace; internal callers pass the default, so
-  // chat/wake/tool tasks all receive an isolated worktree.
+  // Phase 1.6 (Q4=C). B2: only an ABSENT cwd means "use the default". A cwd
+  // the caller supplied is always explicit and is returned untouched, even
+  // when it equals executorWorkspace or root (task_start's operator argument,
+  // a rerun of a shared-workspace task). Internal callers that mean "default"
+  // pass no cwd at all.
   _allocateWorkspace({ taskId, requestedCwd }) {
-    const fallback = requestedCwd || this.config.executorWorkspace || this.config.root;
+    if (requestedCwd) return { cwd: requestedCwd, mode: 'explicit' };
+    const fallback = this.config.executorWorkspace || this.config.root;
     if (this.config.taskWorktrees === false) {
-      return { cwd: fallback, mode: requestedCwd ? 'explicit' : 'shared' };
-    }
-    const defaults = new Set(
-      [this.config.executorWorkspace, this.config.root].filter(Boolean).map((p) => pathKey(p))
-    );
-    if (requestedCwd && !defaults.has(pathKey(requestedCwd))) {
-      return { cwd: requestedCwd, mode: 'explicit' };
+      return { cwd: fallback, mode: 'shared' };
     }
     const base = this.config.worktreeBase || this.config.root;
     const repoRoot = detectRepoRoot(base);
@@ -287,6 +298,21 @@ export class Scheduler {
     return { total: this.running.size, dsh };
   }
 
+  // 1.5b/R10 session lease: another task's Run in the same session is already
+  // STARTING/RUNNING/WAITING. This task's own Run is still QUEUED, so it does
+  // not count against itself.
+  _sessionLeaseBusy(task) {
+    try {
+      return Boolean(this.store.findActiveRunForSession(task.session_id, task.id));
+    } catch {
+      // Failing open here would run two processes in one session; failing
+      // closed would deadlock the queue on a store error. The store being
+      // unreadable already prevents launch, so treat it as free and let the
+      // normal launch guard report the failure.
+      return false;
+    }
+  }
+
   pump() {
     if (this.pumping) return;
     this.pumping = true;
@@ -299,13 +325,30 @@ export class Scheduler {
         const task = this.store.getTask(taskId);
         if (!task || task.state !== ORCH_STATE.PENDING) {
           this.queue.splice(index, 1);
+          this._sessionHoldLogged.delete(taskId);
           continue;
         }
         if (task.agent === 'dsh' && limits.dsh >= this.config.dshParallel) {
           index += 1;
           continue;
         }
+        // 1.5b/R10: one active Run per session (a session lease). The Run is
+        // the unit that holds the lease, so this is a scheduler-level gate,
+        // not a second lock in launch()/finish(). The blocked task keeps its
+        // queue position and is launched when the owner settles.
+        if (this._sessionLeaseBusy(task)) {
+          if (!this._sessionHoldLogged.has(taskId)) {
+            this._sessionHoldLogged.add(taskId);
+            try {
+              this.store.appendLog(taskId, 'system',
+                `session ${task.session_id} already has an active run; task stays queued`);
+            } catch { /* the store may be the failing component */ }
+          }
+          index += 1;
+          continue;
+        }
         this.queue.splice(index, 1);
+        this._sessionHoldLogged.delete(taskId);
         // R1: one bad task must not abort the whole pump loop. launch() has
         // its own guard, but keep a last-resort catch here so the slot is
         // always released and the next queued task is still considered.
@@ -375,6 +418,17 @@ export class Scheduler {
         if (!sessionId || sessionId === entry.sessionId) return;
         entry.sessionId = sessionId;
         this.store.updateTask(task.id, { session_id: sessionId });
+        // 1.5b/R10: the executor's real session locator must exist in the
+        // sessions table (and have its updated_at refreshed), otherwise
+        // getSession()/resume-by-session later reports "session not found".
+        try {
+          this.store.ensureSession(sessionId, task.agent);
+        } catch (error) {
+          this.store.appendLog(task.id, 'system', `session row update failed: ${error.message}`);
+        }
+        // The Run keeps its creation-time session locator: it is the lease key
+      // that queued same-session tasks were matched against. Rewriting it here
+      // would release that lease mid-run and let a second process start.
       },
       setResult: (result) => {
         entry.result = result;
@@ -448,6 +502,10 @@ export class Scheduler {
         auth_token_kind: tokenKind
       }, ctx);
       entry.cancel = started.cancel;
+      // E1: persist the PID's accepted image names on the Run before the state
+      // moves to RUNNING. A restarted engine has no child handle, so this is
+      // the only way to tell "still our agent" from "PID was reused".
+      this._persistProcessIdentity(entry, started.images);
       this.store.updateTask(task.id, {
         state: ORCH_STATE.WORKING,
         process_state: PROCESS_STATE.RUNNING,
@@ -470,13 +528,14 @@ export class Scheduler {
 
     entry.timeoutTimer = setTimeout(() => {
       if (entry.finished) return;
-      this.store.appendLog(task.id, 'system', `timeout after ${task.timeout_ms} ms`);
-      entry.cancelled = true;
-      // The task has no TIMED_OUT state; the Run does. This is the clearest
-      // case of "Run outcome is richer than the task projection".
-      entry.timedOut = true;
-      try { entry.cancel?.(); } catch { /* ignore */ }
-      this.finish(entry, { code: null, signal: null }, ORCH_STATE.FAILED, 'tooling');
+      this._failTimeout(entry, task).catch((error) => {
+        // Never let a rejected timeout settle crash the engine or leave the
+        // slot held silently.
+        try {
+          this.store.appendLog(task.id, 'system', `timeout handling failed: ${error.message}`);
+        } catch { /* ignore */ }
+        this._markStopUnverified(entry, 'timeout handling failed');
+      });
     }, task.timeout_ms);
 
     entry.heartbeatTimer = setInterval(() => {
@@ -530,6 +589,73 @@ export class Scheduler {
     }
   }
 
+  // E1: persist the executable images the OS may legitimately report for this
+  // Run's PID. Recovery refuses to kill a PID whose image is not in this list.
+  _persistProcessIdentity(entry, images) {
+    if (!entry.runId) return;
+    const list = Array.isArray(images)
+      ? images.filter((value) => typeof value === 'string' && value.trim())
+      : [];
+    if (list.length === 0) return;
+    try {
+      this.store.updateRun(entry.runId, { process_images_json: JSON.stringify(list) });
+    } catch (error) {
+      try {
+        this.store.appendLog(entry.taskId, 'system',
+          `process identity persist failed: ${error.message}`);
+      } catch { /* ignore */ }
+    }
+  }
+
+  _persistedProcessImages(taskId) {
+    try {
+      const run = this.store.getLatestRunForTask(taskId);
+      if (!run?.process_images_json) return [];
+      const parsed = JSON.parse(run.process_images_json);
+      return Array.isArray(parsed)
+        ? parsed.filter((value) => typeof value === 'string' && value.trim())
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  // E3: a timeout must wait for the kill result before finish() removes the
+  // worktree. Previously it fired entry.cancel() without awaiting it and
+  // immediately deleted the worktree while the child might still be using it.
+  async _failTimeout(entry, task) {
+    const taskId = entry.taskId;
+    try {
+      this.store.appendLog(taskId, 'system', `timeout after ${task.timeout_ms} ms`);
+    } catch { /* ignore */ }
+    entry.cancelled = true;
+    // The task has no TIMED_OUT state; the Run does. This is the clearest case
+    // of "Run outcome is richer than the task projection".
+    entry.timedOut = true;
+    let result;
+    try {
+      result = await entry.cancel?.();
+    } catch (error) {
+      result = { ok: false, reason: error.message };
+    }
+    if (entry.finished) return;
+    if (!result && !this.store.getTask(taskId)?.pid) result = { ok: true, method: 'no-pid' };
+    if (result?.ok) {
+      try {
+        this.store.appendLog(taskId, 'system',
+          `timeout kill confirmed (${result.method ?? 'kill'}); finalizing TIMED_OUT`);
+      } catch { /* ignore */ }
+      this.finish(entry, { code: null, signal: null }, ORCH_STATE.FAILED, 'tooling');
+      return;
+    }
+    const reason = result?.reason || result?.error || 'kill not confirmed';
+    try {
+      this.store.appendLog(taskId, 'system',
+        `timeout kill not confirmed: ${reason}; freezing stop_unverified (worktree kept)`);
+    } catch { /* ignore */ }
+    this._markStopUnverified(entry, 'timeout kill could not be confirmed');
+  }
+
   _heartbeatRun(entry) {
     if (!entry.runId) return;
     try {
@@ -547,14 +673,24 @@ export class Scheduler {
     }
   }
 
-  _finishRun(entry, state, { exitCode = null, summary = null, error = null } = {}) {
+  _finishRun(entry, state, { exitCode = null, summary = null, error = null, result = null } = {}) {
     if (!entry.runId) return;
     try {
       const current = this.store.getRun(entry.runId);
+      // Decision ①: a Run's result keeps the executor's full result contract
+      // (summary + status + files), not just the summary text, so a
+      // status=blocked run stays distinguishable from an ordinary failure.
+      const resultFiles = Array.isArray(result?.files)
+        ? result.files.filter((file) => typeof file === 'string' && file.trim())
+        : [];
+      const status = typeof result?.status === 'string' ? result.status : null;
+      const hasResult = Boolean(summary || status || resultFiles.length > 0);
       this.store.updateRun(entry.runId, {
         state,
         exit_code: exitCode,
-        result_json: summary ? JSON.stringify({ summary }) : null,
+        result_json: hasResult
+          ? JSON.stringify({ summary: summary ?? null, status, files: resultFiles })
+          : null,
         error,
         ended_at: this._now(),
         lease_owner: null,
@@ -634,6 +770,19 @@ export class Scheduler {
             process_state: PROCESS_STATE.EXITED_FAILURE,
             blocker: BLOCKER.TOOLING
           });
+          // E4: this fallback used to be the only persisted task-state change
+          // with no run_event. Best-effort projection so traceability holds
+          // even when finish() itself threw.
+          const run = this.store.getLatestRunForTask(taskId);
+          if (run) {
+            this.store.appendRunEvent(run.run_id, {
+              kind: RUN_EVENT.TASK_STATE,
+              from: run.state,
+              to: run.state,
+              taskState: ORCH_STATE.FAILED,
+              detail: { reason: 'launch abandoned', projection: 'task_failed' }
+            });
+          }
         }
       } catch { /* ignore */ }
     }
@@ -667,6 +816,15 @@ export class Scheduler {
       processState = PROCESS_STATE.EXITED_FAILURE;
       blocker = 'tooling';
       this.store.appendLog(task.id, 'system', `process error: ${info.error.message}`);
+    } else if (entry.result?.status === 'blocked') {
+      // Decision ①: the agent's own result block said it was blocked. The task
+      // still lands FAILED, but a dedicated blocker keeps this distinct from
+      // an ordinary failure, which has blocker=null.
+      state = ORCH_STATE.FAILED;
+      processState = PROCESS_STATE.EXITED_FAILURE;
+      blocker = BLOCKER.AGENT_BLOCKED;
+      this.store.appendLog(task.id, 'system',
+        'agent result status=blocked; marked FAILED/agent_blocked');
     } else if (info?.code === 0 && !entry.result?.isError) {
       // R2 (Q1=B): exit 0 alone is not success. The executor must have set an
       // explicit result event with a non-empty summary. A missing result (for
@@ -726,9 +884,12 @@ export class Scheduler {
     this._finishRun(entry, runState, {
       exitCode: info?.code ?? null,
       summary,
+      result: entry.result,
       error: runState === RUN_STATE.SUCCEEDED || runState === RUN_STATE.CANCELLED
         ? null
-        : (info?.error?.message || (entry.result?.isError ? 'result is_error' : (blocker ?? 'failed')))
+        : (info?.error?.message
+          || (entry.result?.status ? `result ${entry.result.status}`
+            : (entry.result?.isError ? 'result is_error' : (blocker ?? 'failed'))))
     });
     // The process is confirmed gone on every path that reaches finish(), so
     // the per-task worktree can be removed. stop_unverified never gets here.
@@ -986,14 +1147,14 @@ export class Scheduler {
   // BLOCKED/stop_unverified, and let a later task_cancel retry the kill or the
   // child's own exit settle it. Freeing the slot would allow a second process
   // to run beside one that may still be alive.
-  _markStopUnverified(entry) {
+  _markStopUnverified(entry, reason = 'kill could not be confirmed') {
     const taskId = entry.taskId;
     if (entry.finished) return;
     clearTimeout(entry.timeoutTimer);
     clearInterval(entry.heartbeatTimer);
     try {
       this.store.appendLog(taskId, 'system',
-        'stop unverified: kill could not be confirmed; run frozen, slot held for manual retry');
+        `stop unverified: ${reason}; run frozen, slot held for manual retry`);
       this.store.updateTask(taskId, {
         state: ORCH_STATE.BLOCKED,
         blocker: BLOCKER.STOP_UNVERIFIED,
@@ -1006,7 +1167,7 @@ export class Scheduler {
       if (entry.runId) {
         this.store.updateRun(entry.runId, {
           stop_unverified: 1,
-          stop_reason: 'kill could not be confirmed',
+          stop_reason: reason,
           lease_owner: null,
           lease_expires_at: null,
           heartbeat_at: this._now()
@@ -1016,7 +1177,7 @@ export class Scheduler {
           from: RUN_STATE.RUNNING,
           to: RUN_STATE.RUNNING,
           taskState: ORCH_STATE.BLOCKED,
-          detail: { reason: 'kill could not be confirmed' }
+          detail: { reason }
         });
       }
     } catch (error) {
@@ -1317,13 +1478,27 @@ export class Scheduler {
   // freeze it exactly like an in-process unverified stop.
   _recoverPersistedCancellation(task, reason) {
     const settle = async () => {
-      let result;
-      try {
-        result = await terminateTree(task.pid);
-      } catch (error) {
-        result = { ok: false, reason: error.message };
-      }
+      // E1: after a restart there is no child handle, so isAlive() is not
+      // available. Verify the PID still carries one of the images persisted at
+      // launch; if the Run has no identity, refuse to kill a possibly reused
+      // PID and freeze (stop_unverified) instead. Never blind-kill.
       const run = this.store.getLatestRunForTask(task.id);
+      const expectedImages = this._persistedProcessImages(task.id);
+      let result;
+      if (!task.pid) {
+        result = { ok: true, method: 'no-pid' };
+      } else if (expectedImages.length === 0) {
+        result = {
+          ok: false,
+          reason: 'no persisted process identity; refusing to kill a possibly reused PID'
+        };
+      } else {
+        try {
+          result = await terminateTree(task.pid, { expectedImages });
+        } catch (error) {
+          result = { ok: false, reason: error.message };
+        }
+      }
       if (result?.ok) {
         this.store.updateTask(task.id, {
           state: ORCH_STATE.CANCELLED,
@@ -1367,7 +1542,7 @@ export class Scheduler {
         if (run) {
           this.store.updateRun(run.run_id, {
             stop_unverified: 1,
-            stop_reason: 'persisted cancellation could not be confirmed',
+            stop_reason: result?.reason ?? 'persisted cancellation could not be confirmed',
             lease_owner: null,
             lease_expires_at: null
           });
@@ -1399,11 +1574,19 @@ export class Scheduler {
   }
 
   _markTaskFailed(task, reason, summary) {
+    // E1: the engine restart path has no child handle. Kill only when the Run
+    // persisted the PID's accepted images; otherwise the PID may have been
+    // reused by an unrelated process, so leave it alone and log the decision.
     if (task.pid) {
-      try {
-        process.kill(task.pid, 0);
-        killTree(task.pid);
-      } catch { /* already gone */ }
+      const expectedImages = this._persistedProcessImages(task.id);
+      if (expectedImages.length > 0) {
+        terminateTree(task.pid, { expectedImages }).catch(() => { /* best effort */ });
+      } else {
+        try {
+          this.store.appendLog(task.id, 'system',
+            'recovery: no persisted process identity; not killing a possibly reused PID');
+        } catch { /* ignore */ }
+      }
     }
     this.store.updateTask(task.id, {
       state: ORCH_STATE.FAILED,

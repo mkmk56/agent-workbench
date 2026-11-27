@@ -102,6 +102,7 @@ const UPDATABLE = new Set(TASK_COLUMNS.filter((c) => c !== 'id' && c !== 'create
 const RUN_COLUMNS = [
   'run_id', 'task_id', 'agent', 'attempt', 'state', 'parent_run_id', 'session_id',
   'cwd', 'workspace_mode', 'worktree_path', 'worktree_base_ref',
+  'process_images_json',
   'idempotency_key', 'stop_unverified', 'stop_reason',
   'lease_owner', 'lease_expires_at', 'heartbeat_at',
   'exit_code', 'result_json', 'error',
@@ -488,6 +489,9 @@ export class Store {
         workspace_mode TEXT,
         worktree_path TEXT,
         worktree_base_ref TEXT,
+        -- E1: executable image names accepted for this Run's PID, persisted at
+        -- launch so a restarted engine can reject a reused PID before killing.
+        process_images_json TEXT,
         idempotency_key TEXT NOT NULL UNIQUE,
         stop_unverified INTEGER NOT NULL DEFAULT 0,
         stop_reason TEXT,
@@ -970,6 +974,14 @@ export class Store {
     this._migrate(10, 'phase1-run-model',
       'DROP TABLE IF EXISTS run_events; '
       + 'DROP TABLE IF EXISTS runs;', () => {});
+
+    // Phase 1.6 fix (E1): a run records the executable images that its PID may
+    // legitimately have, so recovery can verify PID identity before killing.
+    // Additive column; the inverse drops it (no existing row is rewritten).
+    this._migrate(11, 'phase1-run-process-identity',
+      'ALTER TABLE runs DROP COLUMN process_images_json;', () => {
+        this._addColumnIfMissing('runs', 'process_images_json', 'TEXT');
+      });
   }
 
   _migrate(version, name, inverse, fn) {
@@ -1105,6 +1117,24 @@ export class Store {
     return this.db.prepare(
       'SELECT * FROM runs WHERE task_id = ? ORDER BY attempt DESC, created_at DESC LIMIT 1'
     ).get(taskId) ?? null;
+  }
+
+  // 1.5b / R10: per-session single active Run. QUEUED is deliberately excluded:
+  // a created-but-not-launched attempt does not hold the session yet, otherwise
+  // every follow-up queued behind the current task would block itself.
+  findActiveRunForSession(sessionId, excludeTaskId = null) {
+    if (!sessionId) return null;
+    const params = [sessionId];
+    let exclude = '';
+    if (excludeTaskId) {
+      exclude = ' AND task_id <> ?';
+      params.push(excludeTaskId);
+    }
+    return this.db.prepare(
+      `SELECT * FROM runs WHERE session_id = ?${exclude}
+         AND state IN ('STARTING','RUNNING','WAITING_INPUT','WAITING_APPROVAL')
+       ORDER BY created_at DESC LIMIT 1`
+    ).get(...params) ?? null;
   }
 
   listRunsForTask(taskId) {

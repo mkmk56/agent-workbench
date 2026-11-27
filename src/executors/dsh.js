@@ -311,10 +311,14 @@ export const dshExecutor = {
         ctx.exit(info);
       }
     });
+    // The same identity list is persisted on the Run (E1) so a restarted
+    // engine can verify a reused PID before killing it.
+    const expectedImages = [resolved.command, resolved.entry, 'cmd', 'node'].filter(Boolean);
     return {
       pid: child.pid,
+      images: expectedImages,
       cancel: () => terminateTree(child.pid, {
-        expectedImages: [resolved.command, resolved.entry, 'cmd', 'node'].filter(Boolean),
+        expectedImages,
         isAlive: () => child.exitCode === null && child.signalCode === null
       })
     };

@@ -24,6 +24,7 @@ import {
   ENGINE_STATE_LABELS,
   LOG_STREAM_LABELS,
   STATUS_LABELS,
+  blockerLabel,
   isCancellingEngineState,
   formatClock,
   formatDuration,
@@ -331,9 +332,12 @@ export function TaskDetailPage({ id }: { id: string }) {
             <div className="banner banner--warning" role="status">
               <AlertTriangle size={16} className="icon banner__icon" aria-hidden="true" />
               <div className="banner__body">
-                <div className="banner__title">引擎报告阻塞</div>
+                <div className="banner__title">
+                  {task.blocker === 'agent_blocked' ? 'Agent 自述被阻塞' : '引擎报告阻塞'}
+                </div>
                 <div className="banner__desc">
-                  blocker = <span className="mono">{task.blocker}</span>；请查看日志与执行器配置。
+                  {blockerLabel(task.blocker)}（<span className="mono">{task.blocker}</span>）；
+                  请查看日志与执行器配置。
                 </div>
               </div>
             </div>

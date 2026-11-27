@@ -147,13 +147,17 @@ export const claudeExecutor = {
       },
       onExit: (info) => ctx.exit(info)
     });
+    // R4: report the kill outcome and verify the PID still belongs to this
+    // launch chain. cross-spawn runs .cmd shims through cmd.exe, so both the
+    // resolved command and the shim are accepted images. The same list is
+    // returned as `images` so the scheduler can persist it on the Run and
+    // reuse it when a restarted engine has to verify a PID (E1).
+    const expectedImages = [resolved.command, resolved.entry, 'cmd', 'node'].filter(Boolean);
     return {
       pid: child.pid,
-      // R4: report the kill outcome and verify the PID still belongs to this
-      // launch chain. cross-spawn runs .cmd shims through cmd.exe, so both the
-      // resolved command and the shim are accepted images.
+      images: expectedImages,
       cancel: () => terminateTree(child.pid, {
-        expectedImages: [resolved.command, resolved.entry, 'cmd', 'node'].filter(Boolean),
+        expectedImages,
         isAlive: () => child.exitCode === null && child.signalCode === null
       })
     };

@@ -221,6 +221,16 @@ export class WakeService extends EventEmitter {
         out.cancelled += 1;
         continue;
       }
+      // E5: a persisted CANCELLING task is still being settled asynchronously
+      // by scheduler.reconcile(). Its settle path calls wake.onTaskFinished(),
+      // so counting it here would record a second, false wake failure.
+      if (task?.state === ORCH_STATE.CANCELLING) {
+        this._log('wake_reconcile_cancelling_pending', {
+          event_id: row.id, agent_id: row.agent_id, chat_id: row.chat_id,
+          task_id: row.delivery_task_id
+        });
+        continue;
+      }
       out.failed += 1;
       this._log('wake_reconciled_failed', {
         event_id: row.id, agent_id: row.agent_id, chat_id: row.chat_id,
@@ -588,7 +598,8 @@ export class WakeService extends EventEmitter {
       created = this.scheduler.createTask({
         agent,
         prompt,
-        cwd: this.config.executorWorkspace || this.config.root,
+        // B2: absent cwd means "configured default workspace"; do not pass the
+        // default explicitly, so a real operator cwd is never swallowed.
         chatId,
         originMessageId: event.message_id || undefined,
         threadId: chatThreadId(chatId),

@@ -1432,7 +1432,9 @@ export class MessageService {
       const created = this.scheduler.createTask({
         agent,
         prompt: buildChatTaskPrompt(message, chat, context),
-        cwd: this.config.executorWorkspace || this.config.root,
+        // B2: do not pass the default workspace explicitly. Only an absent cwd
+        // means "use the configured default"; passing it made a user-supplied
+        // cwd equal to the default indistinguishable from "no cwd".
         chatId: chat.chat_id,
         originMessageId: message.id
       });

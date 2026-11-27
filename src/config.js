@@ -155,12 +155,18 @@ export const config = {
   heartbeatMs: intEnv('HEARTBEAT_MS', 15 * 1000),
   // Phase 1.4: a Run claims a lease on launch and refreshes it on every
   // heartbeat. Recovery treats a non-terminal Run owned by another engine
-  // instance (or an expired lease) as INTERRUPTED; it is never re-executed.
+  // instance as INTERRUPTED; it is never re-executed. `lease_expires_at` is
+  // recorded for a future multi-engine/expiry check but is not yet used to
+  // decide ownership (this engine's owner comparison is sufficient).
   runLeaseMs: intEnv('RUN_LEASE_MS', 30_000),
-  // Phase 1.6 (Q4=C, first step): each task runs in its own detached-HEAD git
-  // worktree under worktreeRoot, based on worktreeBase. Set
-  // WORKBENCH_TASK_WORKTREES=0 to restore the shared workspace.
-  taskWorktrees: boolEnv('WORKBENCH_TASK_WORKTREES', true),
+  // Phase 1.6 (Q4=C): each task can run in its own detached-HEAD git worktree
+  // under worktreeRoot, based on worktreeBase. Default OFF (B1, 2026-11-27):
+  // a worktree is a clean HEAD checkout, so it cannot see the main tree's
+  // uncommitted changes or gitignored directories (node_modules), and finish()
+  // deletes it — the agent's edits and artifacts would disappear. Keep the
+  // shared workspace until Phase 3.1 lands result harvest/merge and a shared
+  // base. Set WORKBENCH_TASK_WORKTREES=1 to opt back in.
+  taskWorktrees: boolEnv('WORKBENCH_TASK_WORKTREES', false),
   worktreeBase: resolve(process.env.WORKBENCH_WORKTREE_BASE || root),
   worktreeRoot: resolve(process.env.WORKBENCH_WORKTREE_DIR || join(dataDir, 'worktrees')),
   worktreeBaseRef: process.env.WORKBENCH_WORKTREE_BASE_REF || 'HEAD',

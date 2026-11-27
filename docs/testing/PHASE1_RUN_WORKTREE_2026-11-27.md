@@ -109,7 +109,9 @@ not a state.
   returns `undefined` when the source cwd was a task worktree, so the new task
   gets a fresh worktree instead of a deleted path. Non-worktree cwds are still
   inherited for compatibility.
-- Config (`src/config.js`): `WORKBENCH_TASK_WORKTREES` (default `1`),
+- Config (`src/config.js`): `WORKBENCH_TASK_WORKTREES` (default `1` at the
+  time of this card; **changed to `0` by the 1.6 fix card, see
+  `PHASE1_FIX_B1B2B3_2026-11-27.md`**),
   `WORKBENCH_WORKTREE_BASE` (default repo root), `WORKBENCH_WORKTREE_DIR`
   (default `data/worktrees`), `WORKBENCH_WORKTREE_BASE_REF` (default `HEAD`).
 
@@ -183,8 +185,11 @@ expected to fail exactly as before.
 
 - `npm run typecheck` → **62 files, 0 failures**.
 - `npm test` → **183 tests, 182 pass, 1 fail**. The single failure is the
-  pre-existing environmental P0-1 item
-  (`security-isolation.test.js:292`, repository `workbench.env` readable).
+  pre-existing environmental P0-1 item. The failing assertion depends on where
+  `TEMP/TMP` point: with the Bash tool's in-repo `.tmp-sandbox` it fails first
+  at `security-isolation.test.js:285` (TEMP inside the repo); with TEMP outside
+  the repo it fails at `:292` (the untracked repository `workbench.env` is
+  readable). Same pre-existing item, same failure count (E6).
   Baseline before this round was **173/172/1** with the same failure; the 10
   new tests all pass and no existing test regressed.
 - Focused: `node --test test/phase1-run-worktree.test.js` → **10/10 pass**.
@@ -225,5 +230,6 @@ asserts it. No behavior outside the audit trail changed.
 
 Re-verification at `6b5ce26` + this fix: `npm run typecheck` 62 files / 0
 failures; `npm test` **198 tests, 197 pass, 1 fail** — the same pre-existing
-P0-1 environmental item (`security-isolation.test.js:292`, the operator’s
-untracked `workbench.env` is readable), unchanged by this round.
+P0-1 environmental item (the operator’s untracked `workbench.env` is readable;
+the exact line is `:285` or `:292` depending on where `TEMP/TMP` point — see
+§6 and E6), unchanged by this round.

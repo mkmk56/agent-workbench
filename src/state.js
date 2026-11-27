@@ -33,6 +33,10 @@ export const BLOCKER = Object.freeze({
   // R4: cancellation could not be confirmed. The run is frozen with its slot
   // held so a retry cannot start a second process next to the old one.
   STOP_UNVERIFIED: 'stop_unverified',
+  // Phase 1.5 decision ①: the agent's own result block said status=blocked.
+  // The task still lands FAILED, but a dedicated blocker keeps it
+  // distinguishable from an ordinary executor failure (blocker=null).
+  AGENT_BLOCKED: 'agent_blocked',
   UNKNOWN: 'unknown'
 });
 
