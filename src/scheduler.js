@@ -1432,6 +1432,18 @@ export class Scheduler {
           detail: { reason }
         });
         if (run.worktree_path) this._cleanupOrphanWorktree(run, reason);
+      } else if (run) {
+        // _reconcileRuns() already settled this Run (it normally reaches a
+        // non-terminal Run first and leaves it INTERRUPTED). The task FAILED
+        // projection still has to be in run_events, otherwise this task state
+        // change is not traceable to the Run that explains it.
+        this.store.appendRunEvent(run.run_id, {
+          kind: RUN_EVENT.TASK_STATE,
+          from: run.state,
+          to: run.state,
+          taskState: ORCH_STATE.FAILED,
+          detail: { reason, projection: 'task_failed' }
+        });
       }
     } catch (error) {
       console.error(`reconcile: run finalize for ${task.id} failed: ${error.message}`);

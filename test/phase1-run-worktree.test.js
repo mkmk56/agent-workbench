@@ -195,6 +195,12 @@ test('1.4: a Run left by a dead engine is INTERRUPTED on restart and never re-ex
     const recovered = second.listRunEvents(created.run_id).filter((row) => row.kind === 'recovered');
     assert.equal(recovered.length, 1);
     assert.equal(recovered[0].to_state, 'INTERRUPTED');
+    // The task FAILED projection is itself a run event, so the restart's task
+    // state change is traceable even though _reconcileRuns() settled the Run
+    // first.
+    const taskStates = second.listRunEvents(created.run_id)
+      .filter((row) => row.task_state === 'FAILED');
+    assert.ok(taskStates.length >= 1, 'run_events records the task FAILED projection');
   } finally {
     if (schedulerA) schedulerA.running.clear();
     if (schedulerB) schedulerB.running.clear();

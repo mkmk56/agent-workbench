@@ -77,7 +77,7 @@ not a state.
 | Acceptance | Evidence |
 |---|---|
 | Run 状态机可查询 | `store.getRun()`, `listRunsForTask()`, `listRunEvents()`, `statusPayload().run` |
-| 所有 task 状态变化可溯源到 Run 事件 | `test/phase1-run-worktree.test.js` asserts `PENDING → STARTING → WORKING → COMPLETED` in `run_events`, and `QUEUED→STARTING→RUNNING→SUCCEEDED` state transitions |
+| 所有 task 状态变化可溯源到 Run 事件 | `test/phase1-run-worktree.test.js` asserts `PENDING → STARTING → WORKING → COMPLETED` in `run_events`, and `QUEUED→STARTING→RUNNING→SUCCEEDED` state transitions; recovery also records the `FAILED` task projection (`kind=task_state`) when `_reconcileRuns()` settled the Run first |
 | Run 失败不导致任务状态丢失 | failed-start test: Run `FAILED` with error; task row keeps `prompt`, `cwd`, `session_id`; duplicate idempotency key returns the same Run |
 | 崩溃后回收过期租约、不重复执行 | simulated-crash test: new engine → Run `INTERRUPTED`, task `FAILED`, still exactly 1 Run |
 | 停止未确认的 Run 被冻结 | P0 R4 test + Q-B test: Run stays `RUNNING` with `stop_unverified=1`, task `BLOCKED` |
@@ -210,3 +210,20 @@ expected to fail exactly as before.
    not in this round).
 
 **Not pushed, not installed, engine not restarted. Awaiting dsh cross-review.**
+
+---
+
+## 8. Amendment — task-projection traceability (post-1.5 re-verification)
+
+While re-verifying at `6b5ce26` (1.5 on top of this card), one acceptance gap was
+found and closed: on a restart, `_reconcileRuns()` settles a dead Run as
+`INTERRUPTED` first, so `_markTaskFailed()` saw a terminal Run and skipped its
+own event. The task row became `FAILED`, but no `run_events` row recorded that
+projection. `_markTaskFailed()` now appends a `kind=task_state` /
+`taskState=FAILED` event when the Run is already terminal, and the recovery test
+asserts it. No behavior outside the audit trail changed.
+
+Re-verification at `6b5ce26` + this fix: `npm run typecheck` 62 files / 0
+failures; `npm test` **198 tests, 197 pass, 1 fail** — the same pre-existing
+P0-1 environmental item (`security-isolation.test.js:292`, the operator’s
+untracked `workbench.env` is readable), unchanged by this round.
