@@ -471,3 +471,9 @@
 - Q-A（1.5 收口前置）：要。dsh 结构化结果（计划 1.5）作为 Phase 1 收口的前置条件。
 - Q-B（冻结标结论未送达）：要。stop_unverified 冻结时 origin 消息立即标“结论未送达”。
 - Q-C（CANCELLING 持久化）：要。CANCELLING 状态持久化，重启后不丢。
+
+附：2026-11-27 补充决策（二）——1.6 交叉评审 FAIL 后
+- B1（worktree 默认开关）：按推荐 ①。worktree 默认关闭，代码默认值改为关闭（环境变量仍可显式开启），保持实现完整留待 Phase 3.1（结果回收/合并落地后再开）；默认路径回到共享工作区旧行为。
+- 小决策 ①（blocked blocker）：按推荐走。status=blocked 保持落 FAILED，新增专用 blocker 值（与 blocker=null 可区分），UI 文案区分“agent 自述被阻塞”；Run result_json 扩为 {summary,status,files}。
+- 小决策 ②（1.5 剩余子项）：按推荐走。同 session 活动任务互斥、setSessionId 同步 sessions 表（R10）在 Run/租约层实现，记为跟踪卡 1.5b/R10，不重开 1.4。
+- 另：dsh 交叉评审 1.4+1.6 的结论为 FAIL（报告 063692a + 068c06e），1.4 本体与 Q-B/Q-C 主路径 PASS，B1/B2/B3/E1 已派 Claude 修复（seq 163），CANCELLING 类型补齐已派 dsh（seq 164）。
