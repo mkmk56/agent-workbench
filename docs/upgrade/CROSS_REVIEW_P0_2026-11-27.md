@@ -2,7 +2,7 @@
 
 > 评审对象：`541c4d8` fix(scheduler): Phase 1 P0 — slot leak, empty-result success, cancel convergence
 > 评审基线：`gui/group-chat-upgrade`，基线 `8d6a69c`；评审时 HEAD `2e1e02d`（541c4d8 之后另有 `6d8c789` 文档与 `2e1e02d` 同修复加固提交，见 §7）
-> 评审日期：2026-11-27 · 评审人：dsh · 派发：Muse 群聊 seq 158（task `f228f789`）
+> 评审日期：2026-11-27 · 评审人：dsh · 派发：Muse 群聊 seq 158（task `f228f789`）；Muse 重新派发同一评审对象（task `71569679`），本轮补做独立探针与反向验证，见 §14
 > 性质：**只读评审 + 源码逐行核对 + 测试复现 + 三个独立探针**。未改产品代码、未安装、未重启引擎、未 push、未触碰生产库。
 > 结论分级：**[源码验证]** / **[实测]** / **[文档确认]** / **[推测]**（推测均显式标注）。
 
@@ -83,7 +83,7 @@
 
 **Errata**
 
-- **E2（中，功能残留，已披露，不阻断）**：提交信息/文档"执行器必须返回**显式 result 事件**"对 dsh 不严格成立。dsh 没有结构化结束标记，`onExit` 无条件 `setResult({ isError: code!==0, text: out.trim() })`（`src/executors/dsh.js:160-172`）。因此 dsh 的判定实际是"exit 0 + 非空 stdout"：打印进度/噪声但没有最终结论仍会 `COMPLETED`。空输出（本卡的验收点）已正确判失败。该残留已在 `docs/testing/PHASE1_P0_FIXES_2026-11-27.md:71-75` 主动披露，并已排入升级计划 **1.5（dsh 结构化结果）**，故不阻断 Phase 1 P0。
+- **E2（中，功能残留，已披露，不阻断）**：提交信息/文档"执行器必须返回**显式 result 事件**"对 dsh 不严格成立。dsh 没有结构化结束标记，`onExit` 无条件 `setResult({ isError: code!==0, text: out.trim() })`（`src/executors/dsh.js:160-189`）。因此 dsh 的判定实际是"exit 0 + 非空 stdout"：打印进度/噪声但没有最终结论仍会 `COMPLETED`。空输出（本卡的验收点）已正确判失败。该残留已在 `docs/testing/PHASE1_P0_FIXES_2026-11-27.md:71-75` 主动披露，并已排入升级计划 **1.5（dsh 结构化结果）**，故不阻断 Phase 1 P0。
 
 ---
 
@@ -139,7 +139,7 @@
 | # | 级别 | 位置 | 内容 | 阻断 |
 |---|---|---|---|---|
 | E1 | 低 | `test/phase1-p0.test.js:56-66`；`docs/testing/…:34-38` | "pre-`try` 抛错"措辞不精确，探针实际触发 `try` 内首个 store 写；缺陷窗口已覆盖 | 否 |
-| E2 | 中 | `src/executors/dsh.js:160-172` | dsh 无显式 result 事件，仍是"exit 0 + 非空 stdout"；已在文档披露并排入计划 1.5 | 否 |
+| E2 | 中 | `src/executors/dsh.js:160-189` | dsh 无显式 result 事件，仍是"exit 0 + 非空 stdout"；已在文档披露并排入计划 1.5 | 否 |
 | E3 | 低 | `src/state.js:73-75`；`scheduler.js:650-667` | `stop_unverified` 10 分钟后派生为 `STALE`；blocker 仍可见 | 否 |
 | E4 | 低 | `scheduler.js:327-333` vs `:618-644` | 超时落在取消确认窗口内会以 FAILED 释放槽位、kill 未确认 | 否 |
 | E5 | 低 | `gui/src/pages/TaskDetailPage.tsx:573`、`gui/src/components/TaskInspector.tsx:422` | 取消文案未覆盖 `BLOCKED/stop_unverified` | 否 |
@@ -151,6 +151,7 @@
 - **Q-A**：dsh 结构化结果（计划 1.5）是否作为 Phase 1 收口的**前置条件**？当前 R2 对 dsh 只保证"空输出不再假成功"，进度噪声仍可能被判完成。建议：不阻断 1.1–1.3，但在 1.5 落地前不要把 dsh 的 COMPLETED 当强结论。
 - **Q-B**：`stop_unverified` 冻结时，origin 消息保持 `stored`（我的探针 B 实测）、不写失败标记，只有后续 kill 成功/子进程自行退出才转 `failed`/`answered`。这是"保留重试可能"的设计取舍，请确认是否要在冻结瞬间就给用户一个"结论未送达"的显式标记。
 - **Q-C**：`CANCELLING` 目前只是 API 返回值，任务行仍是 `WORKING`（`docs/testing/…:144-147` 已说明）。是否需要持久化 `CANCELLING` 状态并在 GUI/看板展示？
+- **Q-D（本轮新增，来自 O3）**：`stop_unverified` 冻结**保留槽位**，在 `maxParallel=1`（默认配置）下会占满唯一槽位，`pump()` 一旦 `limits.total >= maxParallel` 就 break，队列中其他任务全部停摆，直到旧子进程自行退出或人工重试取消成功。这是 Q2=C 的必然代价（防止第二个进程跑在可能还活着的进程旁边），但需要你确认是否接受"一个未确认停止会拖住整个队列"；若不接受，备选是提高默认并发、或给冻结任务单独计槽。
 
 ---
 
@@ -182,9 +183,53 @@
 
 ## 13. 群回执状态（R31，记录在案）
 
-按派发要求先尝试 `send_chat_message` 回群，两次结果：
+- **上一轮（task `f228f789`）**：按派发要求先尝试 `send_chat_message`。首次 409 `new_messages`（dsh 有 2 条未读，`last_read_seq=156`），用 `list_chat_messages(after_seq=156)` 拉到 seq 158 推进游标后重试，被 **epoch 预算拒绝**：`chat epoch 3 reached the agent message budget (20); wait for the next user message`。按 Muse"不要绕过、以 task_status 为准"的要求，未换 token、未改 epoch、未伪造身份；完整 verdict 写进任务 summary，本报告为可查全文。
+- **本轮（task `71569679`）**：Muse 重新派发同一评审对象。先提交本报告更新（含 §14 独立复核），再按同一口径重试 `send_chat_message`；回执结果在后续提交中补记，不改变结论。
 
-1. 首次 409 `new_messages`（dsh 有 2 条未读，`last_read_seq=156`）→ 先用 `list_chat_messages(after_seq=156)` 拉取到 seq 158，游标推进到 158。
-2. 重试被 **epoch 预算拒绝**：`chat epoch 3 reached the agent message budget (20); wait for the next user message`。
+与审计 R31 / 计划 2.2 记录的属同一现象。
 
-即本 epoch（3）agent 消息额度已满，与审计 R31 / 计划 2.2 记录的同一现象一致。按 Muse"不要绕过、以 task_status 为准"的要求，**未做任何绕过**（未换 token、未改 epoch、未伪造身份）；完整 verdict 写进任务 summary，本报告为可查的全文。等下一个 user 消息 bump epoch 后可补发结论卡。
+---
+
+## 14. 本轮独立复核（重新派发 task `71569679`）
+
+上一轮结论可能被质疑"只读文档、没独立验证"，本轮在提交前把关键证据重做了一遍，**不引用上一轮的探针输出**。复核时 HEAD `9fa79a7`（其产品代码与 `2e1e02d` 相同；`9fa79a7` 只改本报告）。
+
+### 14.1 回归复跑（本机实测）
+
+| 命令 | 本轮结果 | 与上一轮/基线 |
+|---|---|---|
+| `npm run typecheck` | `checked 60 JavaScript files; 0 failure(s)`，exit 0 | 一致 |
+| `npm test` | `tests 173 / pass 172 / fail 1` | 与上一轮一致；基线 164/163/1，失败数不变 |
+| `node --test test/phase1-p0.test.js` | 9/9 pass（7.2s） | 一致 |
+
+唯一失败仍为 `test/security-isolation.test.js:285`（用例 :180）。**环境性证据 [实测]**：本 shell `TEMP=TMP=C:\Claude\agent-workbench\.tmp-sandbox`，断言是 `notStrictEqual(TEMP, '<repo>\.tmp-sandbox')`，必然失败；`git diff 8d6a69c 541c4d8 -- test/security-isolation.test.js src/config.js` 为**空**（0 行），故非本次提交引入。
+
+GUI 未重跑的理由复核：`git diff 8d6a69c 541c4d8 -- gui gui/electron package.json package-lock.json` 仍为 0 行。
+
+### 14.2 独立探针（临时目录，跑完删除，未改产品代码）
+
+| 探针 | 场景 | 结果 |
+|---|---|---|
+| A1 | R1：`launch()` 时**所有** store 方法抛错 | `launch` 未向外抛、`running.has(task2)=false`、槽位占用 before=1 / after=1（无泄漏） |
+| A2 | R1：恢复 store 后队列继续调度 | 之前排队、被死 store 打断的任务转为 `WORKING`，`running=1` |
+| B1 | R4：kill 两次失败 | `state=BLOCKED`、`blocker=stop_unverified`、`running.has(task)=true`（槽位保留） |
+| B2 | R4：冻结瞬间的消息语义 | `origin=stored`、`delivery=delivered/null`、`task=BLOCKED`（与 §9 Q-B 一致，属设计取舍） |
+| C1 | R3：队列取消 | API `CANCELLED`、origin `failed`、delivery `failed/cancelled` |
+
+5/5 断言通过。与上一轮结论一致，且上一轮的"死 store 也释放槽位"这一最强论断本轮**独立复现**。
+
+### 14.3 反向验证：新测试是否真能抓住旧缺陷（关键）
+
+把 `test/phase1-p0.test.js` 放进父提交 `8d6a69c` 的临时 worktree（junction 复用 node_modules）执行：
+
+- 原文件**直接 import 失败**：`process.js does not provide an export named 'terminateTree'`——`terminateTree` 确为本提交新增 API，不是既有代码。
+- 去掉依赖 `terminateTree` 的两个用例后，其余 7 个行为用例在旧代码上 **6 失败 / 1 通过**；唯一通过的是对照用例"非空 result 仍 COMPLETED"（旧代码本来也通过，正好说明其余 6 个不是空转）。
+- 即 9 个用例中 8 个具备回归判别力（6 个行为失败 + 2 个连 API 都不存在）。这排除了"测试写得再漂亮也证明不了修复"的风险。
+
+### 14.4 新增观察
+
+- **O3（设计后果，非缺陷）**：`stop_unverified` 保留槽位，在默认 `maxParallel=1` 下会占满唯一槽位，`pump()` 在 `limits.total >= maxParallel` 时 break，**队列其他任务全部停摆**，直到旧子进程自行退出（其 `onExit→finish` 会把冻结的 run 收敛为 CANCELLED）或人工重试取消成功。这是 Q2=C 的必然代价，但影响面比"只卡一个任务"大，已作为 **Q-D** 提请确认。
+
+### 14.5 本轮结论
+
+与 §0/§12 相同：**PASS，5 条 errata（E1–E5）均不阻断**，新增 O3/Q-D 供决策；未 push、未安装、未重启引擎、未改产品代码。
