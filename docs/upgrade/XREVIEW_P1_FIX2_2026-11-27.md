@@ -7,7 +7,9 @@
 > §4、§5、§8、§9；Claude 的 `docs/upgrade/CROSS_REVIEW_P1_FIX2_2026-11-27.md` 与
 > `docs/testing/PHASE1_FIX2_B1_B2_2026-11-27.md` 只作线索，数字与结论全部独立复跑/复现。
 > 分支：`gui/group-chat-upgrade`；评审开始时 HEAD `93282cd`（工作树对产品代码干净）。
-> 评审日期：2026-11-27 · 评审人：dsh · 派发：Muse 群聊 seq 168（task `b947efd8`）
+> 评审日期：2026-11-27 · 评审人：dsh · 派发：Muse 群聊 seq 168（task `b947efd8`；
+> 该次投递被 epoch 消息预算挡住，2026-11-28 以 task `cdee8dde` 重发，本轮全部结论已重新独立复跑，
+> 见 §9）
 > 性质：**只读评审 + 逐行源码核对 + 回归独立复跑 + 4 组独立探针**。未改产品代码、未 push、
 > 未重启引擎、未安装 `app.asar`、未改 `engine.env`/token。
 > 结论分级：**[源码验证]** / **[实测]** / **[文档确认]** / **[推测]**。
@@ -275,16 +277,17 @@ B-2 三条走真实 `reconcile()` + 真实 `terminateTree`（identity mismatch �
 
 ---
 
-## 5. 本轮新增非阻断 errata（E-10…E-15）
+## 5. 本轮新增非阻断 errata（E-10…E-16）
 
 | 编号 | 级别 | 问题 | 位置 | 建议 |
 |---|---|---|---|---|
-| **E-10** | 低 | `migrateQueued = !task.resume` 只是“首次 init”的等价条件：若执行器同一进程内再次上报**不同的** `session_id`（第二次 `system/init`），`previousSessionId` 已是真实 id，但 `task.resume` 仍为 0 → 会把**别的谱系**在同一真实 id 下排队的 PENDING 任务一并搬到新 id。[实测] 探针 `probe-edge.mjs`：t1 `real-1` → 他人建的 t2（`resume=1`，排队于 `real-1`）→ t1 再 `setSessionId('real-2')` → `t2.session_id` 与 `t2.run.session_id` 都变成 `real-2` | `src/scheduler.js:440`；`src/store.js:1177-1181` | 建议把判据换成“旧 id 是否就是本 task 创建时的占位 id”：在 `launch()` 的 entry 上固化 `placeholderSessionId = task.session_id`（或建 Run 时落一列），`migrateQueued: previousSessionId === entry.placeholderSessionId`。当前 `claude.js:132-134`/`dsh.js` 只在 `system/init` 调一次，实际不可达；升级到多 init/分叉流之前必须收紧 |
+| **E-10** | 低 | `migrateQueued = !task.resume` 只是“首次 init”的等价条件：若执行器同一进程内再次上报**不同的** `session_id`（第二次 `system/init`），`previousSessionId` 已是真实 id，但 `task.resume` 仍为 0 → 会把**别的谱系**在同一真实 id 下排队的 PENDING 任务一并搬到新 id。[实测] 探针 `probe-edge.mjs`：t1 `real-1` → 他人建的 t2（`resume=1`，排队于 `real-1`）→ t1 再 `setSessionId('real-2')` → `t2.session_id` 与 `t2.run.session_id` 都变成 `real-2` | `src/scheduler.js:440`；`src/store.js:1177-1181` | 建议把判据换成“旧 id 是否就是本 task 创建时的占位 id”：在 `launch()` 的 entry 上固化 `placeholderSessionId = task.session_id`（或建 Run 时落一列），`migrateQueued: previousSessionId === entry.placeholderSessionId`。当前 `claude.js:132-134`（唯一调用点，`dsh.js` 不调用）只在 `system/init` 调一次，实际不可达；升级到多 init/分叉流之前必须收紧 |
 | **E-11** | 中低 | `shutdown()` 也走 `_markTaskFailed`（`scheduler.js:1912-1914`），有 pid+身份时 FAILED 投影变成**异步**：`shutdown()` 同步返回时任务仍是 `WORKING`。`server.js:448-463` 在 `server.close()` 回调或 3s 兜底里 `store.close()+process.exit(0)`，kill settle 通常还没完成 → 任务行停在非终态、`summary.failed_tasks` 为空。[实测] `probe-edge.mjs`：`right after shutdown(): state=WORKING, failed_tasks=[]`；`after recoverySettled(): state=FAILED, failed_tasks=[<id>]`。下次启动的 `reconcile()` 会把它收成 FAILED（自愈），但关停日志与会话历史里的“结论未送达”会晚一次启动才出现 | `src/scheduler.js:1629-1637, 1912-1914`；`src/server.js:448-463` | 关停路径保守处理：`shutdown()` 里对“有 pid+身份”的任务先同步写 FAILED（保留旧语义），kill 仍可异步并追加日志；或让 `server.js` 在 `store.close()` 前 `await scheduler.recoverySettled()`（需要把 shutdown 改成 async）。本卡不阻塞，建议 Phase 1 收口时定 |
 | **E-12** | 低 | 当前 task 的 `tasks.session_id` 由调用方在**事务外**先 `updateTask`（`scheduler.js:429`），`migrateSessionLease` 只包住 Run 与排队任务。若迁移抛错，task 行已是新 id 而 Run 仍是旧 id → 该任务的租约键短暂回退到上一轮 B-1 的形态（有 `session lease migration failed` 日志，但无回滚） | `src/scheduler.js:429-449`；`src/store.js:1176-1207` | 把当前 task 的 `session_id` 更新并入 `migrateSessionLease` 的同一事务（多传一个 `taskId` 即可），或迁移失败时把 task 行回退到 `previousSessionId` |
-| **E-13** | 低（文案） | `recovery: kill confirmed (` 少一个右括号，日志里只靠后面的 `…); finalizing FAILED` 闭合 | `src/scheduler.js:1648-1650` | 顺手改成 `recovery: kill confirmed (${method})` |
+| **E-13** | — | **已撤回（本人误读）**：反引号里只是模板字符串的第一段，`… ${result.attempts ? … : ''}); finalizing FAILED` 这段负责闭合括号，拼出来的日志是 `recovery: kill confirmed (already-exited); finalizing FAILED`，括号是配平的。见 §9.3 | `src/scheduler.js:1648-1652` | 无需修改 |
 | **E-14** | 低（时序，沿用 Q-C 形态） | `reconcile()` 里 delivery replay 与 sweep 启动（`:1399-1408`）发生在异步 settle 之前；与 Q-C 的既有形态一致，但本卡把“有 pid+身份”的失败路径也放进了异步链，窗口从“只有 CANCELLING”扩大到“任意重启中断任务” | `src/scheduler.js:1399-1408, 1629-1637` | 收口时统一为“`await recoverySettled()` 之后再 replay”，或把 replay 移进 `_recovery` 链尾 |
-| **E-15** | 低（文档） | 证据文档行号有轻微漂移（写 `store.js:1164-1220`，实际 `1158-1217`；写 `scheduler.js:425-457`，实际 `425-458`；写 `1487-1491`，实际 `1486-1491`），结论不受影响 | `docs/testing/PHASE1_FIX2_B1_B2_2026-11-27.md:14,27,33` | 下次触碰该文档时校正 |
+| **E-15** | 低（文档） | 证据文档行号有轻微漂移（写 `store.js:1164-1220`，实际 `1158-1217`；写 `scheduler.js:425-457`，实际 `425-458`；写 `1487-1491`，实际 `1486-1491`；`1407-1409` 亦为陈旧引用），结论不受影响 | `docs/testing/PHASE1_FIX2_B1_B2_2026-11-27.md:14,27,33` | 下次触碰该文档时校正 |
+| **E-16** | 低（一致性） | 冻结路径的 Run 已被 `_reconcileRuns()` 先落成终态 `INTERRUPTED`，`_freezeStopUnverifiedTask` 只补 `stop_unverified=1` + `STOP_UNVERIFIED` 事件（`from=to=INTERRUPTED`）；Q-C 冻结路径则保留非终态 Run。同一“停止未确认”在两条恢复路径上的 Run 形态不同，且该 Run 只进 `summary.frozen_tasks`、不进 `summary.frozen_runs` | `src/scheduler.js:1471-1485, 1665-1697` | 若后续 UI/报表按 Run 状态展示“停止未确认”，需同时读 `stop_unverified` 标志；建议在 1.4/1.5b 文档里明确两路径的 Run 终态差异。本轮不作为 blocker：任务侧 `blocker=stop_unverified` 已足以让 UI 显示“停止未确认” |
 
 > 说明：E-10/E-11 都在本轮 seq 168 的验收范围之外（验收点是“修掉 B-1/B-2”），且 E-10 当前
 > 执行器不可达、E-11 下一次启动自愈，因此**不作为 blocker**；但两者都建议在 Phase 1 收口
@@ -313,14 +316,14 @@ B-2 三条走真实 `reconcile()` + 真实 `terminateTree`（identity mismatch �
 2. **E-6 的例外成立**：列表/HUD 的 blocker 文案属展示取舍，详情页横幅已能区分
    `agent_blocked`/`stop_unverified`；如老大后续要求列表可见，单开一张 GUI 小卡即可。
 3. **建议进 Phase 1 收口清单**（不阻塞本卡）：E-10（占位 id 判据收紧）、E-11（关停路径落
-   FAILED 的时序）、E-14（settle 后再 replay）。这三条都属“重启/关停窗口”的一致性问题，
-   与 Phase 2 的调度改造会继续相邻。
+   FAILED 的时序）、E-14（settle 后再 replay）、E-16（冻结 Run 的终态口径）。这几条都属
+   “重启/关停窗口”的一致性问题，与 Phase 2 的调度改造会继续相邻。
 4. **未覆盖（沿用前几轮口径）**：真实 `claude`/`dsh` CLI 进程的二次 init 行为、真实 PID 复用
    实验、Electron 实跑；引擎重启验证被评审约束禁止，故本轮所有结论限定在“进程内 + 临时库”范围。
 5. **群结论卡投递**：按 Muse 要求先试 `send_chat_message`（chat `e54c1ee1…`，task `b947efd8…`），
    被服务端拒绝：`chat epoch 3 reached the agent message budget (20); wait for the next user
    message`。按“不要绕过”的约定未改走其它通道，本 verdict 以任务 summary 交付（以 task_status
-   为准），完整内容即本文 §0、§1–§5。
+   为准），完整内容即本文 §0、§1–§5。第二次派发（task `cdee8dde`）已重跑全部检查并投递，见 §9。
 
 ---
 
@@ -332,3 +335,88 @@ B-2 三条走真实 `reconcile()` + 真实 `terminateTree`（identity mismatch �
 - 未 push、未重启引擎（引擎仍为 11-25 启动的旧进程）、未安装 `app.asar`。
 - 文中 [实测] 项均在本机独立复跑/复现，命令与输出见 §1.2、§2.2、§4；[源码验证] 项均给出
   当前 HEAD（`93282cd`）行号。
+
+---
+
+## 9. 第二次派发复审补记（2026-11-28，task `cdee8dde`）
+
+### 9.1 为什么重跑
+
+第一次投递（task `b947efd8`）被 epoch 消息预算拒绝，完整 verdict 只能留在任务 summary 里；Muse
+用 task `cdee8dde` 重发同一张复审卡。本轮没有复用旧结论的措辞，而是把 §1–§6 的检查在
+HEAD `59125a0`（工作树对 `src/`、`test/`、`gui/` 干净）上重新做了一遍：源码行号逐条重核、
+4 类探针重写重跑、回归命令重跑。
+
+### 9.2 回归复跑（与 §4 数字一致）
+
+| 命令 | 本轮实测 |
+|---|---|
+| `npm run typecheck` | `checked 62 JavaScript files; 0 failure(s)` |
+| `npm test` | **214 tests / 213 pass / 1 fail**（20.7s） |
+| 唯一失败 | `test/security-isolation.test.js:285`（既有 P0-1 TEMP 环境项，无新增失败） |
+| `node --test test/phase1-fix-b1b2b3.test.js` | **16/16 pass** |
+| `npm --prefix gui run typecheck` | exit 0（两套 tsconfig） |
+
+### 9.3 本轮探针（`.tmp-test/probe-xreview2*.mjs`，跑完已删除，未入库）
+
+**B-1，重跑上一轮失败场景**（`createTask` → `setSessionId` → 用真实 id 建第二任务）：
+
+```
+t1_placeholder = c6ba297a-…                (随机占位)
+t1_run_session_after = "real-session-A"    (E-8 随之修复)
+t2_run_state = QUEUED                      ← 上一轮是 RUNNING
+t2_task_state = PENDING
+active_run_equals_t1 = true
+running_entries = 1                        ← 不再并发
+t2_log 含 "session real-session-A already has an active run; task stays queued"
+t2_run_state_after_t1 = RUNNING            (第一个结束后才启动)
+```
+
+占位谱系（第二任务在 `setSessionId` **之前**排队）重跑：迁移后 `b_task_session` 与
+`b_run_session` 都变成真实 id，`b_run_state` 仍 `QUEUED`。
+
+**B-2，四态重跑**：
+
+| 场景 | task | Run | worktree | 日志 |
+|---|---|---|---|---|
+| 无身份 + pid | `BLOCKED/stop_unverified` | `INTERRUPTED`, `stop_unverified=1`, 事件 `recovered,stop_unverified` | 保留 | 含 “no persisted process identity…frozen stop_unverified” |
+| 身份不匹配（活 node pid，期望 `notepad`） | `BLOCKED/stop_unverified` | 同上，`stop_reason="pid 9340 identity mismatch: expected notepad, found node"` | 保留 | 两行含 `identity mismatch` 原文 |
+| 确认 kill（已退出 pid） | `FAILED/tooling` | `INTERRUPTED`, `stop_unverified=0` | 删除 | `kill confirmed (already-exited); finalizing FAILED` |
+| 无 pid | `FAILED/tooling` | `INTERRUPTED` | 删除 | `marked FAILED` |
+
+**origin 未送达标记**（补验，上一轮未单列）：无身份冻结时
+`origin.status=failed`、`origin.error="结论未送达：停止未确认 (stop_unverified)"`，任务日志追加
+`origin message … marked 结论未送达`——满足派发卡“origin 标结论未送达”。
+
+**UI 痕迹**：`gui/src/lib/labels.ts:50` `stop_unverified → '停止未确认'`，冻结后任务列表/详情按
+blocker 文案展示，不再空白。
+
+**errata 复核**：E-9 探针复现 “hold 一行 + release 一行”；E-10 探针复现“第二次 `setSessionId`
+把另一谱系排队任务一起搬走”；E-11 探针复现 `shutdown()` 后仍 `WORKING`、`await recoverySettled()`
+后 `FAILED`；E-13 见 §9.4。
+
+### 9.4 对前文的更正
+
+1. **E-13 撤回**：原文说 `recovery: kill confirmed (` 少一个右括号，属误读——模板字符串第二段
+   `… ${result.attempts ? … : ''}); finalizing FAILED` 负责闭合。探针实际输出
+   `recovery: kill confirmed (already-exited); finalizing FAILED`，括号配平，无需修改。
+2. **E-10 措辞更正**：`setSessionId` 的唯一调用点是 `src/executors/claude.js:133`，`dsh.js` 并
+   不调用；E-10 的边界结论不变（当前不可达，多 init/分叉流前必须收紧）。
+3. **新增 E-16**（低，一致性）：冻结路径的 Run 是终态 `INTERRUPTED` + `stop_unverified` 标志，
+   Q-C 冻结路径保留非终态 Run；见 §5。
+4. 其余 E-10/E-11/E-12/E-14/E-15 结论不变，均非阻断。
+
+### 9.5 约束复核（本轮实测）
+
+- `git branch -r --contains 93282cd` 为空；`git rev-list --left-right --count
+  origin/gui/group-chat-upgrade...HEAD` = `0 67` → **未 push**。
+- 引擎进程 PID 17884 启动于 `2026/11/25 04:05:04`，早于 `93282cd` → **未重启引擎**。
+- 仓库根 `workbench.env` 仍为 11-18 的 62B，无 `engine.env`，`git status` 无 env/token 变更；
+  `app.asar` 安装状态无本机证据，按自述记录。
+- 本轮只新增/修改本报告与 `.tmp-test/` 下 3 个临时探针（已删），未改产品代码、GUI、测试、数据库。
+
+### 9.6 结论
+
+**仍然 PASS。** 两个 blocker 均 CLOSED，E-1…E-9 全部有去向（E-6 为有说明的展示取舍），回归
+214/213/1 无新增失败，专项 16/16；本轮另纠正 1 条误报 errata（E-13）、新增 1 条非阻断 errata
+（E-16）。Phase 1 可继续收口。
