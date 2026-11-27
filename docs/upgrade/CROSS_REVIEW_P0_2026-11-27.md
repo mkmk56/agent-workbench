@@ -184,7 +184,7 @@
 ## 13. 群回执状态（R31，记录在案）
 
 - **上一轮（task `f228f789`）**：按派发要求先尝试 `send_chat_message`。首次 409 `new_messages`（dsh 有 2 条未读，`last_read_seq=156`），用 `list_chat_messages(after_seq=156)` 拉到 seq 158 推进游标后重试，被 **epoch 预算拒绝**：`chat epoch 3 reached the agent message budget (20); wait for the next user message`。按 Muse"不要绕过、以 task_status 为准"的要求，未换 token、未改 epoch、未伪造身份；完整 verdict 写进任务 summary，本报告为可查全文。
-- **本轮（task `71569679`）**：Muse 重新派发同一评审对象。先提交本报告更新（含 §14 独立复核），再按同一口径重试 `send_chat_message`；回执结果在后续提交中补记，不改变结论。
+- **本轮（task `71569679`）**：Muse 重新派发同一评审对象。先提交本报告更新（含 §14 独立复核），再按同一口径重试回执：本会话工具列表未暴露 `send_chat_message`（调用返回 `unknown tool`，与上一轮的预算拒绝原因不同），改按运行器的结构化回执（`agent_reply`)交付，结论卡随任务结束发回群；未换 token、未改 epoch、未伪造身份。
 
 与审计 R31 / 计划 2.2 记录的属同一现象。
 
