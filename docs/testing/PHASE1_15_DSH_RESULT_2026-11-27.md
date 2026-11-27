@@ -1,6 +1,6 @@
 # Phase 1.5 — dsh 结构化结果事件（Q1=B）
 
-> 日期：2026-11-27 · 分支：`gui/group-chat-upgrade` · 代码基线：`c016e26`（本文档基于 `7d83687`，仅文档提交）
+> 日期：2026-11-27 · 分支：`gui/group-chat-upgrade` · 代码基线：`c016e26` · 落地基线：`074d00c`（Claude 的 1.4 Run + 1.6 worktree 之后）
 > 负责人：dsh · 状态：**已实现、本机验证通过、待 Claude 交叉评审**
 > 相关决策：**Q1=B**（必须有执行器显式结果事件，否则 `completed_without_result` / `FAILED`）
 > 范围约束：只改本地分支；未 push；未重启引擎；未安装 `app.asar`；未改 `engine.env` / token；未动前端。
@@ -90,7 +90,7 @@ Rules:
 | `src/executors/dsh.js` | `:74-135` | `parseDshResult()`（导出，便于单测与复评） |
 | `src/executors/dsh.js` | `:210` | 契约追加到 prompt 末尾（resume 拼接历史之后） |
 | `src/executors/dsh.js` | `:262-318` | `onExit`：有块才 `setResult`；无块只记日志、不造结果 |
-| `src/scheduler.js` | `:444-470` | 结果里的 `files` 落 `files_modified_json`；日志标注结果来源/状态 |
+| `src/scheduler.js` | `:694-744` | 结果里的 `files` 落 `files_modified_json`；完成日志标注结果来源/状态 |
 
 结果事件字段（`ctx.setResult`）：
 
@@ -121,18 +121,20 @@ Rules:
 
 ## 6. 验证
 
-环境：Windows，Node（`node --test`），独立 worktree `C:\Claude\aw-1.5`（基线 `7d83687`）。
+环境：Windows，Node（`node --test`）。实现阶段在独立 worktree `C:\Claude\aw-1.5`
+（基线 `7d83687`）完成，随后落到主工作区 `gui/group-chat-upgrade`（`074d00c` 之上）。
 
 | 项目 | 命令 | 结果 |
 |---|---|---|
-| 语法检查 | `npm run typecheck` | **60 files, 0 failure** |
-| 新增回归 | `node --test test/phase1-15.test.js` | **15 tests, 15 pass** |
-| 全量后端 | `node --test "test/*.test.js"` | **188 tests, 188 pass**（基线 173/173 + 新增 15） |
+| 语法检查（主工作区） | `npm run typecheck` | **62 files, 0 failure** |
+| 新增回归（两处均跑） | `node --test test/phase1-15.test.js` | **15 tests, 15 pass** |
+| 全量后端（独立 worktree） | `node --test "test/*.test.js"` | **188 tests, 188 pass**（基线 173 + 新增 15） |
+| 全量后端（落地后主工作区） | `npm test` | **198 tests, 197 pass, 1 fail** |
 
 > 基线说明：Muse 给出的主工作区基线是 173/172/1，唯一失败为既有 P0-1 环境项
-> （`security-isolation.test.js` 的路径断言，依赖工作区绝对路径）。在独立 worktree
-> 里该用例通过，因此这里报 173/173；落地主工作区后需按主工作区环境复跑并在
-> 交叉评审中确认“不新增失败”。
+> （`security-isolation.test.js` 的路径断言，依赖工作区绝对路径）。落地后主工作区
+> 为 **198/197/1**：唯一失败仍是同一个 P0-1 用例，**无新增失败**；198 与 188 的
+> 差值是 Claude 1.4/1.6 同分支新增的 10 条用例。
 
 新增用例覆盖：
 
@@ -218,9 +220,10 @@ exit code `0`。用本卡的 `parseDshResult()` 复跑该 stdout：
 - `src/executors/dsh.js:74` `parseDshResult`：空 summary / 未知 status / 模板回显是否真的返回 `null`；
 - `src/executors/dsh.js:210`：契约是否确实进入传给 dsh 的 prompt（测试读 argv 断言）；
 - `src/executors/dsh.js:262-318`：无块时是否**没有**调用 `setResult`；
-- `src/scheduler.js:444-470`：`files_modified_json` 是否只在有 files 时覆盖，失败态是否保留真实 summary；
+- `src/scheduler.js:694-710`：`files_modified_json` 是否只在有 files 时覆盖，失败态是否保留真实 summary；
+- `src/scheduler.js:738-744`：完成日志是否带 `result=<source>/<status>`（与 1.4 的 `run=` 同一行）；
 - `test/phase1-15.test.js`：15 条用例是否覆盖 §5 的六种场景；
-- 主工作区复跑 `npm test`，确认除既有 P0-1 外无新增失败。
+- 主工作区复跑 `npm test`，确认除既有 P0-1 外无新增失败（本次：198/197/1）。
 
 ## 11. 结论
 
@@ -229,5 +232,5 @@ exit code `0`。用本卡的 `parseDshResult()` 复跑该 stdout：
 | dsh 任务结束均有显式 result 事件（有块才完成） | **已实现 + 已验证**（桩进程 5 条端到端） |
 | 空输出 / 无块判 `FAILED/no_result` | **已实现 + 已验证** |
 | 与 Claude 1.2 语义一致 | **已实现**（同一 `BLOCKER.NO_RESULT` 路径） |
-| 不新增测试失败 | **独立 worktree 全绿**；主工作区复跑待评审确认 |
+| 不新增测试失败 | **已验证**：主工作区 198/197/1，唯一失败为既有 P0-1 环境项 |
 | 未 push / 未重启 / 未安装 / 未改前端 | **遵守** |
