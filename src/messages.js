@@ -340,6 +340,10 @@ export class MessageService {
       summary: row.summary,
       body: row.body ?? row.summary,
       kind: row.kind ?? 'user',
+      // Phase 2.4: explicit visibility, turn index and Run provenance.
+      visibility: row.visibility ?? 'public',
+      turn: Number(row.turn ?? 0),
+      run_id: row.run_id ?? null,
       mentions: parseJsonArray(row.mentions_json),
       files: parseFiles(row.files_json),
       root_message_id: row.root_message_id ?? null,
@@ -415,6 +419,7 @@ export class MessageService {
       const id = randomUUID();
       const epoch = this.store.chatEpoch(chatId);
       const contextVersion = Number(this.store.lastChatMessage(chatId)?.seq ?? 0);
+      const turn = this.store.countChatMessagesInEpoch(chatId, epoch) + 1;
       let row;
       try {
         row = this.store.insertChatMessageBundle({
@@ -453,7 +458,10 @@ export class MessageService {
           model: null,
           token_usage_json: null,
           latency_ms: null,
-          kind: 'system'
+          kind: 'system',
+          visibility: 'public',
+          turn,
+          run_id: null
         }, { bumpEpoch: false });
       } catch (error) {
         if (opKey && /UNIQUE constraint failed/i.test(error?.message ?? '')) {
@@ -673,6 +681,26 @@ export class MessageService {
 
     const mentions = normalizeMentions(input.mentions);
 
+    // Phase 2.4: explicit visibility. The default is public, which is what
+    // every existing caller means. A private message is a side channel: the
+    // group context never injects it, it cannot @-mention anyone, and it never
+    // dispatches a sub-task.
+    const visibility = input.visibility ?? 'public';
+    if (visibility !== 'public' && visibility !== 'private') {
+      throw new ProtocolError('invalid_visibility', 400,
+        "visibility must be 'public' or 'private'");
+    }
+    if (visibility === 'private') {
+      if (!chatId) {
+        throw new ProtocolError('invalid_visibility', 400,
+          'private messages require a chat_id');
+      }
+      if (mentions.length > 0) {
+        throw new ProtocolError('invalid_visibility', 400,
+          'a private message cannot mention other participants');
+      }
+    }
+
     let fileIds = [];
     let legacyFiles = [];
     // Internal callers (approval cards) still describe affected host paths for
@@ -709,7 +737,15 @@ export class MessageService {
     // never dispatch to a visible recipient that was not listed in act.
     let actRecipients = normalizeActRecipients(input.act_recipients ?? input.act);
     if (actRecipients === null) {
-      actRecipients = (chatId && AGENTS.has(to) && from === 'muse') ? [to] : [];
+      // A private message never dispatches, even from Muse, unless the caller
+      // explicitly asks for it (which is rejected below).
+      actRecipients = (visibility === 'public' && chatId && AGENTS.has(to) && from === 'muse')
+        ? [to]
+        : [];
+    }
+    if (visibility === 'private' && actRecipients.length > 0) {
+      throw new ProtocolError('invalid_visibility', 400,
+        'a private message cannot start sub-tasks');
     }
     // Only the Muse principal may fan a message out into sub-tasks. The legacy
     // master, the human token and executors can never dispatch, even when the
@@ -799,7 +835,9 @@ export class MessageService {
         // the target epoch now so the delivery rows carry it too.
         epoch += 1;
         bumpEpoch = true;
-      } else if (isAgentParticipant(from)) {
+      } else if (isAgentParticipant(from) && visibility !== 'private') {
+        // Phase 2.4: private side-channel messages do not consume (and are not
+        // blocked by) the public epoch budget.
         const budget = Math.max(1, Number(this.config.chatEpochAgentBudget ?? 20));
         const agentIds = this.store.listChatParticipants(chatId)
           .map((participant) => participant.participant_id)
@@ -878,6 +916,12 @@ export class MessageService {
       : randomUUID();
     const now = new Date().toISOString();
     const contextVersion = chatId ? Number(this.store.lastChatMessage(chatId)?.seq ?? 0) : 0;
+    // Phase 2.4: the turn ordinal inside this chat epoch. A user message has
+    // already incremented `epoch`, so the first message of a new turn is 1.
+    const turn = chatId ? this.store.countChatMessagesInEpoch(chatId, epoch) + 1 : 0;
+    // The Run that produced this message, when a task did. A user/Muse row has
+    // no Run; an agent's row names the attempt it belongs to.
+    const producingRun = taskId ? this.store.getLatestRunForTask(taskId) : null;
 
     // P1-5: an agent message inherits the metrics of the task that produced it.
     // Provider/model are known at task creation; token usage and latency are
@@ -886,17 +930,24 @@ export class MessageService {
 
     const deliveries = [];
     if (chatId) {
-      for (const participant of this.store.listChatParticipants(chatId)) {
-        if (participant.participant_id === from || !participant.enabled) continue;
-        deliveries.push({ agent: participant.participant_id, status: 'visible', epoch });
-      }
-      for (const agent of actRecipients) {
-        deliveries.push({
-          agent,
-          status: atLimit ? 'held' : 'pending',
-          epoch,
-          error: atLimit ? `thread reached exchange limit ${limit}` : null
-        });
+      if (visibility === 'private') {
+        // A private message has exactly one visible recipient. Writing a row
+        // for every participant would make the side channel look public in
+        // chat_status/delivery summaries.
+        deliveries.push({ agent: to, status: 'visible', epoch });
+      } else {
+        for (const participant of this.store.listChatParticipants(chatId)) {
+          if (participant.participant_id === from || !participant.enabled) continue;
+          deliveries.push({ agent: participant.participant_id, status: 'visible', epoch });
+        }
+        for (const agent of actRecipients) {
+          deliveries.push({
+            agent,
+            status: atLimit ? 'held' : 'pending',
+            epoch,
+            error: atLimit ? `thread reached exchange limit ${limit}` : null
+          });
+        }
       }
     }
 
@@ -939,7 +990,10 @@ export class MessageService {
         model: execution?.model ?? null,
         token_usage_json: execution?.token_usage_json ?? null,
         latency_ms: execution?.latency_ms ?? null,
-        kind
+        kind,
+        visibility,
+        turn,
+        run_id: producingRun?.run_id ?? null
       }, { deliveries, fileIds, bumpEpoch });
     } catch (error) {
       if (clientMsgId && /UNIQUE constraint failed/i.test(error.message)) {
@@ -965,7 +1019,8 @@ export class MessageService {
     }
     this._log(row, 'system',
       `message ${id} ${from}->${to} thread=${threadId} chat=${chatId ?? 'none'} seq=${row.seq ?? 'none'}`
-      + ` epoch=${epoch} reply_to=${reply?.id ?? 'none'} tokens=${summary.tokens}`
+      + ` epoch=${epoch} turn=${turn} visibility=${visibility}`
+      + ` run=${producingRun?.run_id ?? 'none'} reply_to=${reply?.id ?? 'none'} tokens=${summary.tokens}`
       + ` auth_kind=${row.auth_kind ?? 'unknown'} principal=${row.principal_id ?? 'unknown'}`
       + ` request_id=${row.request_id ?? 'none'}`
       + `${summary.truncated ? ' truncated' : ''}${atLimit ? ' held=limit' : ''}`
@@ -977,7 +1032,10 @@ export class MessageService {
         + ' (at most one per task)');
     }
 
-    if (chatId) this._recordInboxEvents({ row, from, mentions, reply });
+    // Phase 2.4: a private message must not bump group inbox counters
+    // (mentions/from_owner/replies_to_you), which are shared-conversation
+    // signals. Its only delivery row is the addressee's visibility row.
+    if (chatId && visibility !== 'private') this._recordInboxEvents({ row, from, mentions, reply });
 
     if (atLimit) {
       this._log(row, 'system', `thread ${threadId} reached exchange limit ${limit}; waiting for user input`);
@@ -1647,13 +1705,76 @@ export class MessageService {
     const link = this.store.getTaskThread(taskId);
     const threadId = link?.thread_id || this.store.getThreadId(taskId);
     const chatId = this.store.getChatForTask(taskId)?.chat_id ?? null;
+    // Phase 2.3 (Q12 B): a failed/cancelled round stops the queue. Previously
+    // processQueuedChatDeliveries() ran unconditionally, so the text queued
+    // behind a failed task was auto-sent as if the round had succeeded.
+    const finishedTask = this.store.getTask(taskId);
+    const failed = Boolean(finishedTask && finishedTask.state !== 'COMPLETED');
 
     try {
       this._routeFinishedTask(taskId, link, threadId, chatId);
     } finally {
+      if (failed) {
+        this._holdQueuedForFailedTask({
+          chatId,
+          agent: finishedTask.agent,
+          taskId,
+          state: finishedTask.state
+        });
+      }
       this.processQueuedDeliveries(threadId);
       this.processQueuedChatDeliveries(chatId);
     }
+  }
+
+  // Q12 failure stop: queued deliveries for the agent whose round failed are
+  // put on hold with an explicit reason instead of being auto-delivered. A
+  // later user turn (new epoch) supersedes them; until then they are visible
+  // as `held` in describeMessage(task_status). No silent send, no silent loss.
+  _holdQueuedForFailedTask({ chatId, agent, taskId, state }) {
+    if (!chatId || !agent) return 0;
+    const candidates = [
+      ...this.store.listActionDeliveries({ chatId, status: 'queued', limit: 200 }),
+      ...this.store.listActionDeliveries({ chatId, status: 'pending', limit: 200 })
+    ];
+    const seen = new Set();
+    let held = 0;
+    for (const delivery of candidates) {
+      if (delivery.agent !== agent) continue;
+      const key = `${delivery.message_id}:${delivery.agent}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const error = `previous task ${taskId} ended ${state}; `
+        + 'queued delivery held, not auto-sent (Q12 failure stop)';
+      try {
+        this.store.updateDelivery(delivery.message_id, delivery.agent, {
+          status: 'held', task_id: null, error, error_kind: 'held', next_attempt_at: null
+        });
+        held += 1;
+      } catch (storeError) {
+        this._log({ task_id: taskId, chat_id: chatId }, 'system',
+          `Q12 failure stop could not hold ${delivery.message_id}: ${storeError.message}`);
+      }
+    }
+    if (held === 0) return 0;
+    try {
+      this.store.appendLog(taskId, 'system',
+        `Q12 failure stop: held ${held} queued delivery(ies) for ${agent} in chat ${chatId}`);
+    } catch { /* store may be the failing component */ }
+    try {
+      this.sendSystemNotice({
+        chatId,
+        body: `上一条任务 ${taskId} 以 ${state} 结束；${held} 条排队消息已暂停，未自动外发。`
+          + '请确认后再发送（Q12 failure stop）。',
+        opKey: `q12-failstop:${taskId}`
+      });
+    } catch (noticeError) {
+      try {
+        this.store.appendLog(taskId, 'system',
+          `Q12 failure-stop notice failed: ${noticeError.message}`);
+      } catch { /* ignore */ }
+    }
+    return held;
   }
 
   _routeFinishedTask(taskId, link, threadId, chatId) {

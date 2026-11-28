@@ -368,12 +368,14 @@ test('delivery: an unavailable terminal keeps the structured error visible', () 
   }
 });
 
-test('schema: the delivery-mode column is migrated (v14)', () => {
+test('schema: the delivery-mode column is migrated (v14+)', () => {
   const dir = tempDir();
   const services = makeServices(dir, {});
   const { store } = services;
   try {
-    assert.equal(store.schemaVersion(), 14);
+    // The ledger is append-only: a later Phase 2 migration (v15, message
+    // visibility/turn/run) must not make the v14 column disappear.
+    assert.ok(store.schemaVersion() >= 14, `schemaVersion=${store.schemaVersion()}`);
     const columns = store.db.prepare('PRAGMA table_info(chat_deliveries)').all()
       .map((column) => column.name);
     assert.ok(columns.includes('delivery_mode'));

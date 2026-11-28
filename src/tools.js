@@ -398,23 +398,33 @@ export function registerTools(server, {
       limit: z.number().int().min(1).max(500).optional()
     }
   }, async ({ status, limit }) => {
-    const tasks = store.listTasks({ status, limit, agent: agentScope(auth) }).map((task) => ({
-      task_id: task.id,
-      session_id: task.session_id,
-      agent: task.agent,
-      state: scheduler.statusPayload(task).state,
-      // Phase 2.2 / Q13 C: surface a lost conclusion in the list too, so Muse
-      // does not have to open each task to notice it.
-      conclusion_state: task.conclusion_state ?? null,
-      conclusion_error: task.conclusion_error ?? null,
-      created_at: task.created_at,
-      updated_at: task.updated_at,
-      // P1-8: clean display title. `summary` keeps the full final result text
-      // for task_status / the detail page; the list must not render the raw
-      // <agent_reply>{…}</agent_reply> envelope.
-      title: humanTaskTitle(task.summary),
-      summary: task.summary
-    }));
+    const tasks = store.listTasks({ status, limit, agent: agentScope(auth) }).map((task) => {
+      const payload = scheduler.statusPayload(task);
+      return {
+        task_id: task.id,
+        session_id: task.session_id,
+        agent: task.agent,
+        state: payload.state,
+        // Phase 2.3 / Q12 B: a PENDING task must explain itself: why it is
+        // waiting and where it sits. Both are null for non-pending tasks.
+        pending_reason: payload.queue?.pending_reason ?? null,
+        queue_position: payload.queue?.position ?? null,
+        // A queue timeout lands FAILED/queue_timeout; surface the reason in
+        // the list too, not only in task_status/logs.
+        blocker: payload.blocker ?? null,
+        // Phase 2.2 / Q13 C: surface a lost conclusion in the list too, so Muse
+        // does not have to open each task to notice it.
+        conclusion_state: task.conclusion_state ?? null,
+        conclusion_error: task.conclusion_error ?? null,
+        created_at: task.created_at,
+        updated_at: task.updated_at,
+        // P1-8: clean display title. `summary` keeps the full final result text
+        // for task_status / the detail page; the list must not render the raw
+        // <agent_reply>{…}</agent_reply> envelope.
+        title: humanTaskTitle(task.summary),
+        summary: task.summary
+      };
+    });
     return asText({ tasks });
   });
 
@@ -442,18 +452,21 @@ export function registerTools(server, {
       client_msg_id: z.string().max(200).optional().describe('Idempotency key (legacy name)'),
       op_key: z.string().max(200).optional().describe('Idempotency key; same as client_msg_id'),
       ignore_new: z.boolean().optional().describe('Owner only: send despite unread messages'),
+      visibility: z.enum(['public', 'private']).optional()
+        .describe('public (default) is the group conversation; private is a side channel that never enters '
+          + 'the group context and cannot mention or dispatch'),
       author: z.object({
         id: z.string().optional(), human: z.boolean().optional(), kind: z.string().optional()
       }).passthrough().optional().describe('Echo of the server-derived author; a mismatch is rejected')
     }
   }, async ({
     from, to, task_id, chat_id, reply_to, summary, body, files, question, deliver, is_final,
-    client_msg_id, op_key, ignore_new, author
+    client_msg_id, op_key, ignore_new, visibility, author
   }) => {
     try {
       return asText(messages.send({
         from, to, task_id, chat_id, reply_to, summary, body, files, question, deliver, is_final,
-        client_msg_id, op_key, ignore_new, author,
+        client_msg_id, op_key, ignore_new, visibility, author,
         request_id: auth?.request_id,
         auth
       }));
@@ -663,6 +676,9 @@ export function registerTools(server, {
       ignore_new: z.boolean().optional().describe('Owner only: send despite unread messages'),
       epoch: z.number().int().min(0).optional().describe('Epoch the dispatch was prepared against'),
       is_final: z.boolean().optional().describe('Marks that no further agent turn is expected'),
+      visibility: z.enum(['public', 'private']).optional()
+        .describe('public (default) is the group conversation; private is a side channel that never enters '
+          + 'the group context and cannot mention or dispatch'),
       author: z.object({
         id: z.string().optional(), human: z.boolean().optional(), kind: z.string().optional()
       }).passthrough().optional().describe('Echo of the server-derived author; a mismatch is rejected')

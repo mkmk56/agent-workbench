@@ -37,6 +37,9 @@ export const BLOCKER = Object.freeze({
   // The task still lands FAILED, but a dedicated blocker keeps it
   // distinguishable from an ordinary executor failure (blocker=null).
   AGENT_BLOCKED: 'agent_blocked',
+  // Phase 2.3 (Q12 B): a task waited in the scheduler queue beyond the queue
+  // timeout and never got a concurrency slot. This is not an agent failure.
+  QUEUE_TIMEOUT: 'queue_timeout',
   UNKNOWN: 'unknown'
 });
 

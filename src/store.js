@@ -23,11 +23,18 @@ const MESSAGE_COLUMNS = [
   'recalled_at', 'recalled_by', 'op_key',
   // REA Phase 4: user/system message kind. System notices stay out of the
   // normal chat stream; historical rows default to 'user'.
-  'kind'
+  'kind',
+  // Phase 2.4: explicit visibility ('public' | 'private'), the turn index
+  // inside the chat epoch, and the Run that produced the message. A private
+  // message never enters the group context; a missing run id means the row
+  // was not produced by a task.
+  'visibility', 'turn', 'run_id'
 ];
 
 const MESSAGE_DEFAULTS = Object.freeze({
   kind: 'user',
+  visibility: 'public',
+  turn: 0,
   summary_tokens: 0,
   summary_truncated: 0,
   is_final: 0,
@@ -85,7 +92,10 @@ const MESSAGES_DDL = `CREATE TABLE IF NOT EXISTS messages (
         recalled_at INTEGER,
         recalled_by TEXT,
         op_key TEXT,
-        kind TEXT NOT NULL DEFAULT 'user'
+        kind TEXT NOT NULL DEFAULT 'user',
+        visibility TEXT NOT NULL DEFAULT 'public',
+        turn INTEGER NOT NULL DEFAULT 0,
+        run_id TEXT
       )`;
 
 const TASK_COLUMNS = [
@@ -1027,6 +1037,19 @@ export class Store {
       'ALTER TABLE chat_deliveries DROP COLUMN delivery_mode;', () => {
         this._addColumnIfMissing('chat_deliveries', 'delivery_mode', 'TEXT');
       });
+
+    // Phase 2.4: explicit message visibility, the turn index inside a chat
+    // epoch, and the Run that produced the message. Additive columns; every
+    // existing row is public, turn 0, with no producing Run. The inverse
+    // drops them (no existing column is rewritten).
+    this._migrate(15, 'phase2-message-visibility-turn-run',
+      'ALTER TABLE messages DROP COLUMN run_id; '
+      + 'ALTER TABLE messages DROP COLUMN turn; '
+      + 'ALTER TABLE messages DROP COLUMN visibility;', () => {
+        this._addColumnIfMissing('messages', 'visibility', "TEXT NOT NULL DEFAULT 'public'");
+        this._addColumnIfMissing('messages', 'turn', 'INTEGER NOT NULL DEFAULT 0');
+        this._addColumnIfMissing('messages', 'run_id', 'TEXT');
+      });
   }
 
   _migrate(version, name, inverse, fn) {
@@ -1485,7 +1508,10 @@ export class Store {
       'status', 'delivery_task_id', 'error', 'is_final', 'body', 'summary', 'mentions_json',
       'root_message_id', 'depth', 'epoch', 'client_msg_id', 'context_version',
       'provider', 'model', 'token_usage_json', 'latency_ms',
-      'recalled_at', 'recalled_by', 'op_key'
+      'recalled_at', 'recalled_by', 'op_key',
+      // Phase 2.4: visibility/turn/run provenance may be corrected in place
+      // (for example a backfill that learns the producing Run).
+      'visibility', 'turn', 'run_id'
     ];
     const keys = Object.keys(patch).filter((k) => allowed.includes(k));
     if (keys.length === 0) return;
@@ -1582,11 +1608,45 @@ export class Store {
     ).all(chatId, n);
   }
 
+  // Phase 2.4: the group context window is built from explicitly public
+  // messages only. The LIMIT applies after the visibility filter, so N private
+  // rows can never push public history out of the window.
+  listRecentPublicChatMessages(chatId, limit = 30) {
+    const n = Math.max(1, Math.min(500, Number(limit) || 30));
+    return this.db.prepare(
+      `SELECT * FROM (
+         SELECT * FROM messages
+          WHERE chat_id = ? AND (visibility IS NULL OR visibility <> 'private')
+          ORDER BY seq DESC, created_at DESC, id DESC LIMIT ?
+       ) ORDER BY seq ASC, created_at ASC, id ASC`
+    ).all(chatId, n);
+  }
+
+  countPrivateChatMessages(chatId) {
+    const row = this.db.prepare(
+      "SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND visibility = 'private'"
+    ).get(chatId);
+    return Number(row?.n ?? 0);
+  }
+
+  // Phase 2.4 turn modelling: every message carries its ordinal inside the
+  // chat epoch. The first message after a user turn is turn 1.
+  countChatMessagesInEpoch(chatId, epoch) {
+    const row = this.db.prepare(
+      'SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND epoch = ?'
+    ).get(chatId, Number(epoch) || 0);
+    return Number(row?.n ?? 0);
+  }
+
   countChatAgentMessages(chatId, epoch, agents = ['claude', 'dsh']) {
     const marks = agents.map(() => '?').join(', ');
+    // Phase 2.4: the epoch budget governs the public team conversation.
+    // Private side-channel messages do not consume it (and are not blocked by
+    // it), so a full group budget cannot silence a direct note.
     const row = this.db.prepare(
       `SELECT COUNT(*) AS n FROM messages
-        WHERE chat_id = ? AND epoch = ? AND from_agent IN (${marks})`
+        WHERE chat_id = ? AND epoch = ? AND from_agent IN (${marks})
+          AND (visibility IS NULL OR visibility <> 'private')`
     ).get(chatId, Number(epoch) || 0, ...agents);
     return Number(row?.n ?? 0);
   }
@@ -2588,7 +2648,8 @@ export class Store {
     const lastRead = Number(cursor.last_read_seq) || 0;
     const rows = this.db.prepare(
       `SELECT id, from_agent, mentions_json, reply_to, recalled_at
-         FROM messages WHERE chat_id = ? AND seq > ? AND from_agent <> ?`
+         FROM messages WHERE chat_id = ? AND seq > ? AND from_agent <> ?
+           AND (visibility IS NULL OR visibility <> 'private')`
     ).all(chatId, lastRead, participantId);
     const ownIds = new Set(this.db.prepare(
       'SELECT id FROM messages WHERE chat_id = ? AND from_agent = ?'
@@ -2646,9 +2707,14 @@ export class Store {
   }
 
   countUnreadMessages(chatId, participantId, lastReadSeq, excludeSystem = false) {
+    // Phase 2.4: private messages are a side channel and are never injected
+    // into the group context, so they must not arm the group 409 gate either.
+    // Counting them here would make the gate impossible to clear by pulling
+    // the group history.
     const row = this.db.prepare(
       `SELECT COUNT(*) AS n FROM messages
         WHERE chat_id = ? AND seq IS NOT NULL AND seq > ? AND from_agent <> ?
+          AND (visibility IS NULL OR visibility <> 'private')
         ${excludeSystem ? "AND kind <> 'system'" : ''}`
     ).get(chatId, Number(lastReadSeq) || 0, participantId);
     return Number(row?.n ?? 0);
@@ -2665,8 +2731,12 @@ export class Store {
   // injected. Used to say "older messages omitted" explicitly instead of
   // silently pretending they were read.
   countChatMessagesBefore(chatId, seq) {
+    // Only public rows count: the context window never shows private messages,
+    // so they must not inflate "older messages omitted" either.
     const row = this.db.prepare(
-      'SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND seq IS NOT NULL AND seq < ?'
+      `SELECT COUNT(*) AS n FROM messages
+        WHERE chat_id = ? AND seq IS NOT NULL AND seq < ?
+          AND (visibility IS NULL OR visibility <> 'private')`
     ).get(chatId, Number(seq) || 0);
     return Number(row?.n ?? 0);
   }
@@ -2674,10 +2744,13 @@ export class Store {
   // 2.2: a task's conclusion card is its is_final message or the engine's
   // auto-reply. Counting them enforces "at most one budget bypass per task".
   countTaskConclusionMessages(chatId, taskId) {
+    // Only public conclusions count: a private aside marked is_final must not
+    // consume the task's one-per-task budget bypass.
     const row = this.db.prepare(
       `SELECT COUNT(*) AS n FROM messages
         WHERE chat_id = ? AND task_id = ?
-          AND (is_final = 1 OR request_id LIKE 'auto-reply:%')`
+          AND (is_final = 1 OR request_id LIKE 'auto-reply:%')
+          AND (visibility IS NULL OR visibility <> 'private')`
     ).get(chatId, taskId);
     return Number(row?.n ?? 0);
   }

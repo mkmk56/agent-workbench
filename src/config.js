@@ -204,6 +204,12 @@ export const config = {
   logDir: resolve(root, process.env.MCP_LOG_DIR || 'logs'),
   maxParallel: intEnv('MAX_PARALLEL_TASKS', 4),
   dshParallel: intEnv('WORKBENCH_DSH_MAX_PARALLEL_TASKS', 2),
+  // Phase 2.3 (Q12 B): bound the waiting queue (0 = unlimited) and fail a
+  // task that never gets a concurrency slot within this window. Concurrency
+  // saturation alone is not an error: those tasks stay PENDING with a
+  // reported position/reason until a slot opens or the timeout settles them.
+  maxQueueTasks: intEnv('MAX_QUEUED_TASKS', 100),
+  queueTimeoutMs: intEnv('QUEUE_TIMEOUT_MS', 10 * 60 * 1000),
   taskTimeoutMs: intEnv('TASK_TIMEOUT_MS', 30 * 60 * 1000),
   staleAfterMs: intEnv('STALE_AFTER_MS', 10 * 60 * 1000),
   heartbeatMs: intEnv('HEARTBEAT_MS', 15 * 1000),

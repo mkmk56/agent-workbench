@@ -374,6 +374,12 @@ export class ChatService {
           summary: row.summary,
           body: row.body ?? row.summary,
           kind: row.kind ?? 'user',
+          // Phase 2.4: private rows are hidden from the group context, so the
+          // stream must still say which tier a row belongs to; turn/task/run
+          // make every utterance traceable to its producer.
+          visibility: row.visibility ?? 'public',
+          turn: Number(row.turn ?? 0),
+          run_id: row.run_id ?? null,
           mentions: parseJsonArray(row.mentions_json),
           files: files.map(fileRef),
           legacy_paths: legacyPaths,
@@ -409,7 +415,7 @@ export class ChatService {
   send({
     chat_id: chatId, from, to, summary, body, files, question, task_id: taskId, reply_to: replyTo,
     mentions, act, act_recipients: actRecipients, client_msg_id: clientMsgId, op_key: opKey,
-    ignore_new: ignoreNew, author, epoch, is_final: isFinal,
+    ignore_new: ignoreNew, author, epoch, is_final: isFinal, visibility,
     request_id: requestId, auth
   } = {}) {
     const chat = this.requireChat(chatId);
@@ -443,7 +449,9 @@ export class ChatService {
     // address an executor when they explicitly mention/act it.
     const explicitAction = Array.isArray(actRecipients) || Array.isArray(act)
       || (Array.isArray(mentions) && mentions.length > 0);
-    if (effectiveFrom === 'user' && to !== 'muse' && !explicitAction) {
+    // A private message is explicitly addressed to one participant, so the
+    // default "user talks to Muse" rule does not apply to it.
+    if (effectiveFrom === 'user' && to !== 'muse' && !explicitAction && visibility !== 'private') {
       throw new Error("a user message in a chat must be addressed to 'muse' unless it mentions an agent");
     }
     if (effectiveFrom === to) throw new Error('from and to must be different');
@@ -465,6 +473,7 @@ export class ChatService {
       author,
       epoch,
       is_final: isFinal,
+      visibility,
       chat_id: chat.chat_id,
       request_id: requestId || auth?.request_id,
       auth
@@ -476,7 +485,11 @@ export class ChatService {
       epoch: message.epoch,
       created_at: message.created_at,
       to: message.to,
+      task_id: message.task_id ?? null,
       kind: message.kind,
+      visibility: message.visibility ?? 'public',
+      turn: message.turn ?? 0,
+      run_id: message.run_id ?? null,
       status: message.status,
       delivery_task_id: message.delivery_task_id ?? null,
       deliveries: message.deliveries ?? [],

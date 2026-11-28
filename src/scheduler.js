@@ -63,6 +63,22 @@ export class Scheduler {
     if (!executor) throw new Error(`unknown agent: ${agent}`);
     if (typeof prompt !== 'string' || prompt.length === 0) throw new Error('prompt must be a non-empty string');
 
+    // Phase 2.3 (Q12 B): bound the waiting queue before allocating anything.
+    // This is a pre-check, so a rejected task leaves no task row, Run, session
+    // or worktree behind. Concurrency saturation is not an error: those tasks
+    // stay PENDING and task_status reports their position and reason.
+    const { maxQueueTasks } = this._queuePolicy();
+    if (Number.isFinite(maxQueueTasks) && this.queue.length >= maxQueueTasks) {
+      const error = new Error(
+        `task queue is full (${this.queue.length}/${maxQueueTasks}); `
+        + 'wait for running tasks to finish or cancel queued tasks');
+      error.code = 'queue_full';
+      error.status = 429;
+      error.queue_size = this.queue.length;
+      error.queue_limit = maxQueueTasks;
+      throw error;
+    }
+
     const id = randomUUID();
     const now = this._now();
 
@@ -325,6 +341,132 @@ export class Scheduler {
       // normal launch guard report the failure.
       return false;
     }
+  }
+
+  // Phase 2.3 (Q12 B) queue policy. The values live here rather than in
+// config.js because 2.7 is being implemented in the same shared worktree;
+// config overrides win, environment variables are the production fallback.
+_queuePolicy() {
+    const cap = Number(this.config.maxQueueTasks ?? process.env.MAX_QUEUED_TASKS ?? 100);
+    const timeout = Number(this.config.queueTimeoutMs ?? process.env.QUEUE_TIMEOUT_MS ?? 10 * 60 * 1000);
+    return {
+      // 0/negative means unlimited; an unparseable value falls back to the
+      // built-in default instead of silently disabling the guard.
+      maxQueueTasks: Number.isFinite(cap) ? (cap > 0 ? Math.floor(cap) : Infinity) : 100,
+      queueTimeoutMs: Number.isFinite(timeout)
+        ? (timeout > 0 ? Math.floor(timeout) : 0)
+        : 10 * 60 * 1000
+    };
+  }
+
+  // Why a PENDING task is not running, and where it sits in the FIFO. `pump`
+  // may legitimately skip a dsh-limited or session-held task, so position is
+  // the queue index, and the reason names the first gate that blocks it.
+  _queueInfo(task) {
+    try {
+      if (!task || deriveState(task) !== ORCH_STATE.PENDING) return null;
+      const index = this.queue.indexOf(task.id);
+      const limits = this._limits();
+      const { queueTimeoutMs } = this._queuePolicy();
+      let pendingReason = 'ready';
+      if (index < 0) {
+        pendingReason = 'not_queued';
+      } else if (limits.total >= Number(this.config.maxParallel)) {
+        pendingReason = 'max_parallel';
+      } else if (task.agent === 'dsh' && limits.dsh >= Number(this.config.dshParallel)) {
+        pendingReason = 'dsh_parallel';
+      } else if (this._sessionLeaseBusy(task)) {
+        pendingReason = 'session_lease';
+      }
+      const created = Date.parse(task.created_at);
+      return {
+        position: index >= 0 ? index + 1 : null,
+        ahead: index >= 0 ? index : null,
+        pending_reason: pendingReason,
+        queued_ms: Number.isFinite(created) ? Math.max(0, Date.now() - created) : null,
+        timeout_ms: queueTimeoutMs || null
+      };
+    } catch {
+      // Status must never fail because the store is briefly unreadable.
+      return null;
+    }
+  }
+
+  // Phase 2.3 (Q12 B): a task that has waited longer than queueTimeoutMs is
+  // settled as FAILED/queue_timeout instead of pending forever. Every side
+  // effect is best-effort so one bad row cannot abort the sweep.
+  sweepQueueTimeouts(now = Date.now()) {
+    const { queueTimeoutMs } = this._queuePolicy();
+    if (!queueTimeoutMs) return [];
+    const expired = [];
+    for (const taskId of [...this.queue]) {
+      const task = this.store.getTask(taskId);
+      if (!task || task.state !== ORCH_STATE.PENDING) {
+        const index = this.queue.indexOf(taskId);
+        if (index >= 0) this.queue.splice(index, 1);
+        this._sessionHoldLogged.delete(taskId);
+        continue;
+      }
+      const created = Date.parse(task.created_at);
+      if (!Number.isFinite(created)) continue;
+      if (now - created >= queueTimeoutMs) {
+        this._expireQueuedTask(task, queueTimeoutMs);
+        expired.push(taskId);
+      }
+    }
+    if (expired.length > 0) this.pump();
+    return expired;
+  }
+
+  _expireQueuedTask(task, queueTimeoutMs) {
+    const index = this.queue.indexOf(task.id);
+    if (index >= 0) this.queue.splice(index, 1);
+    this._sessionHoldLogged.delete(task.id);
+    const now = this._now();
+    const reason = `queue timeout after ${queueTimeoutMs}ms: no execution slot available`;
+    let run = null;
+    try {
+      this.store.updateTask(task.id, {
+        state: ORCH_STATE.FAILED,
+        process_state: PROCESS_STATE.EXITED_FAILURE,
+        turn_state: TURN_STATE.FAILED,
+        blocker: BLOCKER.QUEUE_TIMEOUT,
+        last_activity_at: now
+      });
+      run = this.store.getLatestRunForTask(task.id);
+      if (run && !isRunTerminal(run.state)) {
+        this.store.updateRun(run.run_id, {
+          state: RUN_STATE.FAILED,
+          ended_at: now,
+          lease_owner: null,
+          lease_expires_at: null,
+          error: reason
+        });
+        this.store.appendRunEvent(run.run_id, {
+          kind: RUN_EVENT.STATE,
+          from: run.state,
+          to: RUN_STATE.FAILED,
+          taskState: ORCH_STATE.FAILED,
+          detail: { reason: 'queue_timeout', timeout_ms: queueTimeoutMs }
+        });
+      }
+      this.store.appendLog(task.id, 'system', reason);
+      if (run?.worktree_path) {
+        const result = this._removeWorktreePath(run.worktree_path) || { ok: true };
+        this.store.appendLog(task.id, 'system', result.ok
+          ? `worktree cleaned (${result.method ?? 'removed'})`
+          : `worktree cleanup failed: ${result.error}`);
+      }
+    } catch (error) {
+      try {
+        this.store.appendLog(task.id, 'system', `queue timeout finalize failed: ${error.message}`);
+      } catch { /* ignore */ }
+    }
+    // The message layer must see the terminal state so the origin message is
+    // marked "结论未送达" and queued deliveries stop (Q12 failure stop).
+    this._notifyTaskFinished(task.id);
+    this._notifyWakeTerminal(task.id, ORCH_STATE.FAILED);
+    cleanupTaskMcpConfig(this.config, task.id);
   }
 
   pump() {
@@ -1306,6 +1448,9 @@ export class Scheduler {
       model_source: run?.model_source ?? task.model_source ?? null,
       provider: run?.provider ?? execution?.provider ?? null,
       state,
+      // Phase 2.3 (Q12 B): for a PENDING task, why it is waiting and where it
+      // sits. Null once the task is no longer pending.
+      queue: this._queueInfo(task),
       process_state: task.process_state,
       turn_state: task.turn_state,
       blocker: task.blocker,
@@ -1817,6 +1962,14 @@ export class Scheduler {
     if (this.sweepTimer) return;
     const interval = Math.max(5_000, Number(this.config.deliverySweepMs) || 30_000);
     this.sweepTimer = setInterval(() => {
+      // Q12 B: queue timeouts are swept on the same cadence as delivery
+      // recovery. Each side is independent so one failure cannot stop the
+      // other.
+      try {
+        this.sweepQueueTimeouts();
+      } catch (error) {
+        console.error(`queue timeout sweep failed: ${error.message}`);
+      }
       try {
         this.messages?.sweepDeliveries?.();
       } catch (error) {
