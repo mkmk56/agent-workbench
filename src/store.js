@@ -1993,16 +1993,15 @@ export class Store {
       `UPDATE chat_deliveries SET ${sets}, updated_at = ? WHERE message_id = ? AND agent = ?`
     ).run(...keys.map((key) => patch[key] ?? null), now, messageId, agent);
     const after = this.getDelivery(messageId, agent);
+    // Phase 2.5: receipt milestones (read/replied) are not delivery attempts.
+    // Only a transport-level change is written to delivery_attempts; the ACK
+    // still appears because it moves status dispatched -> delivered.
     const changed = !before
       || before.status !== after.status
       || (patch.error !== undefined && (before.error ?? null) !== (after.error ?? null))
       || (patch.error_kind !== undefined && (before.error_kind ?? null) !== (after.error_kind ?? null))
       || (patch.delivery_mode !== undefined && (before.delivery_mode ?? null) !== (after.delivery_mode ?? null))
-      || (patch.task_id !== undefined && (before.task_id ?? null) !== (after.task_id ?? null))
-      || (patch.receipt_state !== undefined && (before.receipt_state ?? null) !== (after.receipt_state ?? null))
-      || (patch.acked_at !== undefined && (before.acked_at ?? null) !== (after.acked_at ?? null))
-      || (patch.read_at !== undefined && (before.read_at ?? null) !== (after.read_at ?? null))
-      || (patch.replied_at !== undefined && (before.replied_at ?? null) !== (after.replied_at ?? null));
+      || (patch.task_id !== undefined && (before.task_id ?? null) !== (after.task_id ?? null));
     if (changed) {
       this.recordDeliveryAttempt({
         message_id: messageId,

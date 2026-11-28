@@ -935,8 +935,10 @@ export class MessageService {
       : randomUUID();
     const now = new Date().toISOString();
     const contextVersion = chatId ? Number(this.store.lastChatMessage(chatId)?.seq ?? 0) : 0;
-    // Phase 2.4: the turn ordinal inside this chat epoch. A user message has
-    // already incremented `epoch`, so the first message of a new turn is 1.
+    // Phase 2.4: the turn ordinal inside this chat epoch. A PUBLIC user message
+    // has already incremented `epoch`, so the first message of a new turn is 1.
+    // A private user message leaves the epoch alone (E-1): it continues the
+    // current turn instead of cancelling queued public dispatches.
     const turn = chatId ? this.store.countChatMessagesInEpoch(chatId, epoch) + 1 : 0;
     // The Run that produced this message, when a task did. A user/Muse row has
     // no Run; an agent's row names the attempt it belongs to.
