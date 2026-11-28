@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { estimateTokens, truncateSummary } from './text.js';
-import { buildChatContext, userRequestFromContext } from './context.js';
+import { buildChatContext, cursorAdvanceTarget, userRequestFromContext } from './context.js';
 import {
   authKindFor, canDispatch, principalIdFor, resolveSender
 } from './auth.js';
@@ -777,6 +777,9 @@ export class MessageService {
 
     let epoch = chatId ? this.store.chatEpoch(chatId) : 0;
     let bumpEpoch = false;
+    // Q13 B: set when this send is a task conclusion admitted past a full
+    // epoch budget. Recorded on the task log after the row is committed.
+    let budgetBypass = false;
     if (chatId) {
       if (input.epoch !== undefined && input.epoch !== null && Number(input.epoch) !== epoch) {
         throw new Error(
@@ -796,9 +799,16 @@ export class MessageService {
         const count = this.store.countChatAgentMessages(
           chatId, epoch, agentIds.length > 0 ? agentIds : ['claude', 'dsh']);
         if (count >= budget) {
-          throw new Error(
-            `chat epoch ${epoch} reached the agent message budget (${budget}); wait for the next user message`
-          );
+          // Q13 B: a task's conclusion card may bypass the epoch budget. The
+          // bypass is one per task (enforced by counting the task's existing
+          // conclusion rows), so it cannot be used as an unlimited channel.
+          if (!this._conclusionBudgetBypass({ chatId, from, task, isFinal, isInternalAutoReply })) {
+            throw new ProtocolError('epoch_budget_exhausted', 429,
+              `chat epoch ${epoch} reached the agent message budget (${budget}); `
+              + 'wait for the next user message',
+              { chat_id: chatId, epoch, budget, count });
+          }
+          budgetBypass = true;
         }
       }
     }
@@ -951,7 +961,13 @@ export class MessageService {
       + ` auth_kind=${row.auth_kind ?? 'unknown'} principal=${row.principal_id ?? 'unknown'}`
       + ` request_id=${row.request_id ?? 'none'}`
       + `${summary.truncated ? ' truncated' : ''}${atLimit ? ' held=limit' : ''}`
+      + `${budgetBypass ? ' epoch_budget_bypass=final' : ''}`
     );
+    if (budgetBypass && taskId) {
+      this.store.appendLog(taskId, 'system',
+        `epoch budget bypass: conclusion card ${id} posted in chat ${chatId} epoch ${epoch}`
+        + ' (at most one per task)');
+    }
 
     if (chatId) this._recordInboxEvents({ row, from, mentions, reply });
 
@@ -1169,6 +1185,19 @@ export class MessageService {
 
   // A Muse message has no task to log against, so its audit trail goes to a
   // per-chat log file. Logging must never fail a send.
+  // Q13 B: is this send the one conclusion card a task is allowed to post past
+  // a full epoch budget? The engine's own auto-reply always qualifies (it is
+  // the task's conclusion); an agent's manual send qualifies only when it is
+  // marked is_final. Either way the task must belong to the sender and must
+  // not already have a conclusion row in this chat.
+  _conclusionBudgetBypass({ chatId, from, task, isFinal, isInternalAutoReply }) {
+    if (!isFinal && !isInternalAutoReply) return false;
+    if (!task || task.agent !== from) return false;
+    const linkedChat = this.store.getChatForTask(task.id)?.chat_id ?? null;
+    if (linkedChat && linkedChat !== chatId) return false;
+    return this.store.countTaskConclusionMessages(chatId, task.id) === 0;
+  }
+
   _log(message, stream, line) {
     if (!message) return;
     if (message.task_id) {
@@ -1443,17 +1472,32 @@ export class MessageService {
         next_attempt_at: null, dead_lettered_at: null
       });
       this.store.updateMessage(messageId, { delivery_task_id: created.task_id });
-      // The prompt embeds the current chat context, so the agent is read up to
-      // the chat maximum at dispatch time. Later messages stay unread and arm
-      // the 409 gate.
+      // R5: the prompt embeds a bounded context window, so the agent is read
+      // only up to the newest seq that window actually injected — never the
+      // chat maximum. If the window was trimmed (message limit or token
+      // budget), the omitted older messages stay unread and arm the 409 gate
+      // instead of being silently marked read.
       try {
         const agentId = agentIdForParticipant(agent);
-        const maxSeq = this.store.maxChatSeq(chat.chat_id);
         this.store.ensureInboxCursor({ chatId: chat.chat_id, agentId, now: Date.now() });
-        this.store.advanceInboxToMax(chat.chat_id, agentId, agent);
-        // Keep the legacy participant cursor in step so chat_status agrees
-        // with the inbox view.
-        this.store.updateParticipantRead(chat.chat_id, agent, maxSeq);
+        const lastRead = Number(this.store.getInboxCursor(chat.chat_id, agentId)?.last_read_seq ?? 0);
+        const target = cursorAdvanceTarget({
+          lastReadSeq: lastRead,
+          firstSeq: context.first_seq,
+          lastSeq: context.context_version
+        });
+        if (target !== null) {
+          this.store.markInboxRead(chat.chat_id, agentId, target, agent);
+          // Keep the legacy participant cursor in step so chat_status agrees
+          // with the inbox view.
+          this.store.updateParticipantRead(chat.chat_id, agent, target);
+        }
+        if (context.truncated) {
+          this.store.appendLog(created.task_id, 'system',
+            `chat context truncated: ${context.dropped_older} older message(s) not injected`
+            + ` (window seq ${context.first_seq}..${context.last_seq});`
+            + ` cursor stays at ${lastRead}, the 409 gate stays armed`);
+        }
       } catch (error) {
         this._log(message, 'system', `inbox advance for ${agent} failed: ${error.message}`);
       }
@@ -1559,8 +1603,12 @@ export class MessageService {
       if (existingReply.status === 'held' || existingReply.status === 'failed') {
         this.store.appendLog(taskId, 'system',
           `message ${existingReply.id} reply to ${origin.id} is ${existingReply.status}; origin left unanswered`);
+        // Q13 C: the reply row exists but was never delivered; make it
+        // queryable instead of leaving only one log line behind.
+        this._setConclusionState(taskId, 'undelivered', `reply ${existingReply.status}`);
       } else {
         this.store.updateMessage(origin.id, { status: 'answered' });
+        this._setConclusionState(taskId, 'delivered', null);
       }
       return;
     }
@@ -1588,6 +1636,7 @@ export class MessageService {
       this.store.updateMessage(origin.id, { status: 'answered' });
       this.store.appendLog(taskId, 'system',
         `message ${origin.id} already answered by this task in chat ${replyChatId}; no auto-reply`);
+      this._setConclusionState(taskId, 'delivered', null);
       return;
     }
 
@@ -1639,9 +1688,23 @@ export class MessageService {
       this.store.appendLog(taskId, 'system',
         `message ${reply.message_id} auto-reply to ${origin.id} done=${parsed.done}`
         + ` chat=${reply.chat_id ?? 'none'}`);
+      this._setConclusionState(taskId, 'delivered', null);
     } catch (error) {
       this.store.appendLog(taskId, 'system', `auto-reply for ${origin.id} failed: ${error.message}`);
+      // Q13 C: a conclusion that cannot be posted (rate limit, exchange limit,
+      // validation, store error) is never silent: the task keeps an explicit
+      // "conclusion undelivered" marker that task_status/task_list expose.
+      this._setConclusionState(taskId, 'undelivered', error.message);
     }
+  }
+
+  _setConclusionState(taskId, state, error) {
+    try {
+      this.store.updateTask(taskId, {
+        conclusion_state: state,
+        conclusion_error: error ? String(error).slice(0, 500) : null
+      });
+    } catch { /* conclusion bookkeeping must never break routing */ }
   }
 
   list(filters = {}) {

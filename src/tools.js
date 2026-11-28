@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { buildChatContext } from './context.js';
+import { buildChatContext, cursorAdvanceTarget } from './context.js';
 import {
   accessibleChatIds, agentScope, assertChatAccess, assertTaskAccess, isMaster, isReadAll,
   requireMaster, requireOperator
@@ -340,7 +340,15 @@ export function registerTools(server, {
   }, async ({ task_id }) => {
     try {
       const task = assertTaskAccess(store, auth, task_id);
-      return asText(scheduler.statusPayload(task));
+      // Phase 2.2 / Q13 C: the conclusion marker is task state, not a Run
+      // field; attach it here so task_status answers "did the conclusion
+      // reach the chat?" without a second log query.
+      return asText({
+        ...scheduler.statusPayload(task),
+        conclusion: task.conclusion_state
+          ? { state: task.conclusion_state, error: task.conclusion_error ?? null }
+          : null
+      });
     } catch (error) {
       return asError(error.message);
     }
@@ -395,6 +403,10 @@ export function registerTools(server, {
       session_id: task.session_id,
       agent: task.agent,
       state: scheduler.statusPayload(task).state,
+      // Phase 2.2 / Q13 C: surface a lost conclusion in the list too, so Muse
+      // does not have to open each task to notice it.
+      conclusion_state: task.conclusion_state ?? null,
+      conclusion_error: task.conclusion_error ?? null,
       created_at: task.created_at,
       updated_at: task.updated_at,
       // P1-8: clean display title. `summary` keeps the full final result text
@@ -693,21 +705,27 @@ export function registerTools(server, {
     try {
       requireChatAccess(chat_id, 'list_chat_messages');
       const page = chats.listMessages({ chat_id, limit, before, after_seq });
-      // Pull-to-read: the authenticated viewer's cursor advances to the newest
-      // seq in the page. markRead only moves forward, so paging older history
-      // never rewinds it. Best effort: a read must still return its page.
+      // Pull-to-read, but only across a contiguous page (R5): if the page
+      // starts above the reader's cursor+1, the messages in between were not
+      // shown and the cursor must not skip them. markRead only moves forward,
+      // so paging older history never rewinds it.
       if (auth?.participant && store.getChatParticipant(chat_id, auth.participant)) {
-        const newest = page.messages.reduce(
-          (max, message) => Math.max(max, Number(message.seq) || 0), 0);
-        if (newest > 0) {
-          try {
-            agentService.markRead({
-              chatId: chat_id,
-              agentId: agentIdForParticipant(auth.participant),
-              upToSeq: newest
-            });
-          } catch { /* read-state maintenance never fails the page */ }
-        }
+        try {
+          const seqs = page.messages
+            .map((message) => message.seq)
+            .filter((seq) => seq !== null && seq !== undefined)
+            .map((seq) => Number(seq));
+          const agentId = agentIdForParticipant(auth.participant);
+          const lastRead = Number(store.getInboxCursor(chat_id, agentId)?.last_read_seq ?? 0);
+          const target = cursorAdvanceTarget({
+            lastReadSeq: lastRead,
+            firstSeq: seqs.length > 0 ? Math.min(...seqs) : null,
+            lastSeq: seqs.length > 0 ? Math.max(...seqs) : 0
+          });
+          if (target !== null) {
+            agentService.markRead({ chatId: chat_id, agentId, upToSeq: target });
+          }
+        } catch { /* read-state maintenance never fails the page */ }
       }
       return asText(page);
     } catch (error) {
@@ -833,20 +851,22 @@ export function registerTools(server, {
         tokenBudget: max_tokens,
         includeFiles: include_files !== false
       });
-      // The context IS the pull. Advance the viewer's cursor so an agent that
-      // refreshed context can speak without tripping the 409 gate.
+      // The context IS the pull, but it only marks read what it actually
+      // injected (R5). A truncated window leaves the older gap unread and the
+      // 409 gate armed; the response says so via `truncated`/`dropped_older`.
       if (auth?.participant && store.getChatParticipant(chat_id, auth.participant)) {
-        const newest = context.messages.reduce(
-          (max, message) => Math.max(max, Number(message.seq) || 0), 0);
-        if (newest > 0) {
-          try {
-            agentService.markRead({
-              chatId: chat_id,
-              agentId: agentIdForParticipant(auth.participant),
-              upToSeq: newest
-            });
-          } catch { /* context retrieval never fails on read-state maintenance */ }
-        }
+        try {
+          const agentId = agentIdForParticipant(auth.participant);
+          const lastRead = Number(store.getInboxCursor(chat_id, agentId)?.last_read_seq ?? 0);
+          const target = cursorAdvanceTarget({
+            lastReadSeq: lastRead,
+            firstSeq: context.first_seq,
+            lastSeq: context.last_seq
+          });
+          if (target !== null) {
+            agentService.markRead({ chatId: chat_id, agentId, upToSeq: target });
+          }
+        } catch { /* context retrieval never fails on read-state maintenance */ }
       }
       return asText(context);
     } catch (error) {

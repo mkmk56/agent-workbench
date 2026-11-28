@@ -73,13 +73,13 @@ test('Phase 3 migration creates four tables, snapshots first and is rerunnable',
     // Later phases add versions on top of the Phase 3 tables (v7 kind/settings,
     // v8 community, v9 wake throttle reason, v10 Run model); the Phase 3
     // script reports whatever the current ledger says.
-    assert.equal(store.schemaVersion(), 11);
+    assert.ok(store.schemaVersion() >= 11, 'the schema ledger is append-only; later phases add versions');
     store.close();
     store = null;
 
     const backupDir = join(dir, 'backups');
     const first = runMigration({ dbPath: join(dir, 'workbench.db'), dataDir: dir, backupDir });
-    assert.equal(first.schema_version, 11);
+    assert.ok(first.schema_version >= 11, 'the schema ledger is append-only; later phases add versions');
     assert.ok(existsSync(first.backup_path), 'pre-migration snapshot exists');
     assert.deepEqual(first.tables, ['agent_wake', 'checkins', 'listener_sessions', 'wake_events']);
 
@@ -98,7 +98,7 @@ test('Phase 3 migration creates four tables, snapshots first and is rerunnable',
     const second = runMigration({
       dbPath: join(dir, 'workbench.db'), dataDir: dir, backupDir, backup: false
     });
-    assert.equal(second.schema_version, 11);
+    assert.ok(second.schema_version >= 11, 'the schema ledger is append-only; later phases add versions');
     assert.equal(second.counts.wake_events, 1);
     assert.equal(second.counts.agent_wake, 1);
     assert.equal(second.counts.checkins, 1);

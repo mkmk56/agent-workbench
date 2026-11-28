@@ -76,7 +76,7 @@ test('Phase 2 migration adds the tables, backfills built-ins/members/cursors and
     assert.ok(chatColumns.includes('visibility'));
     // Phase 3 adds v6, Phase 4 v7, Phase 5 v8, the wake throttle reason v9
     // and Phase 1.4 Run modelling v10; the Phase 2 tables are still applied.
-    assert.equal(store.schemaVersion(), 11);
+    assert.ok(store.schemaVersion() >= 11, 'the schema ledger is append-only; later phases add versions');
     store.close();
     store = null;
 
@@ -84,7 +84,7 @@ test('Phase 2 migration adds the tables, backfills built-ins/members/cursors and
     const first = runMigration({
       dbPath: services.config.dbPath, dataDir: dir, backupDir, readToMax: true
     });
-    assert.equal(first.schema_version, 11);
+    assert.ok(first.schema_version >= 11, 'the schema ledger is append-only; later phases add versions');
     assert.ok(existsSync(first.backup_path), 'a consistent pre-migration snapshot exists');
     assert.deepEqual(first.tables, ['agents', 'chat_members', 'inbox_cursors', 'pairing_code_uses', 'pairing_codes']);
     assert.equal(first.counts.agents, 3, 'muse/claude/dsh built-ins are seeded');
@@ -92,7 +92,7 @@ test('Phase 2 migration adds the tables, backfills built-ins/members/cursors and
     assert.ok(first.counts.inbox_cursors >= 3);
 
     reopened = new Store(services.config.dbPath, dir);
-    assert.equal(reopened.schemaVersion(), 11);
+    assert.ok(reopened.schemaVersion() >= 11, 'the schema ledger is append-only; later phases add versions');
     for (const id of ['agent_muse', 'agent_claude', 'agent_dsh']) {
       assert.ok(reopened.getAgent(id), `${id} exists`);
     }

@@ -92,7 +92,11 @@ const TASK_COLUMNS = [
   'id', 'session_id', 'agent', 'cwd', 'prompt', 'state', 'process_state', 'turn_state',
   'blocker', 'created_at', 'updated_at', 'last_activity_at', 'exit_code', 'pid',
   'tokens_json', 'files_modified_json', 'summary', 'timeout_ms', 'stale_after_ms',
-  'resume', 'model'
+  'resume', 'model',
+  // Phase 2.2 / Q13 C: the conclusion card is tracked separately from the task
+  // state so "the agent finished but its conclusion never reached the chat"
+  // stays queryable instead of living only in a log line.
+  'conclusion_state', 'conclusion_error'
 ];
 
 const UPDATABLE = new Set(TASK_COLUMNS.filter((c) => c !== 'id' && c !== 'created_at'));
@@ -148,7 +152,11 @@ export class Store {
         timeout_ms INTEGER,
         stale_after_ms INTEGER,
         resume INTEGER DEFAULT 0,
-        model TEXT
+        model TEXT,
+        -- Phase 2.2 / Q13 C: whether this task's conclusion card reached the
+        -- chat. Null means the task has no conclusion to deliver yet.
+        conclusion_state TEXT,
+        conclusion_error TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_tasks_created ON tasks(created_at);
       CREATE TABLE IF NOT EXISTS logs (
@@ -981,6 +989,15 @@ export class Store {
     this._migrate(11, 'phase1-run-process-identity',
       'ALTER TABLE runs DROP COLUMN process_images_json;', () => {
         this._addColumnIfMissing('runs', 'process_images_json', 'TEXT');
+      });
+
+    // Phase 2.2 (Q13 C): the task records whether its conclusion card reached
+    // the chat. Additive and nullable; the inverse drops both columns.
+    this._migrate(12, 'phase2-task-conclusion-state',
+      'ALTER TABLE tasks DROP COLUMN conclusion_error; '
+      + 'ALTER TABLE tasks DROP COLUMN conclusion_state;', () => {
+        this._addColumnIfMissing('tasks', 'conclusion_state', 'TEXT');
+        this._addColumnIfMissing('tasks', 'conclusion_error', 'TEXT');
       });
   }
 
@@ -2610,6 +2627,27 @@ export class Store {
       'SELECT COALESCE(MAX(seq), 0) AS m FROM messages WHERE chat_id = ?'
     ).get(chatId);
     return Number(row?.m ?? 0);
+  }
+
+  // R5: how many chat messages sit below the first seq a context window
+  // injected. Used to say "older messages omitted" explicitly instead of
+  // silently pretending they were read.
+  countChatMessagesBefore(chatId, seq) {
+    const row = this.db.prepare(
+      'SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND seq IS NOT NULL AND seq < ?'
+    ).get(chatId, Number(seq) || 0);
+    return Number(row?.n ?? 0);
+  }
+
+  // 2.2: a task's conclusion card is its is_final message or the engine's
+  // auto-reply. Counting them enforces "at most one budget bypass per task".
+  countTaskConclusionMessages(chatId, taskId) {
+    const row = this.db.prepare(
+      `SELECT COUNT(*) AS n FROM messages
+        WHERE chat_id = ? AND task_id = ?
+          AND (is_final = 1 OR request_id LIKE 'auto-reply:%')`
+    ).get(chatId, taskId);
+    return Number(row?.n ?? 0);
   }
 
   markInboxRead(chatId, agentId, upToSeq, participantId) {
