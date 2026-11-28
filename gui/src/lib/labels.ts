@@ -55,6 +55,8 @@ const BLOCKER_LABELS: Record<string, string> = {
   no_active_thread: '无活动会话',
   preflight: '预检失败',
   onboarding: '待引导',
+  // Phase 2.3 (Q12 B): the queue window expired without an execution slot.
+  queue_timeout: '排队超时（未获得执行槽位）',
   unknown: '未知原因',
 };
 
@@ -150,6 +152,11 @@ export function toTaskRow(task: EngineTaskSummary): TaskRow {
     createdAt: task.created_at,
     updatedAt: task.updated_at,
     sessionId: task.session_id,
+    // Phase 2.3: a PENDING row must explain itself in the list, not only in
+    // the detail page. Older engines omit both fields, so null is honest.
+    pendingReason: task.pending_reason ?? null,
+    queuePosition: task.queue_position ?? null,
+    blocker: task.blocker ?? null,
   };
 }
 
@@ -241,6 +248,40 @@ export function formatUptime(seconds: number | null): string {
 
 export function executorLabel(executor: Executor): string {
   return executor === 'claude' ? 'Claude Code' : 'DeepSeek Harness';
+}
+
+/**
+ * Phase 2.6 (Q14=B) / E-2: the engine-resolved per-agent model is the
+ * authoritative value; `gateway.model` is the older Claude-only signal and
+ * stays as a fallback for engines that predate 2.6.
+ */
+export function agentModelOf(agent: {
+  model?: string | null;
+  gateway?: { model: string | null } | null;
+} | null | undefined): string | null {
+  const model = agent?.model?.trim();
+  if (model != null && model.length > 0) {
+    return model;
+  }
+  const gateway = agent?.gateway?.model?.trim();
+  return gateway != null && gateway.length > 0 ? gateway : null;
+}
+
+const MODEL_SOURCE_LABELS: Record<string, string> = {
+  'task-request': '任务指定',
+  'engine-config': '引擎配置',
+  'claude-settings': 'Claude settings',
+  'dsh-profile': 'dsh profile',
+  reported: '执行器上报',
+  'cli-default': 'CLI 默认',
+};
+
+/** Human label for `model_source`; unknown tokens fall back to the raw value. */
+export function modelSourceLabel(source: string | null | undefined): string | null {
+  if (source == null || source.trim().length === 0) {
+    return null;
+  }
+  return MODEL_SOURCE_LABELS[source] ?? source;
 }
 
 export const UPDATE_PHASE_LABELS: Record<UpdatePhase, string> = {

@@ -19,7 +19,7 @@ import {
   type HudCounterId,
 } from './hud-counters';
 import { engineEvents, useAgentInfo, useTaskList } from './engine';
-import { formatDuration, formatRelative, taskTitle } from './labels';
+import { agentModelOf, formatDuration, formatRelative, taskTitle } from './labels';
 import { hudStateFromAgentState, resolveLiveAgentStates } from './agent-status';
 import { normalizeAgentState } from './chat';
 
@@ -198,7 +198,7 @@ function agentSlot(
     state,
     statusText,
     detail,
-    model: meta?.gateway?.model ?? meta?.version ?? '—',
+    model: agentModelOf(meta) ?? meta?.version ?? '—',
     activeCount: active.length,
     elapsedMs: elapsedOf(active),
     unread,

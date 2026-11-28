@@ -16,6 +16,7 @@ import claudeMark from '../assets/sidebar/claude-mark.png';
 import dshMark from '../assets/sidebar/dsh-mark.png';
 import museMark from '../assets/sidebar/muse-mark.png';
 import { previewChatFile, type ChatMessage, type ChatSender } from '../lib/chat';
+import { heldDeliveryReason, messageDeliveryStatus } from '../lib/chat-queue-status';
 import { formatClock } from '../lib/labels';
 import { mentionAgentFor, type MenuPoint } from '../lib/mention-menu';
 import { copyText } from '../lib/workbench';
@@ -30,17 +31,6 @@ const IDENTITIES: Record<
   muse: { name: 'Muse', mark: museMark },
   claude: { name: 'Claude', mark: claudeMark },
   dsh: { name: 'dsh', mark: dshMark },
-};
-
-const DELIVERY_STATUS: Record<string, string> = {
-  queued: '排队',
-  delivered: '已投递',
-  stored: '已存储',
-  answered: '已回复',
-  sent: '已发送',
-  pending: '待处理',
-  held: '等待回复',
-  failed: '投递失败',
 };
 
 const MENTION_NAMES: Record<string, string> = {
@@ -500,8 +490,12 @@ export function MessageBubble({
   const isSystem = message.kind === 'system';
   const recalled = message.recalled === true;
   const structured = !recalled && isStructuredPayload(message.summary);
-  const statusLabel = message.status != null ? DELIVERY_STATUS[message.status] : null;
-  const failed = message.status === 'failed';
+  const statusMeta = messageDeliveryStatus(message);
+  const statusLabel = statusMeta?.label ?? null;
+  const failed = statusMeta?.tone === 'error';
+  // Q12 failure stop: paused is a distinct, actionable state, never "queued".
+  const held = (message.deliveries ?? []).some((delivery) => delivery.status === 'held');
+  const heldReason = held ? heldDeliveryReason(message) : null;
   const long =
     message.summary.length > FOLD_CHARS ||
     message.summary.split('\n').length > FOLD_LINES;
@@ -543,9 +537,19 @@ export function MessageBubble({
             <time dateTime={message.created_at}>{formatClock(message.created_at)}</time>
           )}
           {statusLabel != null && !recalled && (
-            <span className={`chat-msg__status${failed ? ' is-error' : ''}`}>{statusLabel}</span>
+            <span
+              className={`chat-msg__status${failed ? ' is-error' : ''}${held ? ' is-warning' : ''}`}
+              title={statusMeta?.hint ?? undefined}
+            >
+              {statusLabel}
+            </span>
           )}
         </div>
+        {held && !recalled && (
+          <p className="chat-msg__held" role="status">
+            {heldReason ?? '失败即停：这条消息不会自动外发，请确认后重新发送。'}
+          </p>
+        )}
         <div
           className={`chat-bubble${failed ? ' chat-bubble--failed' : ''}${folded ? ' chat-bubble--folded' : ''}${recalled ? ' chat-bubble--recalled' : ''}`}
         >

@@ -1,6 +1,7 @@
 import type {
   AgentProfileCard,
   ChatAgentId,
+  ChatDelivery,
   ChatFile,
   ChatFileKind,
   ChatFileQuery,
@@ -39,6 +40,7 @@ import type {
 
 export type {
   AgentProfileCard,
+  ChatDelivery,
   ChatFile,
   ChatFileKind,
   ChatFileQuery,
@@ -315,6 +317,37 @@ export function normalizeParticipant(raw: unknown): ChatParticipant | null {
     task_id: readString(record, 'task_id', 'taskId'),
     updated_at: readString(record, 'updated_at', 'updatedAt'),
     unread: readNumber(record, 'unread', 'unread_count') ?? undefined,
+    // Phase 2.3: the queue banner reads the engine's delivery counts; a
+    // missing object means "nothing waiting", never an invented count.
+    pending_deliveries: readNumber(record, 'pending_deliveries') ?? undefined,
+    delivery_status: readDeliveryStatus(record.delivery_status),
+  };
+}
+
+function readDeliveryStatus(value: unknown): Record<string, number> | undefined {
+  const record = asRecord(value);
+  const result: Record<string, number> = {};
+  for (const [key, entry] of Object.entries(record)) {
+    const count = typeof entry === 'number' ? entry : Number(entry);
+    if (Number.isFinite(count) && count > 0) {
+      result[key] = Math.floor(count);
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+/** One `chat_deliveries` row from `list_chat_messages` (Phase 2.3). */
+export function normalizeDelivery(raw: unknown): ChatDelivery | null {
+  const record = asRecord(raw);
+  const status = readString(record, 'status');
+  if (status == null) {
+    return null;
+  }
+  return {
+    agent: toParticipantId(record.agent ?? record.agent_id ?? record.participant_id) ?? 'unknown',
+    status,
+    mode: readString(record, 'mode', 'delivery_mode'),
+    error: readString(record, 'error'),
   };
 }
 
@@ -410,6 +443,13 @@ export function normalizeMessage(raw: unknown): ChatMessage | null {
     reply_to: readString(record, 'reply_to', 'replyTo'),
     client_msg_id: readString(record, 'client_msg_id', 'clientMsgId'),
     status: readString(record, 'status') ?? '',
+    // Phase 2.3: delivery rows as the engine stores them. A held delivery is
+    // the only way the chat view can tell "paused" from "still queued".
+    deliveries: Array.isArray(record.deliveries)
+      ? record.deliveries
+          .map(normalizeDelivery)
+          .filter((delivery): delivery is ChatDelivery => delivery != null)
+      : [],
     created_at: readString(record, 'created_at', 'createdAt') ?? '',
     task_id: readString(record, 'task_id', 'taskId'),
     kind: normalizeMessageKind(record.kind),

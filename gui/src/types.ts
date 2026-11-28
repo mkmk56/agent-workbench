@@ -44,6 +44,27 @@ export interface TaskRow extends Record<string, unknown> {
   createdAt: string;
   updatedAt: string;
   sessionId: string;
+  /**
+   * Phase 2.3 (Q12 B): for a PENDING task, why it waits and where it sits.
+   * Null for every non-pending task and for older engines.
+   */
+  pendingReason: string | null;
+  queuePosition: number | null;
+  /** Engine blocker, e.g. `queue_timeout` (queue expired) or `no_result`. */
+  blocker: string | null;
+}
+
+/**
+ * Phase 2.3: the `queue` object `task_status` returns for a PENDING task.
+ * `timeout_ms` is the configured queue window; `queued_ms` grows while the task
+ * waits and the engine fails it with blocker `queue_timeout` once it expires.
+ */
+export interface TaskQueueInfo {
+  position: number | null;
+  ahead: number | null;
+  pending_reason: string;
+  queued_ms: number | null;
+  timeout_ms: number | null;
 }
 
 export type EngineLifecycleState = 'running' | 'starting' | 'stopped' | 'error';
@@ -75,6 +96,14 @@ export interface EngineAgent {
     base_url: string;
     model: string | null;
   } | null;
+  /**
+   * Phase 2.6 (Q14=B): the engine-resolved per-agent model and where it came
+   * from (E-2: the key is `model_source`, matching task_status/run, not
+   * `source`). Null means the CLI profile decides.
+   */
+  model?: string | null;
+  model_source?: string | null;
+  provider?: string | null;
   notes?: string | null;
 }
 
@@ -154,6 +183,14 @@ export interface EngineTaskSummary {
   title?: string | null;
   /** Full final result text; detail views keep the original. */
   summary: string | null;
+  /** Phase 2.3 (Q12 B): why a PENDING task waits and where it sits. */
+  pending_reason?: string | null;
+  queue_position?: number | null;
+  /** Engine blocker, e.g. `queue_timeout` when the queue window expired. */
+  blocker?: string | null;
+  /** Phase 2.2 (Q13 C): a conclusion the engine could not deliver. */
+  conclusion_state?: string | null;
+  conclusion_error?: string | null;
 }
 
 export interface EngineApproval {
@@ -218,6 +255,15 @@ export interface EngineTaskStatus {
     pending: EngineApproval | null;
     last: EngineApproval | null;
   } | null;
+  /** Phase 2.3 (Q12 B): present only while the task is PENDING. */
+  queue?: TaskQueueInfo | null;
+  /** Phase 2.6: what ran (or was requested) and where the value came from. */
+  model?: string | null;
+  model_source?: string | null;
+  provider?: string | null;
+  /** Phase 2.2 (Q13 C): a conclusion that never reached the chat. */
+  conclusion_state?: string | null;
+  conclusion_error?: string | null;
 }
 
 export interface EngineLogEntry {
@@ -349,6 +395,13 @@ export interface ChatParticipant {
   task_id: string | null;
   updated_at: string | null;
   unread?: number;
+  /**
+   * Phase 2.3: `chat_status.participants` counts the deliveries that are still
+   * waiting (`pending`/`queued`/`retry`) and the raw per-status map. `held`
+   * rows are Q12 failure-stop deliveries: paused, never auto-sent.
+   */
+  pending_deliveries?: number;
+  delivery_status?: Record<string, number>;
 }
 
 /**
@@ -447,12 +500,28 @@ export interface ChatMessage {
   reply_to?: string | null;
   client_msg_id?: string | null;
   status: string;
+  /**
+   * Phase 2.3: per-recipient transport state from `list_chat_messages`. A
+   * `held` delivery is a paused message (Q12 failure stop), which the UI must
+   * not render as still queued.
+   */
+  deliveries?: ChatDelivery[];
   created_at: string;
   task_id?: string | null;
   /** Omitted by pre-Phase-4 engines / databases; treat missing as `user`. */
   kind?: ChatMessageKind | null;
   /** True once `chat_recall` replaced the body with the engine placeholder. */
   recalled?: boolean;
+}
+
+/** One `chat_deliveries` row as the message stream exposes it. */
+export interface ChatDelivery {
+  agent: ChatParticipantId | 'unknown';
+  /** pending | queued | retry | delivered | held | failed | dead_letter | skipped */
+  status: string;
+  /** structured | pty — which transport attempted the handoff (Phase 2.7). */
+  mode?: string | null;
+  error?: string | null;
 }
 
 /** One canonical membership row (`chat_members`), owner-only mutations. */

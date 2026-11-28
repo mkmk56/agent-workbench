@@ -264,6 +264,9 @@ export type ExecutorAgent = {
   name: string;
   available: boolean;
   version?: string | null;
+  /** Phase 2.6: the engine-resolved per-agent model (preferred over gateway). */
+  model?: string | null;
+  model_source?: string | null;
   gateway?: { base_url: string; model: string | null } | null;
 };
 
@@ -291,7 +294,7 @@ export function executorAvailability(
   if (meta == null) {
     return { available: null, detail: '引擎未返回该执行器的信息' };
   }
-  const model = meta.gateway?.model ?? meta.version ?? null;
+  const model = meta.model?.trim() || meta.gateway?.model?.trim() || meta.version || null;
   if (!meta.available) {
     return { available: false, detail: model != null ? `执行器不可用 · ${model}` : '执行器不可用' };
   }

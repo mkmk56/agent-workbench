@@ -6,8 +6,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Notice, PageHead, RailCard } from '../components/Layout';
 import { startEngine, startTask, useAgentInfo, useEngineStatus } from '../lib/engine';
 import { setFlash } from '../lib/flash';
-import { rememberTaskTitle } from '../lib/labels';
+import { agentModelOf, rememberTaskTitle } from '../lib/labels';
 import { navigate } from '../lib/router';
+import { parseTaskStartError } from '../lib/task-queue';
 import { useAppInfo } from '../lib/workbench';
 import type { Executor } from '../types';
 import {
@@ -125,7 +126,14 @@ export function DispatchPage() {
         timeoutMs: Number(timeout) * 60_000,
       });
       if (!result.ok) {
-        setNotice({ tone: 'error', title: '任务创建失败', text: result.error });
+        // Phase 2.3 (Q12 B): a full queue is a policy outcome, not a crash.
+        // Say how full the queue is and that no task row was created.
+        const failure = parseTaskStartError(result.error);
+        setNotice({
+          tone: failure.kind === 'queue_full' ? 'warning' : 'error',
+          title: failure.title,
+          text: failure.detail,
+        });
         return;
       }
 
@@ -216,7 +224,7 @@ export function DispatchPage() {
                     <p className="executor-card__desc">{EXECUTOR_INFO[item.id]}</p>
                     <div className="executor-card__meta">
                       {item.agent?.version ? `v${item.agent.version}` : '版本未知'}
-                      {item.agent?.gateway?.model ? ` · ${item.agent.gateway.model}` : ''}
+                      {agentModelOf(item.agent) != null ? ` · ${agentModelOf(item.agent)}` : ''}
                       {item.agent?.logged_in === false ? ' · 未登录' : ''}
                     </div>
                   </label>

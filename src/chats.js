@@ -403,6 +403,15 @@ export class ChatService {
             try { return row.token_usage_json ? JSON.parse(row.token_usage_json) : null; } catch { return null; }
           })(),
           latency_ms: row.latency_ms ?? null,
+          // Phase 2.3 GUI: per-recipient delivery state. The chat bubble must
+          // label a Q12 failure-stop delivery as paused; the message row's
+          // aggregate status alone can lag behind the delivery rows.
+          deliveries: this.store.listMessageDeliveries(row.id).map((delivery) => ({
+            agent: delivery.agent,
+            status: delivery.status,
+            mode: delivery.delivery_mode ?? null,
+            error: delivery.error ?? null
+          })),
           created_at: row.created_at,
           ...(row.task_id ? { task_id: row.task_id } : {})
         };

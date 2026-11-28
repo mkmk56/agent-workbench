@@ -1304,6 +1304,53 @@
   color: var(--error-text);
 }
 
+/* Phase 2.3 / Q12 failure stop: held messages read as paused, with the reason
+   on its own line instead of a bare status word. */
+.chat-msg__status.is-warning {
+  color: var(--warning-text);
+}
+
+.chat-msg__held {
+  margin: 4px 0 0;
+  padding: 5px 8px;
+  border-left: 2px solid var(--warning);
+  background: var(--warning-subtle);
+  color: var(--warning-text);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+/* Phase 2.3: chat-level queue banner (queued vs. paused delivery counts). */
+.chat-queue-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 14px;
+  padding: 7px 10px;
+  border: 1px solid var(--info);
+  border-radius: var(--radius-md);
+  background: var(--info-subtle);
+  color: var(--info-text);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.chat-queue-banner.is-warning {
+  border-color: var(--warning);
+  background: var(--warning-subtle);
+  color: var(--warning-text);
+}
+
+.chat-queue-banner__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-queue-banner__title {
+  display: block;
+  font-weight: 600;
+}
+
 .chat-bubble--failed {
   border-color: var(--error);
   background: var(--error-subtle);

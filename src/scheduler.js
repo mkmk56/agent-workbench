@@ -309,12 +309,13 @@ export class Scheduler {
 
   // Provider/model known at task creation. Claude's env tells us the gateway
   // and model; dsh's actual model comes from its usage ledger on completion, so
-  // only the provider and an env override are recorded here.
+  // only the configured provider and an env override are recorded here. No
+  // provider means unknown (E-1): never invent 'deepseek' just to fill a field.
   _providerFor(agent) {
     if (agent === 'claude') {
       return this.config.claudeEnv?.ANTHROPIC_BASE_URL ? 'gateway' : 'anthropic';
     }
-    if (agent === 'dsh') return this.config.dshProvider || 'deepseek';
+    if (agent === 'dsh') return this.config.dshProvider || null;
     return null;
   }
 
@@ -2014,6 +2015,19 @@ _queuePolicy() {
     }
   }
 
+  // Phase 2.6 / E-2 (cross-review): one outward key spelling for the model
+  // provenance. The pure resolver calls the field `source` internally, but every
+  // payload a client reads (task_status, run, agent_info) must say
+  // `model_source`, otherwise a GUI that follows the docs reads `undefined`.
+  _agentModelFields(agent) {
+    const resolved = resolveAgentModel(this.config, agent);
+    return {
+      model: resolved.model,
+      model_source: resolved.source,
+      provider: resolved.provider
+    };
+  }
+
   agentInfo() {
     if (this.versionCache && Date.now() - this.versionCache.at < 60000) return this.versionCache.data;
 
@@ -2061,7 +2075,8 @@ _queuePolicy() {
           resume_supported: true,
           logged_in: claudeLoggedIn,
           // Phase 2.6: the engine's per-agent model, not the CLI's global one.
-          ...resolveAgentModel(this.config, 'claude'),
+          // E-2: `model_source`, matching task_status/run, not the internal `source`.
+          ...this._agentModelFields('claude'),
           gateway: claudeGateway,
           notes: claudeGateway
             ? 'Uses ~/.claude/settings.json env (custom gateway); Anthropic login is not required.'
@@ -2073,7 +2088,7 @@ _queuePolicy() {
           available: Boolean(dshVersion),
           capabilities: ['headless_oneshot'],
           resume_supported: false,
-          ...resolveAgentModel(this.config, 'dsh'),
+          ...this._agentModelFields('dsh'),
           notes: 'Headless one-shot only; multi-turn is server-side history stitching.'
         }
       ]

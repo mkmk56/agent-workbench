@@ -12,11 +12,14 @@ import { startEngine, useAgentInfo, useEngineStatus, useTaskList } from '../lib/
 import {
   ENGINE_STATE_LABELS,
   STATUS_LABELS,
+  agentModelOf,
+  blockerLabel,
   formatClock,
   formatDuration,
   formatRelative,
   formatUptime,
 } from '../lib/labels';
+import { taskRowQueueHint } from '../lib/task-queue';
 import { navigate } from '../lib/router';
 import type { TaskRow, TaskStatus, Executor } from '../types';
 import {
@@ -304,12 +307,24 @@ export function TasksPage({ scope }: { scope?: 'history' }) {
                   width: proportional(13),
                   renderCell: (task) => {
                     const display = displayStatus(task);
+                    // Phase 2.3: a PENDING row explains why it waits and where
+                    // it sits; a queue timeout says so instead of a bare 失败.
+                    const queueHint = task.status === 'queued' ? taskRowQueueHint(task) : null;
+                    const timeoutHint = task.blocker === 'queue_timeout'
+                      ? blockerLabel(task.blocker)
+                      : null;
                     return (
-                      <AppStatus
-                        tone={display.tone}
-                        label={display.label}
-                        isPulsing={task.status === 'running'}
-                      />
+                      <div>
+                        <AppStatus
+                          tone={display.tone}
+                          label={display.label}
+                          isPulsing={task.status === 'running'}
+                        />
+                        {queueHint != null && <div className="cell-sub">{queueHint}</div>}
+                        {timeoutHint != null && (
+                          <div className="cell-sub cell-sub--error">{timeoutHint}</div>
+                        )}
+                      </div>
                     );
                   },
                 },
@@ -433,7 +448,7 @@ export function TasksPage({ scope }: { scope?: 'history' }) {
                     </div>
                     <div className="agent-meta">
                       {agent.version ? `v${agent.version}` : '版本未知'}
-                      {agent.gateway?.model ? ` · ${agent.gateway.model}` : ''}
+                      {agentModelOf(agent) != null ? ` · ${agentModelOf(agent)}` : ''}
                     </div>
                   </div>
                   <AppBadge

@@ -46,6 +46,7 @@ import {
   formatBytes,
   formatClock,
   formatUptime,
+  modelSourceLabel,
 } from '../lib/labels';
 import { testToken, useAppInfo, useUpdateState } from '../lib/workbench';
 import type { PairedAgent, PairingCodeResult, UpdateChannel } from '../types';
@@ -910,9 +911,17 @@ export function SettingsPage() {
                         {agent.version ? ` · v${agent.version}` : ''}
                       </div>
                       <div className="setting-desc">
-                        {agent.gateway?.model
-                          ? `模型 ${agent.gateway.model} · 网关 ${agent.gateway.base_url}`
-                          : '模型由执行器配置'}
+                        {agent.model
+                          ? `模型 ${agent.model}${
+                              agent.model_source
+                                ? `（${modelSourceLabel(agent.model_source) ?? agent.model_source}）`
+                                : ''
+                            }${
+                              agent.gateway?.base_url ? ` · 网关 ${agent.gateway.base_url}` : ''
+                            }`
+                          : agent.gateway?.model
+                            ? `模型 ${agent.gateway.model} · 网关 ${agent.gateway.base_url}`
+                            : '模型由执行器配置'}
                         {agent.notes ? ` · ${agent.notes}` : ''}
                       </div>
                     </div>

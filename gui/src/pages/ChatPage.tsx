@@ -10,6 +10,7 @@ import { ChatMembersDrawer } from '../components/ChatMembersDrawer';
 import { Composer } from '../components/Composer';
 import { JoinNoticeBanner } from '../components/JoinNoticeBanner';
 import { MessageList } from '../components/MessageList';
+import { QueueNoticeBanner } from '../components/QueueNoticeBanner';
 import { TaskInspector } from '../components/TaskInspector';
 import { WakeBanner } from '../components/WakeBanner';
 import {
@@ -153,7 +154,12 @@ export function ChatPage({ chatId }: { chatId: string | null }) {
     refresh: refreshMessages,
     loadEarlier,
   } = useChatMessagesView(chatId);
-  const { status, error: statusError, loading: statusLoading } = useChatStatusView(chatId);
+  const {
+    status,
+    participants: statusParticipants,
+    error: statusError,
+    loading: statusLoading,
+  } = useChatStatusView(chatId);
 
   const loadMembers = useCallback(async () => {
     if (chatId == null) {
@@ -396,6 +402,8 @@ export function ChatPage({ chatId }: { chatId: string | null }) {
       />
       <JoinNoticeBanner chatId={chatId} />
       <WakeBanner chatId={chatId} />
+      {/* Phase 2.3: waiting vs. paused delivery counts, from chat_status. */}
+      <QueueNoticeBanner participants={statusParticipants} />
       {recallError != null && (
         <p className="chat-inline-error" role="alert">
           <CircleAlert size={14} aria-hidden="true" />

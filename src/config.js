@@ -157,8 +157,15 @@ const internalHost = ['0.0.0.0', '::', '[::]'].includes(bind) ? '127.0.0.1' : bi
 const claudeEnv = loadClaudeEnv();
 const claudeModel = process.env.WORKBENCH_CLAUDE_MODEL || null;
 const dshProfileDefaults = loadDshProfileDefaults();
-const dshModel = process.env.WORKBENCH_DSH_MODEL || dshProfileDefaults.model || null;
-const dshProvider = process.env.WORKBENCH_DSH_PROVIDER || dshProfileDefaults.provider || 'deepseek';
+// E-1 (cross-review of 2.6): provider must describe what the operator actually
+// configured. A `'deepseek'` fallback would make the dsh executor write a
+// provider it was never told about, silently routing a model-only override to
+// the wrong backend. Absent means "unknown": no patch is written and the dsh
+// profile default applies (the executor logs that explicitly).
+const dshModelOverride = String(process.env.WORKBENCH_DSH_MODEL ?? '').trim() || null;
+const dshProviderOverride = String(process.env.WORKBENCH_DSH_PROVIDER ?? '').trim() || null;
+const dshModel = dshModelOverride || dshProfileDefaults.model || null;
+const dshProvider = dshProviderOverride || dshProfileDefaults.provider || null;
 
 export const config = {
   root,
@@ -248,7 +255,9 @@ export const config = {
     dsh: {
       provider: dshProvider,
       model: dshModel,
-      source: process.env.WORKBENCH_DSH_MODEL ? 'engine-config'
+      // E-5: decide the source from the normalized override, not the raw env
+      // string, so a blank WORKBENCH_DSH_MODEL cannot claim engine-config.
+      source: dshModelOverride ? 'engine-config'
         : (dshProfileDefaults.model ? 'dsh-profile' : 'cli-default')
     }
   },

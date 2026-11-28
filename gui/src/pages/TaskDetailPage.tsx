@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   ArrowLeft,
+  Clock3,
   Copy,
   Database,
   RefreshCw,
@@ -24,15 +25,18 @@ import {
   ENGINE_STATE_LABELS,
   LOG_STREAM_LABELS,
   STATUS_LABELS,
+  agentModelOf,
   blockerLabel,
   isCancellingEngineState,
   formatClock,
   formatDuration,
   formatRelative,
+  modelSourceLabel,
   rememberTaskTitle,
   taskDisplayTitle,
   toTaskStatus,
 } from '../lib/labels';
+import { taskQueueView } from '../lib/task-queue';
 import { navigate } from '../lib/router';
 import { pushToast } from '../lib/toast';
 import { copyText } from '../lib/workbench';
@@ -270,6 +274,9 @@ export function TaskDetailPage({ id }: { id: string }) {
   };
 
   const statusTone = STATUS_TONE[taskStatus];
+  // Phase 2.3 (Q12 B): a pending task says why it waits, where it sits and how
+  // long its queue window has left. `task_status.queue` is null once it runs.
+  const queue = taskQueueView(task.queue);
 
   return (
     <>
@@ -333,12 +340,32 @@ export function TaskDetailPage({ id }: { id: string }) {
               <AlertTriangle size={16} className="icon banner__icon" aria-hidden="true" />
               <div className="banner__body">
                 <div className="banner__title">
-                  {task.blocker === 'agent_blocked' ? 'Agent 自述被阻塞' : '引擎报告阻塞'}
+                  {task.blocker === 'agent_blocked'
+                    ? 'Agent 自述被阻塞'
+                    : task.blocker === 'queue_timeout'
+                      ? '排队超时，任务未执行'
+                      : '引擎报告阻塞'}
                 </div>
                 <div className="banner__desc">
                   {blockerLabel(task.blocker)}（<span className="mono">{task.blocker}</span>）；
-                  请查看日志与执行器配置。
+                  {task.blocker === 'queue_timeout'
+                    ? '排队窗口内没有获得执行槽位，引擎已按 Q12 策略把任务标记为失败；请为空闲后重新派发。'
+                    : '请查看日志与执行器配置。'}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {queue != null && (
+            <div
+              className={`banner banner--${queue.expired ? 'warning' : 'info'}`}
+              role="status"
+              aria-label="排队状态"
+            >
+              <Clock3 size={16} className="icon banner__icon" aria-hidden="true" />
+              <div className="banner__body">
+                <div className="banner__title">{queue.title}</div>
+                <div className="banner__desc">{queue.detail}</div>
               </div>
             </div>
           )}
@@ -533,7 +560,11 @@ export function TaskDetailPage({ id }: { id: string }) {
             <dl className="meta-list" style={{ marginTop: '10px' }}>
               <div className="meta-row">
                 <dt>模型</dt>
-                <dd>{agent?.gateway?.model ?? '由执行器配置'}</dd>
+                <dd>{task.model ?? agentModelOf(agent) ?? '由执行器配置'}</dd>
+              </div>
+              <div className="meta-row">
+                <dt>模型来源</dt>
+                <dd>{modelSourceLabel(task.model_source) ?? '—'}</dd>
               </div>
               <div className="meta-row">
                 <dt>登录状态</dt>

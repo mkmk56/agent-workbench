@@ -43,6 +43,7 @@ import {
   writeInspectorLayout,
   type PanelStorage,
 } from '../lib/chat-panels';
+import { taskQueueView } from '../lib/task-queue';
 import { pushToast } from '../lib/toast';
 import { copyText } from '../lib/workbench';
 import type { LogEntry, LogStream, TaskStatus } from '../types';
@@ -321,6 +322,9 @@ export function TaskInspector({
   // action disabled instead of queueing a second request.
   const cancelling = task != null && isCancellingEngineState(task.state);
   const status = task != null ? toTaskStatus(task.state) : null;
+  // Phase 2.3: while PENDING, the drawer explains the wait; it disappears once
+  // the engine gives the task a slot (task_status.queue becomes null).
+  const queue = task != null ? taskQueueView(task.queue) : null;
 
   return (
     <>
@@ -500,6 +504,14 @@ export function TaskInspector({
                       {task.tokens.output.toLocaleString()}
                     </dd>
                   </div>
+                  {queue != null && (
+                    <div>
+                      <dt>排队</dt>
+                      <dd>
+                        {queue.title} · {queue.detail}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
                 <p className="inspector__hint">
                   执行器未提供步骤进度，因此这里不显示百分比。

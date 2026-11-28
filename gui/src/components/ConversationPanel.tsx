@@ -52,7 +52,8 @@ const MESSAGE_STATUS: Record<string, { label: string; tone: Tone }> = {
   delivered: { label: '已投递', tone: 'accent' },
   stored: { label: '已存储', tone: 'neutral' },
   answered: { label: '已回复', tone: 'success' },
-  held: { label: '上限暂停', tone: 'warning' },
+  // Q12 failure stop: paused, not "still queued" and not "waiting for reply".
+  held: { label: '已暂停', tone: 'warning' },
   failed: { label: '投递失败', tone: 'error' },
 };
 
@@ -194,6 +195,11 @@ function messageCard(
         )}
         {message.waiting_for_user && (
           <p className="conv-waiting">线程处于 WAITING_USER，正在等你回复。</p>
+        )}
+        {message.status === 'held' && (
+          <p className="conv-waiting">
+            失败即停：这条消息已被引擎暂停，不会自动外发；请确认后重新发送。
+          </p>
         )}
         {message.error != null && <p className="conv-error-text">{message.error}</p>}
       </>

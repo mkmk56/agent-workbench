@@ -1496,6 +1496,11 @@ html[data-theme="dark"] .select {
   color: var(--text-muted);
 }
 
+/* Phase 2.3: a queue timeout is the reason a task failed, not decoration. */
+.cell-sub--error {
+  color: var(--error-text);
+}
+
 .cell-actions {
   text-align: right;
 }
