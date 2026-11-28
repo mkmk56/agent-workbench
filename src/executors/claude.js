@@ -2,7 +2,7 @@ import { describeResolution, resolveClaudeCommand } from '../config.js';
 import { writeTaskMcpConfig } from '../mcp-config.js';
 import { spawnProcess, appendPathOnce, terminateTree } from './process.js';
 
-function buildArgs(task, config) {
+export function buildClaudeArgs(task, config) {
   const args = [
     '-p', task.prompt,
     '--output-format', 'stream-json',
@@ -107,7 +107,9 @@ export const claudeExecutor = {
     if (!resolved.found) {
       throw new Error('claude executable not found; set WORKBENCH_CLAUDE_ENTRY or add claude to PATH');
     }
-    const args = buildArgs(task, ctx.config);
+    const args = buildClaudeArgs(task, ctx.config);
+    ctx.log('system',
+      `per-agent model=${task.model ?? 'cli-default'} source=${task.model_source ?? 'unknown'}`);
     const env = { ...ctx.config.claudeEnv };
     // 2026-11-18 user decision: full permissions for all agents (Claude
     // already runs --dangerously-skip-permissions). Same PATH note as dsh.

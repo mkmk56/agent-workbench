@@ -1,8 +1,9 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describeResolution, resolveDshCommand } from '../config.js';
-import { writeTaskMcpConfig } from '../mcp-config.js';
+import { taskConfigDir, writeTaskMcpConfig } from '../mcp-config.js';
+import { resolveAgentModel } from '../models.js';
 import { spawnProcess, appendPathOnce, terminateTree } from './process.js';
 
 const MAX_HISTORY_CHARS = 12000;
@@ -194,6 +195,32 @@ function stitchPrompt(history, prompt) {
   return lines.join('\n');
 }
 
+// Phase 2.6 (Q14=B): dsh has no `--model` flag. Its model comes from the
+// headless profile's `agent-default-model` entry, so the engine writes a
+// per-task patch overlay and passes it with --patch. The patch lives in the
+// task-scoped credential directory, which finish() already removes.
+export function dshModelPatchPath(config, taskId) {
+  return join(taskConfigDir(config, taskId), 'dsh-model.yml');
+}
+
+export function writeDshModelPatch(config, { taskId, provider, model }) {
+  if (!taskId) throw new Error('taskId is required for a dsh model patch');
+  if (!provider || !model) throw new Error('dsh model patch requires provider and model');
+  const path = dshModelPatchPath(config, taskId);
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  // JSON.stringify gives a valid YAML double-quoted scalar and keeps a model
+  // name from being interpreted as YAML syntax.
+  const body = [
+    '- id: agent-default-model',
+    '  config:',
+    `    provider: ${JSON.stringify(provider)}`,
+    `    model: ${JSON.stringify(model)}`,
+    ''
+  ].join('\n');
+  writeFileSync(path, body, { encoding: 'utf8', mode: 0o600 });
+  return path;
+}
+
 export const dshExecutor = {
   name: 'dsh',
   resumeSupported: false,
@@ -246,10 +273,38 @@ export const dshExecutor = {
     } catch (error) {
       ctx.log('system', `dsh mcp config unavailable: ${error.message}`);
     }
+    // Phase 2.6: make the member's model explicit for this launch. The patch
+    // overrides agent-default-model after the profile layer; no patch means the
+    // engine had no model to pass and the CLI profile default applies.
+    let modelPatch = null;
+    if (task.model) {
+      const modelInfo = resolveAgentModel(ctx.config, 'dsh');
+      if (modelInfo.provider) {
+        try {
+          modelPatch = writeDshModelPatch(ctx.config, {
+            taskId: task.id,
+            provider: modelInfo.provider,
+            model: task.model
+          });
+          ctx.log('system',
+            `dsh per-agent model provider=${modelInfo.provider} model=${task.model} patch=${modelPatch}`);
+        } catch (error) {
+          ctx.log('system', `dsh per-agent model patch unavailable: ${error.message}`);
+        }
+      } else {
+        ctx.log('system',
+          `dsh per-agent model ${task.model} has no provider; profile default applies`);
+      }
+    } else {
+      ctx.log('system', 'dsh per-agent model not configured; profile default applies');
+    }
+    const args = ['--profile', 'headless'];
+    if (modelPatch) args.push('--patch', modelPatch);
+    args.push(prompt);
     const child = spawnProcess({
       command: resolved.command,
       prefixArgs: resolved.prefixArgs,
-      args: ['--profile', 'headless', prompt],
+      args,
       env,
       cwd: task.cwd || ctx.config.root,
       onLine: (stream, line) => {

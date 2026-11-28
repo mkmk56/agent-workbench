@@ -92,7 +92,7 @@ const TASK_COLUMNS = [
   'id', 'session_id', 'agent', 'cwd', 'prompt', 'state', 'process_state', 'turn_state',
   'blocker', 'created_at', 'updated_at', 'last_activity_at', 'exit_code', 'pid',
   'tokens_json', 'files_modified_json', 'summary', 'timeout_ms', 'stale_after_ms',
-  'resume', 'model',
+  'resume', 'model', 'model_source',
   // Phase 2.2 / Q13 C: the conclusion card is tracked separately from the task
   // state so "the agent finished but its conclusion never reached the chat"
   // stays queryable instead of living only in a log line.
@@ -107,6 +107,7 @@ const RUN_COLUMNS = [
   'run_id', 'task_id', 'agent', 'attempt', 'state', 'parent_run_id', 'session_id',
   'cwd', 'workspace_mode', 'worktree_path', 'worktree_base_ref',
   'process_images_json',
+  'model', 'model_source', 'provider',
   'idempotency_key', 'stop_unverified', 'stop_reason',
   'lease_owner', 'lease_expires_at', 'heartbeat_at',
   'exit_code', 'result_json', 'error',
@@ -153,6 +154,7 @@ export class Store {
         stale_after_ms INTEGER,
         resume INTEGER DEFAULT 0,
         model TEXT,
+        model_source TEXT,
         -- Phase 2.2 / Q13 C: whether this task's conclusion card reached the
         -- chat. Null means the task has no conclusion to deliver yet.
         conclusion_state TEXT,
@@ -500,6 +502,11 @@ export class Store {
         -- E1: executable image names accepted for this Run's PID, persisted at
         -- launch so a restarted engine can reject a reused PID before killing.
         process_images_json TEXT,
+        -- Phase 2.6: the per-agent model this attempt was launched with and
+        -- where that value came from (engine config, task request, reported).
+        model TEXT,
+        model_source TEXT,
+        provider TEXT,
         idempotency_key TEXT NOT NULL UNIQUE,
         stop_unverified INTEGER NOT NULL DEFAULT 0,
         stop_reason TEXT,
@@ -998,6 +1005,19 @@ export class Store {
       + 'ALTER TABLE tasks DROP COLUMN conclusion_state;', () => {
         this._addColumnIfMissing('tasks', 'conclusion_state', 'TEXT');
         this._addColumnIfMissing('tasks', 'conclusion_error', 'TEXT');
+      });
+
+    // Phase 2.6 (Q14 B): per-agent model is recorded on both the Task and the
+    // Run, with its source. Additive columns; the inverse drops them.
+    this._migrate(13, 'phase2-per-agent-model',
+      'ALTER TABLE runs DROP COLUMN provider; '
+      + 'ALTER TABLE runs DROP COLUMN model_source; '
+      + 'ALTER TABLE runs DROP COLUMN model; '
+      + 'ALTER TABLE tasks DROP COLUMN model_source;', () => {
+        this._addColumnIfMissing('tasks', 'model_source', 'TEXT');
+        this._addColumnIfMissing('runs', 'model', 'TEXT');
+        this._addColumnIfMissing('runs', 'model_source', 'TEXT');
+        this._addColumnIfMissing('runs', 'provider', 'TEXT');
       });
   }
 

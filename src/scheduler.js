@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import crossSpawn from 'cross-spawn';
 import { BLOCKER, ORCH_STATE, PROCESS_STATE, TURN_STATE, deriveState } from './state.js';
 import { RUN_EVENT, RUN_STATE, isRunTerminal } from './runs.js';
+import { MODEL_SOURCE, normalizeModel, resolveAgentModel, resolveTaskModel } from './models.js';
 import {
   createTaskWorktree, detectRepoRoot, isUnderWorktreeRoot, removeTaskWorktree
 } from './worktree.js';
@@ -111,6 +112,10 @@ export class Scheduler {
     }
 
     const timeout = Math.max(1000, Number(timeoutMs) || this.config.taskTimeoutMs);
+    // Phase 2.6 (Q14=B): resolve the member's model here, once. The executor
+    // receives this exact value, and both the Task and the Run record it so a
+    // later config change cannot rewrite what actually ran.
+    const modelInfo = resolveTaskModel(this.config, agent, model);
     const task = {
       id,
       session_id: sessionIdFinal,
@@ -132,7 +137,8 @@ export class Scheduler {
       timeout_ms: timeout,
       stale_after_ms: this.config.staleAfterMs,
       resume: resume ? 1 : 0,
-      model: model || null
+      model: modelInfo.model,
+      model_source: modelInfo.source
     };
     let run;
     try {
@@ -147,7 +153,7 @@ export class Scheduler {
         task_id: id,
         agent,
         provider: this._providerFor(agent),
-        model: model || this._defaultModelFor(agent),
+        model: modelInfo.model,
         session_id: sessionIdFinal,
         usage_source: 'pending',
         created_at: now,
@@ -168,6 +174,9 @@ export class Scheduler {
         workspace_mode: workspace.mode,
         worktree_path: workspace.worktreePath ?? null,
         worktree_base_ref: workspace.baseRef ?? null,
+        model: modelInfo.model,
+        model_source: modelInfo.source,
+        provider: modelInfo.provider,
         idempotency_key: `task:${id}:attempt:${attempt}`,
         created_at: now,
         updated_at: now
@@ -176,7 +185,10 @@ export class Scheduler {
         kind: RUN_EVENT.CREATED,
         to: RUN_STATE.QUEUED,
         taskState: ORCH_STATE.PENDING,
-        detail: { workspace_mode: workspace.mode, cwd: dir }
+        detail: {
+          workspace_mode: workspace.mode, cwd: dir,
+          model: modelInfo.model, model_source: modelInfo.source, provider: modelInfo.provider
+        }
       });
     } catch (error) {
       if (workspace.mode === 'worktree') this._removeWorktreePath(workspace.worktreePath);
@@ -200,7 +212,8 @@ export class Scheduler {
     }
     this.store.appendLog(id, 'system',
       `queued agent=${agent} run=${run?.run_id ?? 'none'} workspace=${workspace.mode} `
-      + `cwd=${dir} thread=${threadId || id}${chatId ? ` chat=${chatId}` : ''}`);
+      + `cwd=${dir} model=${modelInfo.model ?? 'cli-default'} model_source=${modelInfo.source} `
+      + `thread=${threadId || id}${chatId ? ` chat=${chatId}` : ''}`);
     if (staleWorktreeCwd) {
       this.store.appendLog(id, 'system',
         `stale worktree cwd ${requestedCwd} no longer exists; reallocated workspace=${workspace.mode} `
@@ -218,7 +231,10 @@ export class Scheduler {
       status: ORCH_STATE.PENDING,
       run_id: run?.run_id ?? null,
       workspace: workspace.mode,
-      cwd: dir
+      cwd: dir,
+      model: modelInfo.model,
+      model_source: modelInfo.source,
+      provider: modelInfo.provider
     };
   }
 
@@ -287,9 +303,7 @@ export class Scheduler {
   }
 
   _defaultModelFor(agent) {
-    if (agent === 'claude') return this.config.claudeEnv?.ANTHROPIC_MODEL || null;
-    if (agent === 'dsh') return this.config.dshModel || null;
-    return null;
+    return resolveAgentModel(this.config, agent).model;
   }
 
   _limits() {
@@ -964,7 +978,11 @@ export class Scheduler {
     const wallMs = Math.max(0, Date.now() - (entry.startedAt || Date.now()));
     const latencyMs = Number.isFinite(metrics?.latency_ms) ? Number(metrics.latency_ms) : wallMs;
     const provider = metrics?.provider ?? this._providerFor(task.agent);
-    const model = metrics?.model ?? task.model ?? this._defaultModelFor(task.agent);
+    // The CLI's own result is authoritative: Claude reports the model it used
+    // and dsh's ledger names the model that answered. Keep the launch-time
+    // prediction only when no report exists.
+    const reportedModel = normalizeModel(metrics?.model);
+    const model = reportedModel ?? task.model ?? this._defaultModelFor(task.agent);
     const usageSource = metrics?.usage_source ?? (task.agent === 'dsh' ? 'unknown' : null);
     try {
       this.store.updateExecution(task.id, {
@@ -977,6 +995,19 @@ export class Scheduler {
         session_id: entry.sessionId,
         usage_source: usageSource
       });
+      if (reportedModel) {
+        this.store.updateTask(task.id, {
+          model: reportedModel,
+          model_source: MODEL_SOURCE.REPORTED
+        });
+        if (entry.runId) {
+          this.store.updateRun(entry.runId, {
+            model: reportedModel,
+            model_source: MODEL_SOURCE.REPORTED,
+            ...(metrics?.provider ? { provider: metrics.provider } : {})
+          });
+        }
+      }
       // dsh always records a call row: even without a usage ledger the request
       // happened, and 'unknown' is a fact, not a zero.
       if (metrics || task.agent === 'dsh') {
@@ -1269,6 +1300,11 @@ export class Scheduler {
       task_id: task.id,
       session_id: task.session_id,
       agent: task.agent,
+      // Phase 2.6: what ran and where that value came from. The Run is the
+      // authoritative record once launch has happened.
+      model: run?.model ?? task.model ?? execution?.model ?? null,
+      model_source: run?.model_source ?? task.model_source ?? null,
+      provider: run?.provider ?? execution?.provider ?? null,
       state,
       process_state: task.process_state,
       turn_state: task.turn_state,
@@ -1306,6 +1342,9 @@ export class Scheduler {
         attempt: run.attempt,
         workspace_mode: run.workspace_mode ?? null,
         worktree_path: run.worktree_path ?? null,
+        model: run.model ?? null,
+        model_source: run.model_source ?? null,
+        provider: run.provider ?? null,
         stop_unverified: Boolean(run.stop_unverified),
         lease_expires_at: run.lease_expires_at ?? null,
         started_at: run.started_at ?? null,
@@ -1850,6 +1889,8 @@ export class Scheduler {
           capabilities: ['print_stream_json', 'resume', 'multi_turn', 'bypass_permissions'],
           resume_supported: true,
           logged_in: claudeLoggedIn,
+          // Phase 2.6: the engine's per-agent model, not the CLI's global one.
+          ...resolveAgentModel(this.config, 'claude'),
           gateway: claudeGateway,
           notes: claudeGateway
             ? 'Uses ~/.claude/settings.json env (custom gateway); Anthropic login is not required.'
@@ -1861,6 +1902,7 @@ export class Scheduler {
           available: Boolean(dshVersion),
           capabilities: ['headless_oneshot'],
           resume_supported: false,
+          ...resolveAgentModel(this.config, 'dsh'),
           notes: 'Headless one-shot only; multi-turn is server-side history stitching.'
         }
       ]

@@ -60,6 +60,39 @@ function loadClaudeEnv() {
   return env;
 }
 
+// Phase 2.6 (Q14=B): dsh selects its model through the headless profile's
+// `agent-default-model` entry. Reading that value here is only a fallback for
+// an installation that has not set WORKBENCH_DSH_MODEL: the executor still
+// passes the resolved provider/model explicitly as a per-task --patch overlay,
+// so the Run never depends on the profile changing between launches.
+function loadDshProfileDefaults() {
+  const home = process.env.DSH_HOME ? resolve(process.env.DSH_HOME) : join(homedir(), '.dsh');
+  const profile = process.env.WORKBENCH_DSH_PROFILE || 'headless';
+  const path = join(home, 'profiles', profile, 'cordis.patch.yml');
+  try {
+    if (!existsSync(path)) return {};
+    let inBlock = false;
+    let provider = null;
+    let model = null;
+    for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+      if (/^\s*-\s*id:\s*agent-default-model\s*$/.test(line)) {
+        inBlock = true;
+        continue;
+      }
+      if (inBlock && /^\s*-\s*id:/.test(line)) break;
+      if (!inBlock) continue;
+      const providerMatch = /^\s*provider:\s*(.+?)\s*$/.exec(line);
+      const modelMatch = /^\s*model:\s*(.+?)\s*$/.exec(line);
+      const clean = (value) => value.replace(/^['"]|['"]$/g, '').trim() || null;
+      if (providerMatch) provider = clean(providerMatch[1]);
+      if (modelMatch) model = clean(modelMatch[1]);
+    }
+    return { provider, model };
+  } catch {
+    return {};
+  }
+}
+
 // On Windows the npm global prefix itself contains node_modules. On POSIX the
 // prefix is the parent of bin/ and packages live under <prefix>/lib/node_modules.
 const defaultNpmGlobal = process.platform === 'win32' ? 'D:\\workbuddy-tools\\node\\global' : null;
@@ -105,6 +138,15 @@ const bind = process.env.MCP_BIND || '127.0.0.1';
 // The engine and executors share a process namespace, so the internal MCP URL
 // can always use loopback even when the listener is wildcard-bound.
 const internalHost = ['0.0.0.0', '::', '[::]'].includes(bind) ? '127.0.0.1' : bind;
+
+// Phase 2.6 (Q14=B). The engine resolves one model per member and passes it to
+// the CLI explicitly (Claude: --model; dsh: per-task patch overlay). The source
+// is recorded on the task/Run so "which model ran" is auditable.
+const claudeEnv = loadClaudeEnv();
+const claudeModel = process.env.WORKBENCH_CLAUDE_MODEL || null;
+const dshProfileDefaults = loadDshProfileDefaults();
+const dshModel = process.env.WORKBENCH_DSH_MODEL || dshProfileDefaults.model || null;
+const dshProvider = process.env.WORKBENCH_DSH_PROVIDER || dshProfileDefaults.provider || 'deepseek';
 
 export const config = {
   root,
@@ -173,7 +215,25 @@ export const config = {
   claudeBin: process.env.WORKBENCH_CLAUDE_BIN || 'claude',
   dshBin: process.env.WORKBENCH_DSH_BIN || 'dsh',
   nodeBin: process.execPath,
-  claudeEnv: loadClaudeEnv(),
+  claudeEnv,
+  // Phase 2.6 per-agent model. `agentModels` is the canonical shape; the flat
+  // fields are kept for compatibility and are what resolveAgentModel falls
+  // back to when a caller supplies an older config object.
+  claudeModel,
+  agentModels: {
+    claude: {
+      provider: claudeEnv.ANTHROPIC_BASE_URL ? 'gateway' : 'anthropic',
+      model: claudeModel || claudeEnv.ANTHROPIC_MODEL || null,
+      source: claudeModel ? 'engine-config'
+        : (claudeEnv.ANTHROPIC_MODEL ? 'claude-settings' : 'cli-default')
+    },
+    dsh: {
+      provider: dshProvider,
+      model: dshModel,
+      source: process.env.WORKBENCH_DSH_MODEL ? 'engine-config'
+        : (dshProfileDefaults.model ? 'dsh-profile' : 'cli-default')
+    }
+  },
   mcpUrl: `http://${internalHost}:${port}/mcp`,
   claudeMcpConfigPath: resolve(dataDir, 'claude-mcp.json'),
   dshMcpConfigPath: resolve(dataDir, 'dsh-mcp.json'),
@@ -238,10 +298,11 @@ export const config = {
   wakeMentionUnreadMs: intEnv('WAKE_MENTION_UNREAD_MS', 10 * 60 * 1000),
   wakeSweepMs: intEnv('WAKE_SWEEP_MS', 60 * 1000),
   checkinDefaultMinutes: intEnv('CHECKIN_DEFAULT_MINUTES', 10),
-  // dsh's model is known only after its usage ledger is read; these let an
-  // installation state it up front without hard-coding a profile value.
-  dshProvider: process.env.WORKBENCH_DSH_PROVIDER || 'deepseek',
-  dshModel: process.env.WORKBENCH_DSH_MODEL || null,
+  // Phase 2.6: the dsh provider/model are engine configuration. When unset,
+  // the headless profile's agent-default-model is used as the fallback so an
+  // existing installation still gets an explicit, recorded per-Run value.
+  dshProvider,
+  dshModel,
   executorVision: {
     claude: boolEnv('WORKBENCH_CLAUDE_VISION', true),
     dsh: boolEnv('WORKBENCH_DSH_VISION', false)

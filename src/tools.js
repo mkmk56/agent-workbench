@@ -284,7 +284,7 @@ export function registerTools(server, {
       prompt: z.string().min(1).describe('Task text'),
       cwd: z.string().optional().describe('Working directory; defaults to the workbench directory'),
       session_id: z.string().optional().describe('Existing session to continue; omit to start a new one'),
-      model: z.string().optional().describe('Optional model passed to the executor'),
+      model: z.string().optional().describe('Optional model for this task; overrides the engine per-agent model'),
       max_turns: z.number().int().min(1).optional().describe('Accepted for compatibility; not enforced'),
       timeout_ms: z.number().int().min(1000).optional().describe('Optional per-task timeout')
     }
