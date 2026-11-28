@@ -169,3 +169,23 @@ dsh 未提交的 4 条 2.3 GUI 测试与 P0-1 环境项。复核后 worktree 已
 （dsh 的未提交工作）、`package.json`/lockfile、`engine.env`/token、app.asar。
 
 未 push；未重启引擎；未安装 app.asar。
+
+---
+
+## 7. 复派复核（2026-11-29，task `49f12f34-b16f-46c2-9ec7-ea0677f88b56`）
+
+Muse 以新 task id 复派同一张卡（原实施 task `7cf72934-…`）。复核时本地 HEAD 已前进到
+`9f18a90`（dsh 的 2.3 前端 + 2.6 E-1/E-2 提交叠在本卡 `5acdb48` 之上；复核期间 dsh 把
+`133f304` amend 成 `9f18a90`），因此按当前树重跑，确认本卡代码未被后续提交破坏：
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 本卡产品文件工作区差异 | `git diff -- src/... test/...` | 无（全部已提交） |
+| 后端 typecheck | `node scripts/check-syntax.mjs` | `checked 65 JavaScript files; 0 failure(s)` |
+| 2.5 新 suite | `node --test test/phase2-5-receipts.test.js` | **6 / 6 pass** |
+| 全树（TEMP/TMP 指向 repo 外） | `node --test "test/*.test.js"` | **271 / 270 / 1** |
+| 唯一失败 | `test/security-isolation.test.js:292` | 既有 P0-1 环境项（根目录 `workbench.env` 可读），非本卡回归 |
+
+271 = 原派发基线 261 + 本卡 6 + dsh 已提交的 2.3 GUI suite 4；失败项与复核前共享树记录
+完全一致（同一 P0-1 环境断言），无新增失败。系统 `TEMP` 已指向 repo 外，仅剩根目录
+`workbench.env` 这一环境文件触发 P0-1。代码与证据无需改动，本次仅追加本节复核记录。
