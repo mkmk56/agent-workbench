@@ -58,24 +58,25 @@
 ## 3. 回归验证（独立复跑）
 
 ```
+# 独立 checkout：git worktree @ 本卡提交（不含并行 2.6 在途文件）
 node scripts/check-syntax.mjs
-# checked 63 JavaScript files; 0 failure(s)
+# checked 62 JavaScript files; 0 failure(s)
 
 node --test test/phase2-message-semantics.test.js
 # tests 5 / pass 5 / fail 0
 
-node --test $(ls test/*.test.js | grep -v phase2-6-model)
-# tests 219 / pass 218 / fail 1   ← 唯一失败为既有 P0-1 环境项 security-isolation.test.js:285
-```
-
-说明：本工作区同时有 Phase 2.6（per-agent 模型）会话在跑，新增了 `src/models.js` + `test/phase2-6-model.test.js`（并行会话仍在追加用例）。含该文件的整套（提交时快照）：
-
-```
 npm test
-# tests 227 / pass 226 / fail 1  ← 仍是同一个 P0-1 环境项
+# tests 219 / pass 219 / fail 0
+
+# 共享工作区（含并行 2.6 文件，schema v13）
+node scripts/check-syntax.mjs
+# checked 63 JavaScript files; 0 failure(s)
+
+npm test
+# tests 227 / pass 226 / fail 1  ← 唯一失败为既有 P0-1 环境项 security-isolation.test.js:285
 ```
 
-P0-1 失败原因与 Phase 1 基线一致：Bash 工具把 `TEMP`/`TMP` 指到 `<repo>\.tmp-sandbox`，触发 `security-isolation.test.js:285` 的断言；非代码回归。基线 214/213/1 → 本轮 +5（本卡）+7（2.6 并行）后为 226/225/1，无新增失败。
+P0-1 是环境项而非代码回归：Bash 工具把 `TEMP`/`TMP` 设为 `<主工作区>\.tmp-sandbox`，与主工作区里 `repoRoot/.tmp-sandbox` 相同，触发 `security-isolation.test.js:285` 的 `assert.notEqual(tempDir, process.env.TEMP)`；独立 checkout 里 TEMP 指向另一个目录，同一份代码 219/219 全绿。基线 214/213/1（共享工作区口径）→ 本卡 +5 → 219/218/1；并行 2.6 追加 8 条用例后 227/226/1，无新增代码失败。
 
 ## 4. 并发工作区说明（重要）
 
