@@ -150,12 +150,14 @@ export function seedChat(store, { id = randomUUID(), name = 'test chat', epoch =
   return id;
 }
 
-export function makeServices(dir, { config: configOverrides = {}, scheduler = new StubScheduler() } = {}) {
+export function makeServices(dir, {
+  config: configOverrides = {}, scheduler = new StubScheduler(), ptyFallback = null
+} = {}) {
   const config = makeConfig(dir, configOverrides);
   const store = new Store(join(dir, 'workbench.db'), dir);
   const files = new FileService({ store, config });
   const agents = new AgentService({ store, config });
-  const messages = new MessageService({ store, scheduler, config, files, agents });
+  const messages = new MessageService({ store, scheduler, config, files, agents, ptyFallback });
   const chats = new ChatService({ store, messages, config });
   return { config, store, files, messages, chats, agents, scheduler };
 }

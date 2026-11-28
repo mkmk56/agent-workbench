@@ -1019,6 +1019,14 @@ export class Store {
         this._addColumnIfMissing('runs', 'model_source', 'TEXT');
         this._addColumnIfMissing('runs', 'provider', 'TEXT');
       });
+
+    // Phase 2.7 (Q18 B): a delivery records which path actually reached the
+    // agent — 'structured' (task prompt) or 'pty' (terminal fallback). Additive
+    // and nullable; the inverse drops the column.
+    this._migrate(14, 'phase2-delivery-mode',
+      'ALTER TABLE chat_deliveries DROP COLUMN delivery_mode;', () => {
+        this._addColumnIfMissing('chat_deliveries', 'delivery_mode', 'TEXT');
+      });
   }
 
   _migrate(version, name, inverse, fn) {
@@ -1818,8 +1826,8 @@ export class Store {
     this.db.prepare(
       `INSERT INTO chat_deliveries
          (message_id, agent, status, task_id, error, epoch, updated_at,
-          error_kind, next_attempt_at, dead_lettered_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          error_kind, next_attempt_at, dead_lettered_at, delivery_mode)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(message_id, agent) DO UPDATE SET
          status = excluded.status,
          task_id = excluded.task_id,
@@ -1828,7 +1836,8 @@ export class Store {
          updated_at = excluded.updated_at,
          error_kind = excluded.error_kind,
          next_attempt_at = excluded.next_attempt_at,
-         dead_lettered_at = excluded.dead_lettered_at`
+         dead_lettered_at = excluded.dead_lettered_at,
+         delivery_mode = excluded.delivery_mode`
     ).run(
       delivery.message_id,
       delivery.agent,
@@ -1839,7 +1848,8 @@ export class Store {
       delivery.updated_at ?? this._now(),
       delivery.error_kind ?? null,
       delivery.next_attempt_at ?? null,
-      delivery.dead_lettered_at ?? null
+      delivery.dead_lettered_at ?? null,
+      delivery.delivery_mode ?? null
     );
     if (status !== 'visible') {
       this.recordDeliveryAttempt({
@@ -1855,7 +1865,8 @@ export class Store {
 
   updateDelivery(messageId, agent, patch) {
     const allowed = [
-      'status', 'task_id', 'error', 'epoch', 'error_kind', 'next_attempt_at', 'dead_lettered_at'
+      'status', 'task_id', 'error', 'epoch', 'error_kind', 'next_attempt_at', 'dead_lettered_at',
+      'delivery_mode'
     ];
     const keys = Object.keys(patch).filter((key) => allowed.includes(key));
     if (keys.length === 0) return this.getDelivery(messageId, agent);
@@ -1870,6 +1881,7 @@ export class Store {
       || before.status !== after.status
       || (patch.error !== undefined && (before.error ?? null) !== (after.error ?? null))
       || (patch.error_kind !== undefined && (before.error_kind ?? null) !== (after.error_kind ?? null))
+      || (patch.delivery_mode !== undefined && (before.delivery_mode ?? null) !== (after.delivery_mode ?? null))
       || (patch.task_id !== undefined && (before.task_id ?? null) !== (after.task_id ?? null));
     if (changed) {
       this.recordDeliveryAttempt({

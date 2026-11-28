@@ -9,6 +9,7 @@ import { identifyToken, extractBearer } from './auth.js';
 import { Store } from './store.js';
 import { Scheduler } from './scheduler.js';
 import { MessageService } from './messages.js';
+import { PtyFallbackService } from './pty-fallback.js';
 import { ChatService } from './chats.js';
 import { AgentService } from './agents.js';
 import { CommunityService } from './community.js';
@@ -39,10 +40,15 @@ const agents = new AgentService({ store, config });
 // before MessageService so the message path can hold bound callbacks; the
 // reverse reference (messages for owner notifications) is set right after.
 const wake = new WakeService({ store, scheduler, config, agents });
+// Phase 2.7 (Q18=B): terminal fallback. Constructed once so a registered
+// terminal session survives across message deliveries; it is only consulted
+// after a structured delivery dead-letters and only when enabled.
+const ptyFallback = new PtyFallbackService({ config });
 const messages = new MessageService({
   store, scheduler, config, files, agents,
   onMention: (event) => wake.onMention(event),
-  onWakeEvent: (event) => wake.onWakeEvent(event)
+  onWakeEvent: (event) => wake.onWakeEvent(event),
+  ptyFallback
 });
 wake.messages = messages;
 const chats = new ChatService({ store, messages, config });
@@ -450,6 +456,7 @@ function shutdown(signal) {
   closing = true;
   console.log(`received ${signal}; shutting down`);
   try { wake.stop(); } catch { /* ignore */ }
+  try { ptyFallback.shutdown(); } catch { /* ignore */ }
   scheduler.shutdown();
   server.close(() => {
     store.close();

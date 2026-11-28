@@ -11,6 +11,7 @@ import {
   isThirdPartyAgentId
 } from './agents.js';
 import { auditEvent } from './audit.js';
+import { buildPtyDeliveryText } from './pty-fallback.js';
 
 export { estimateTokens, truncateSummary };
 
@@ -273,11 +274,15 @@ export function parseAgentReply(text) {
 }
 
 export class MessageService {
-  constructor({ store, scheduler, config, files = null, agents = null, onMention = null, onWakeEvent = null }) {
+  constructor({ store, scheduler, config, files = null, agents = null, onMention = null, onWakeEvent = null, ptyFallback = null }) {
     this.store = store;
     this.scheduler = scheduler;
     this.config = config;
     this.files = files;
+    // Phase 2.7 (Q18=B): optional terminal fallback. Null (the default in
+    // tests and in an engine without it configured) means the structured
+    // dead-letter is final.
+    this.ptyFallback = ptyFallback;
     // Optional AgentService. When present, messages written through the tool
     // layer use it for inbox bookkeeping; the direct service path rebuilds the
     // same rows through Store so unit tests do not need the full wiring.
@@ -375,6 +380,9 @@ export class MessageService {
       described.deliveries = this.store.listMessageDeliveries(row.id).map((delivery) => ({
         agent: delivery.agent,
         status: delivery.status,
+        // Phase 2.7: which path reached the agent — 'structured' (task prompt)
+        // or 'pty' (terminal fallback). Null while the delivery is unattempted.
+        mode: delivery.delivery_mode ?? null,
         task_id: delivery.task_id ?? null,
         epoch: Number(delivery.epoch ?? 0),
         error: delivery.error ?? null,
@@ -1388,6 +1396,53 @@ export class MessageService {
     return { status: 'dead_letter', attempt: attemptNumber, error_kind: errorKind, dead_lettered_at: deadLetteredAt };
   }
 
+  // Phase 2.7 (Q18=B): last-resort terminal delivery after the structured
+  // attempt dead-lettered. The attempt is synchronous because the delivery
+  // paths are; a terminal that is not ready right now is reported, not waited
+  // for, and the structured dead-letter stays the recorded state.
+  _tryPtyFallback(message, agent, structuredError, failure) {
+    if (!this.ptyFallback) return failure;
+    let result;
+    try {
+      result = this.ptyFallback.attempt({
+        agent,
+        text: buildPtyDeliveryText(message),
+        messageId: message.id
+      });
+    } catch (error) {
+      // The fallback must never turn a recorded dead-letter into a thrown
+      // send error.
+      this._log(message, 'system',
+        `message ${message.id} PTY fallback to ${agent} failed: ${error.message}; keeping the structured dead-letter`);
+      return failure;
+    }
+    if (result?.status !== 'delivered') {
+      const status = result?.status ?? 'error';
+      this._log(message, 'system',
+        `message ${message.id} PTY fallback to ${agent} not used (${status}`
+        + `${result?.reason ? `: ${result.reason}` : ''}); keeping the structured dead-letter`);
+      // Keep the dead-letter, but record that the fallback was tried so the
+      // state explains itself without reading the task log.
+      this.store.updateDelivery(message.id, agent, {
+        error: `${structuredError.message}; PTY fallback ${status}`
+      });
+      return failure;
+    }
+    this.store.updateDelivery(message.id, agent, {
+      status: 'delivered',
+      delivery_mode: 'pty',
+      error: null,
+      error_kind: null,
+      next_attempt_at: null,
+      dead_lettered_at: null
+    });
+    this._log(message, 'system',
+      `message ${message.id} delivered to ${agent} through the PTY fallback`
+      + ` (structured delivery failed: ${structuredError.message}); transport=${result.transport}`);
+    this._applyMessageStatus(message.id);
+    return { status: 'delivered', via: 'pty', transport: result.transport };
+  }
+
   attemptChatDelivery(messageId, agent) {
     const message = this.store.getMessage(messageId);
     if (!message) return { status: 'missing' };
@@ -1469,6 +1524,9 @@ export class MessageService {
       });
       this.store.updateDelivery(messageId, agent, {
         status: 'delivered', task_id: created.task_id, error: null, error_kind: null,
+        // Phase 2.7: the normal path is explicitly labelled so a later PTY
+        // delivery (or its absence) is distinguishable in one query.
+        delivery_mode: 'structured',
         next_attempt_at: null, dead_lettered_at: null
       });
       this.store.updateMessage(messageId, { delivery_task_id: created.task_id });
@@ -1506,7 +1564,14 @@ export class MessageService {
       this._applyMessageStatus(messageId);
       return { status: 'delivered', created };
     } catch (error) {
-      return this._failDelivery(message, agent, error);
+      const failure = this._failDelivery(message, agent, error);
+      // Phase 2.7 (Q18=B): the terminal fallback is consulted only after the
+      // structured path has dead-lettered (all retries used), so a healthy
+      // structured delivery can never be shadowed by the weaker path.
+      if (failure.status === 'dead_letter') {
+        return this._tryPtyFallback(message, agent, error, failure);
+      }
+      return failure;
     }
   }
 

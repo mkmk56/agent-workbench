@@ -119,6 +119,18 @@ function boolEnv(name, fallback = false) {
   return ['1', 'true', 'on', 'yes', 'enabled'].includes(String(raw).trim().toLowerCase());
 }
 
+// JSON-valued environment entry. The parse error deliberately omits the raw
+// value: config values can embed credentials and the message reaches logs.
+function jsonEnv(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(`${name} must be valid JSON`);
+  }
+}
+
 const port = intEnv('MCP_PORT', 8080);
 const dataDir = resolve(root, process.env.MCP_DATA_DIR || 'data');
 const executorWorkspace = resolve(root, process.env.WORKBENCH_WORKSPACE_DIR || 'workspace');
@@ -281,6 +293,19 @@ export const config = {
   // A queued delivery older than this is assumed to have lost its
   // task-finished hook and is replay-checked by the sweep.
   deliveryStaleQueuedMs: intEnv('DELIVERY_STALE_QUEUED_MS', 120_000),
+  // Phase 2.7 (Q18=B): terminal (PTY) delivery fallback. Off by default and
+  // only consulted after a structured delivery dead-letters. Commands are a
+  // JSON object, agent -> {"command": "...", "args": ["..."]} (a plain string
+  // is also accepted as a command with no args). Without a command no session
+  // is started and the fallback reports itself unavailable.
+  ptyFallbackEnabled: boolEnv('PTY_FALLBACK_ENABLED', false),
+  ptyFallbackCommands: jsonEnv('PTY_FALLBACK_COMMANDS', {}),
+  ptyFallbackMaxScreenChars: intEnv('PTY_FALLBACK_SCREEN_CHARS', 8_000),
+  // Optional regex-source arrays. Overriding these is the supported response
+  // to a CLI prompt change: an unrecognised prompt is "not ready" (fail
+  // closed), never a blind write.
+  ptyFallbackPromptPatterns: jsonEnv('PTY_FALLBACK_PROMPT_PATTERNS', null),
+  ptyFallbackBusyPatterns: jsonEnv('PTY_FALLBACK_BUSY_PATTERNS', null),
   // ---------------------------------------------------------------------
   // REA Phase 3: listener / check-in / wake
   // ---------------------------------------------------------------------
