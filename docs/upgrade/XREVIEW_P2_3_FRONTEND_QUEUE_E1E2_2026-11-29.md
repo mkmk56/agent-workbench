@@ -260,3 +260,21 @@ gui typecheck: exit 0
 gui new suite: tests 12 / pass 12 / fail 0
 gui full: test:layout 16/16; test:chat 197/197
 ```
+
+---
+
+## 8. 本会话独立复验（2026-11-29，task `82aebb32-e7c4-4e54-a3f2-1e9f13783c0d`）
+
+Muse 重新派发本卡后，本会话再次从零复跑，不采信上文与交付方数字：
+
+- 当前 HEAD `e104399` 只比 `9f18a90` 多本报告与 2.5 证据文档；`git diff 9f18a90 e104399 -- src gui/src gui/test test` 为空，被评审代码完全一致。
+- 后端 typecheck：`checked 65 JavaScript files; 0 failure(s)`。
+- 新后端 suite：**4 / 4 pass**。
+- 后端全套（`TEMP=TMP=TMPDIR=C:\Claude\aw-review-tmp`）：**271 tests / 270 pass / 1 fail**。唯一失败是既有 P0-1 `security-isolation.test.js:292`「the repository workbench.env is still readable」——仓库根存在未跟踪的 `workbench.env`（2026-11-18），属已知环境项，与 `9f18a90` 无关；**无新增失败**。
+- GUI typecheck：**exit 0**（renderer + electron 两份 tsconfig）。
+- GUI 新 suite：**12 / 12 pass**；GUI 全套：`test:layout` 16/16、`test:chat` **197 / 197**。
+- 并发事实复核：`9f18a90` 恰 **25** 个文件、父提交 `aa79913`、`5acdb48`（2.5）在祖先链、`src/scheduler.js` 恰 4 个 hunk、`git show --check` 无空白错误。
+- errata 复核仍成立：`deliverySummary`（`src/store.js:2989-3002`）按整个 chat 的 agent+status 聚合、无 epoch 作用域，且 held 行没有自动离开该状态的路径（errata #1）；`messageDeliveryStatus` 中任一 delivery 为 `failed`/`dead_letter` 会压过已 `delivered` 的收件人（errata #2）；`chatQueueNotice` 忽略 failed-only（errata #3）。
+- 另确认 dsh 执行器确实仅在 `modelInfo.provider` 存在时写 `--patch`，否则记 `has no provider; profile default applies`（`src/executors/dsh.js:282-296`），E-1 的“无 provider 不写 patch”在代码层成立。
+
+**结论不变：PASS，0 blocker；7 条非阻断 errata，其中 errata #1（held 横幅按 chat 历史全量计数）仍是最值得下一批处理的一项。**
