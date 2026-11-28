@@ -140,12 +140,13 @@ Q12 失败即停        held              receipt 保持 queued；消息级 stat
 
 ### 5.1 提交快照的独立复核（干净 worktree）
 
-为避免共享树里 dsh 的未提交 GUI/2.3 改动影响判断，用独立 worktree checkout 本卡提交
-`0e3c201`（`node_modules` 用 junction 指向主仓库，不入库）：
+为避免共享树里 dsh 的未提交 GUI/2.3 改动影响判断，用独立 worktree checkout 本卡最终代码
+提交 `5acdb48`（`0e3c201` 功能提交 + `96fd1da` 证据 + `5acdb48` 清理；`node_modules` 用
+junction 指向主仓库，不入库）：
 
 | 项 | 命令 | 结果 |
 |---|---|---|
-| 独立 checkout | `git worktree add C:\Claude\agent-workbench-rv-p25 0e3c201` | HEAD `0e3c201` |
+| 独立 checkout | `git worktree add C:\Claude\agent-workbench-rv-p25b 5acdb48` | HEAD `5acdb48` |
 | 后端 typecheck | `node scripts/check-syntax.mjs` | `checked 65 JavaScript files; 0 failure(s)` |
 | 2.5 新 suite | `node --test test/phase2-5-receipts.test.js` | **6 / 6 pass** |
 | 全树（TEMP/TMP 指向 repo 外） | `node --test "test/*.test.js"` | **267 / 267 / 0** |
