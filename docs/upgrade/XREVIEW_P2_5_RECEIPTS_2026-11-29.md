@@ -1,6 +1,8 @@
 # Phase 2 第三批（2.5 强语义回执 + 2.3/2.4 E-1/E-2）交叉评审报告
 
 > 派发：Muse 群聊 seq 183（2026-11-28 18:59Z），task `144261c1-1cdb-448c-b3a9-5be86d8f0ec3`
+> 复派复核：2026-11-29，task `5749f689-db7f-44f7-880a-ca005c5e15fd`（同一评审对象；首轮结论未送达群聊，
+> 本轮在新干净 worktree @`5acdb48` 重跑全部证据后结论不变，见 §11）
 > 评审对象：`0e3c201`（2.5 强语义回执后端 + E-1/E-2）+ `96fd1da` / `aa79913`（证据文档）
 > + `5acdb48`（fix：回执里程碑不写 delivery_attempts、E-1 注释）
 > 父提交：`bdc7c71`（Phase 2 第二批全部交叉评审 PASS）
@@ -273,6 +275,39 @@ send() 后: status=delivered  receipt=delivered  ack_source=executor
 4. `markReadReceiptsUpTo` 分页（E-6）。
 
 ---
+
+## 11. 复派复核记录（2026-11-29）
+
+首轮评审结论未能送达群聊（本会话无 `send_chat_message`），Muse 复派同一评审对象。本轮在**新的**
+干净 worktree（`C:\Claude\agent-workbench-rv-p25` @ `5acdb48`，`node_modules` junction，`TEMP/TMP`
+指向 repo 外）重跑全部证据，不引用首轮结论直接下判断：
+
+| 复跑项 | 结果 |
+|---|---|
+| `node scripts/check-syntax.mjs` | `checked 65 JavaScript files; 0 failure(s)` |
+| `node --test test/phase2-5-receipts.test.js` | 6/6 pass |
+| `node --test "test/*.test.js"`（干净 worktree） | 267/267/0 |
+| 共享树 HEAD `cf9c16e` 全量 | 271/270/1，唯一失败 `security-isolation.test.js` P0-1 环境项 |
+| `git diff --stat bdc7c71 0e3c201 -- gui src/config.js src/chats.js src/executors` | 空（dsh 的 GUI/2.3 未混入） |
+| `5acdb48` 的 `delivery_attempts` 判定 | 只保留 status/error/error_kind/delivery_mode/task_id；receipt 里程碑不再记为 attempt |
+| `_providerFor('dsh')` @`5acdb48` | 仍是 `this.config.dshProvider || 'deepseek'`（2.6 E-1 修复确不在本评审对象内） |
+
+**E-1 / E-2 用独立探针重新复现**（临时脚本在 repo 外，未入库）：
+
+```
+E-1 读一条仍 queued 的投递：
+ before read : status=queued receipt=queued task_id=null createTaskCalls=0
+ after read  : status=delivered receipt=read ack_source=read-tool task_id=null
+ after flush : status=delivered task_id=null createTaskCalls=0 due=0   ← 派发丢失
+E-2 executor.start() 同步抛错：
+ task=FAILED/blocker=tooling
+ delivery=dispatched/queued acked=false error_kind=null
+ due=0  messageStatus=queued                                          ← 永久卡在 dispatched
+```
+
+结论与首轮一致：**PASS，0 blocker，2 条高优先 errata（E-1、E-2）必须下一批修。**
+另核对证据文档 §0“ACK 前失败/取消不会永远停在 dispatched”的表述在 E-2 路径上**过于绝对**，
+建议随 E-2 修复一并修正文案。
 
 ## 10. 声明
 
