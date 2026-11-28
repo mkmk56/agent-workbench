@@ -29,7 +29,8 @@
   - 两者都不命中 → `unknown`。
 - `PtyScreen`：有界环形缓冲（默认 8000 字符），入缓冲时即去 ANSI。
 - `PtySession`：包装 transport，`status()` 的优先级是 **hook（`'ready'|'busy'`）> 屏幕文本**；hook 抛错/返回 null 时回落到屏幕。
-- `openPtyTransport(spec)`：优先可选 `node-pty`（`createRequire` 动态探测，缺依赖不是加载错误），否则退化为 `cross-spawn` 管道子进程；两者都返回统一句柄 `{name,pid,write,onData,alive,kill}`。子进程环境走 `buildExecutorEnv()` 白名单，不继承引擎密钥。
+- `openPtyTransport(spec)`：优先可选 `node-pty`（`createRequire` 动态探测，缺依赖不是加载错误），否则退化为 `cross-spawn` 管道子进程；两者都返回统一句柄 `{name,pid,write,onData,alive,kill,error,exited}`。子进程环境走 `buildExecutorEnv()` 白名单，不继承引擎密钥。
+  - **启动失败不崩引擎（追加硬化）**：命令被改名/删除时 `cross-spawn` 会在子进程上异步发 `'error'`；不监听就是 uncaught exception，会带走整个引擎进程（实测 Node 直接退出）。现在 `openPtyTransport` 消费该事件并记录 `spawnError`，`alive()` 返回 false，`write()` 抛可捕获错误；node-pty 句柄也改为用 `onExit` 跟踪存活，死会话不再被复用、陈旧 prompt 不会被当成就绪。
 - `PtyFallbackService`：
   - `enabled()`（默认 false）；
   - `commandFor(agent)`：支持 `{"command":"...","args":[...]}` 或纯字符串；
@@ -55,7 +56,9 @@
 
 ## 3. 测试与回归
 
-命令与结果（本机，2026-11-29，最终代码）：
+命令与结果（本机，2026-11-29）：
+
+本卡提交（257c511）时：
 
 ```
 node scripts/check-syntax.mjs
@@ -71,7 +74,22 @@ npm test
 → 新增 23 条全部通过，无新增失败
 ```
 
-新套件 `test/phase2-7-pty.test.js` 覆盖（23 条）：
+追加硬化后（2026-11-29，HEAD d4ca09a 已并入 2.3/2.4，schema v15）：
+
+```
+node scripts/check-syntax.mjs
+→ checked 64 JavaScript files; 0 failure(s)
+
+node --test test/phase2-7-pty.test.js
+→ tests 26 / pass 26 / fail 0
+
+npm test
+→ tests 261 / pass 260 / fail 1
+→ 唯一失败仍是 test/security-isolation.test.js:285（既有 P0-1 环境项）
+→ 2.7 的 26 条全部通过；2.3/2.4 的 8 条亦通过，无新增失败
+```
+
+新套件 `test/phase2-7-pty.test.js` 覆盖（26 条）：
 
 1. 分类器：末尾 prompt → ready；`$` 与 PowerShell prompt；装饰型 shell prompt 保持 unknown（fail-closed）。
 2. 分类器：busy 标记压过旧 prompt（`esc to interrupt`、braille spinner）。
@@ -89,14 +107,17 @@ npm test
 14. 集成：transient 失败 → `retry`，PTY 不被调用（先重试结构化）。
 15. 集成：有活动任务 → `queued`，PTY 不被调用。
 16. 集成：终端不可用 → dead-letter 保留，error 同时含结构化原因与 `PTY fallback unavailable`。
-17. schema：`schemaVersion()==14` 且 `chat_deliveries` 有 `delivery_mode` 列。
+17. schema：`schemaVersion()>=14` 且 `chat_deliveries` 有 `delivery_mode` 列（2.3/2.4 并入 v15 后断言仍成立）。
+18. transport：node-pty 句柄在 `onExit` 后 `alive()=false`（死会话不再复用）。
+19. transport：命令不存在时 spawn `'error'` 被消费，引擎不崩，`alive()=false`、`error()` 可读。
+20. service：命令起不来时 fail-closed（`not_ready`），引擎存活。
 
 ---
 
 ## 4. 已知限制（均已核对，不阻断本卡验收）
 
 1. **默认关闭。** `PTY_FALLBACK_ENABLED` 默认 false、`PTY_FALLBACK_COMMANDS` 默认空：不配置时行为与 2.7 之前完全一致，fallback 报 `unavailable`/`disabled`，不会改变任何现有投递。
-2. **node-pty 不是本仓库依赖。** 按任务约束「不安装」，本机无 `node-pty`，实际走 **pipe transport**：对按行读 stdin 的 CLI 可用，对全屏 TUI 不可用。代码对 `node-pty` 做了可选探测，后续安装即可自动升级，不需要改代码。
+2. **node-pty 不是本仓库依赖。** 按任务约束「不安装」，本机无 `node-pty`，实际走 **pipe transport**：对按行读 stdin 的 CLI 可用，对全屏 TUI 不可用。代码对 `node-pty` 做了可选探测，后续安装即可自动升级，不需要改代码；node-pty 句柄有 `onExit` 跟踪，命令缺失/改名只会 fail-closed，不会抛未捕获异常。
 3. **同步就绪判定。** `attemptChatDelivery` 是同步路径，因此终端当前不 ready（busy/unknown）就拒绝本次兜底并保留 dead-letter，不排队等待；这是有意的 fail-closed，避免在错误屏幕状态盲写。
 4. **PTY 投递不建 task、不推进收件游标。** 兜底文本自带 chat/message/seq 与回复指引；消息状态可查，但没有结构化子任务可用于 reply 回填，需要 agent 自行经 MCP 回复。
 5. **GUI 未改。** `deliveries[].mode` 已在 API 暴露，前端展示留待前端卡。

@@ -150,11 +150,46 @@ export function loadNodePty() {
   return nodePtyCache;
 }
 
+// Wrap a node-pty terminal in the uniform handle. `onExit` is what makes
+// alive() honest: without it a dead CLI would be reused forever and a stale
+// prompt could be mistaken for a live one.
+export function nodePtyHandle(term) {
+  let exited = false;
+  let settleExit = () => {};
+  const exitedPromise = new Promise((resolve) => { settleExit = resolve; });
+  try {
+    term.onExit?.(() => {
+      exited = true;
+      settleExit();
+    });
+  } catch {
+    // A binding without onExit degrades to "assume alive", same as before.
+  }
+  return {
+    name: 'node-pty',
+    pid: term.pid,
+    write: (text) => term.write(text),
+    onData: (callback) => term.onData(callback),
+    alive: () => !exited,
+    kill: () => { try { term.kill(); } catch { /* already gone */ } },
+    error: () => null,
+    exited: exitedPromise
+  };
+}
+
 /**
  * Open a terminal transport for one agent.
  *
  * Returns a small, uniform handle:
- *   { name, pid, write(text), onData(cb), alive(), kill() }
+ *   { name, pid, write(text), onData(cb), alive(), kill(), error(), exited }
+ *
+ * `error()` is null until the transport dies; `exited` settles on exit or on a
+ * spawn failure, so callers (and tests) can observe a dead transport.
+ *
+ * A command that cannot start is a normal outcome, not a process-level crash:
+ * the child's 'error' event is consumed here. An unhandled 'error' would throw
+ * inside the engine and take the whole workbench down, which is exactly the
+ * CLI-rename/misconfiguration case this fallback has to survive.
  *
  * @param {{command: string, args?: string[], cwd?: string, env?: object,
  *          cols?: number, rows?: number}} spec
@@ -171,14 +206,7 @@ export function openPtyTransport(spec) {
     const term = nodePty.spawn(command, args, {
       name: 'xterm-color', cols, rows, cwd, env: childEnv
     });
-    return {
-      name: 'node-pty',
-      pid: term.pid,
-      write: (text) => term.write(text),
-      onData: (callback) => term.onData(callback),
-      alive: () => true,
-      kill: () => { try { term.kill(); } catch { /* already gone */ } }
-    };
+    return nodePtyHandle(term);
   }
 
   const child = crossSpawn(command, args, {
@@ -187,10 +215,24 @@ export function openPtyTransport(spec) {
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe']
   });
+  let spawnError = null;
+  const exited = new Promise((resolve) => {
+    child.once('error', (error) => {
+      spawnError = error;
+      resolve();
+    });
+    child.once('exit', () => resolve());
+  });
+  // A stream error after the CLI exits is expected (EPIPE); without a listener
+  // it becomes an uncaught exception.
+  child.stdin?.on('error', () => {});
+  child.stdout?.on('error', () => {});
+  child.stderr?.on('error', () => {});
   return {
     name: 'pipe',
     pid: child.pid,
     write: (text) => {
+      if (spawnError) throw new Error(`terminal command failed: ${spawnError.message}`);
       if (!child.stdin || child.stdin.destroyed) throw new Error('terminal stdin is closed');
       child.stdin.write(text);
     },
@@ -198,8 +240,10 @@ export function openPtyTransport(spec) {
       child.stdout?.on('data', callback);
       child.stderr?.on('data', callback);
     },
-    alive: () => child.exitCode === null && child.signalCode === null,
-    kill: () => { try { child.kill(); } catch { /* already gone */ } }
+    alive: () => !spawnError && child.exitCode === null && child.signalCode === null,
+    kill: () => { try { child.kill(); } catch { /* already gone */ } },
+    error: () => spawnError?.message ?? null,
+    exited
   };
 }
 

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  PtyFallbackService, PtyScreen, PtySession, buildPtyDeliveryText, classifyTerminalScreen
+  PtyFallbackService, PtyScreen, PtySession, buildPtyDeliveryText, classifyTerminalScreen,
+  nodePtyHandle, openPtyTransport
 } from '../src/pty-fallback.js';
 import {
   authMuse, makeServices, seedChat, seedTask, tempDir, StubScheduler
@@ -126,6 +127,57 @@ test('session: a broken or neutral hook falls back to the screen', () => {
   const neutral = readyService({ hookState: () => null });
   assert.equal(neutral.session.status().state, 'ready');
   assert.equal(neutral.session.status().source, 'screen');
+});
+
+// ----------------------------------------------------------------- transport
+
+test('transport: a node-pty handle stops being alive after the terminal exits', () => {
+  let onExit = null;
+  const term = {
+    pid: 99,
+    write() {},
+    onData() {},
+    kill() {},
+    onExit(callback) { onExit = callback; }
+  };
+  const handle = nodePtyHandle(term);
+  assert.equal(handle.alive(), true);
+  onExit({ exitCode: 0 });
+  assert.equal(handle.alive(), false);
+});
+
+test('transport: a command that cannot start dies cleanly instead of crashing', async () => {
+  // A renamed or removed CLI is the realistic CLI-upgrade failure. The spawn
+  // 'error' must be consumed here; an unhandled one would throw inside the
+  // engine process and take the workbench down with it.
+  const transport = openPtyTransport({ command: 'definitely-not-a-real-cli-xyz' });
+  assert.equal(transport.name, 'pipe');
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('transport did not settle')), 5000);
+    transport.exited.then(() => { clearTimeout(timer); resolve(); });
+  });
+  assert.equal(transport.alive(), false);
+  assert.match(transport.error(), /ENOENT|not found/i);
+});
+
+test('service: a terminal command that cannot start fails closed, not fatally', async () => {
+  const service = new PtyFallbackService({
+    config: {
+      ptyFallbackEnabled: true,
+      ptyFallbackCommands: { claude: { command: 'definitely-not-a-real-cli-xyz' } }
+    }
+  });
+  // The fresh session has no screen yet, so the attempt is refused. The spawn
+  // failure arrives asynchronously; consuming it is what keeps the engine alive.
+  assert.equal(service.attempt({ agent: 'claude', text: 'hello' }).status, 'not_ready');
+  const session = service.getSession('claude');
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('transport did not settle')), 5000);
+    session.transport.exited.then(() => { clearTimeout(timer); resolve(); });
+  });
+  assert.equal(session.alive(), false);
+  assert.equal(service.attempt({ agent: 'claude', text: 'hello' }).status, 'not_ready');
+  service.shutdown();
 });
 
 // ------------------------------------------------------------------- service
