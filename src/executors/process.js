@@ -117,7 +117,11 @@ export function spawnProcess({ command, prefixArgs = [], args, cwd, env, onLine,
     onExit(info);
   };
 
-  child.on('exit', (code, signal) => finish({ code, signal, pid: child.pid }));
+  // 'exit' can fire before the pipe buffers are drained on Windows, which
+  // truncates the result block and turns a completed run into no_result.
+  // 'close' fires only after stdout/stderr are closed, so every line reaches
+  // onLine before onExit settles the Run.
+  child.on('close', (code, signal) => finish({ code, signal, pid: child.pid }));
   child.on('error', (error) => finish({ code: null, signal: null, pid: child.pid, error }));
 
   return child;
