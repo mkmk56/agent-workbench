@@ -48,7 +48,7 @@ test('user message bumps epoch, keeps full body and truncated preview', () => {
 
 test('visibility and action are separate: only act_recipients start sub-tasks', () => {
   const dir = tempDir();
-  const { store, scheduler, chats } = build(dir, { agentAutoDeliver: true });
+  const { store, scheduler, chats, messages } = build(dir, { agentAutoDeliver: true });
   try {
     const chatId = seedChat(store);
     const visible = chats.send({
@@ -67,8 +67,15 @@ test('visibility and action are separate: only act_recipients start sub-tasks', 
     assert.equal(scheduler.created[0].agent, 'claude');
     assert.equal(scheduler.created[0].chatId, chatId);
     const actedDeliveries = store.listMessageDeliveries(acted.message_id);
-    assert.equal(actedDeliveries.find((d) => d.agent === 'claude').status, 'delivered');
+    // Phase 2.5 (Q15=B): creating the task is not delivery. The row is
+    // `dispatched`/receipt queued until the receiving executor ACKs.
+    assert.equal(actedDeliveries.find((d) => d.agent === 'claude').status, 'dispatched');
+    assert.equal(actedDeliveries.find((d) => d.agent === 'claude').receipt_state, 'queued');
     assert.equal(actedDeliveries.find((d) => d.agent === 'user').status, 'visible');
+    messages.onTaskStarted('task-1', { source: 'executor' });
+    assert.equal(store.getDelivery(acted.message_id, 'claude').status, 'delivered');
+    assert.equal(store.getDelivery(acted.message_id, 'claude').receipt_state, 'delivered');
+    assert.ok(store.getDelivery(acted.message_id, 'claude').acked_at);
   } finally {
     store.close();
     rmSync(dir, { recursive: true, force: true });

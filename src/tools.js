@@ -653,8 +653,11 @@ export function registerTools(server, {
     description: 'Post a message into a group chat. Every message is visible to all participants; only '
       + 'act_recipients start sub-tasks. The sender is derived from the bearer token: human/master may post only '
       + 'as user; the muse token only as muse (and must send client_msg_id); an executor may only post as itself '
-      + 'with its own task_id. Only the muse token may set act_recipients. A user message increments the chat '
-      + 'epoch; a dispatch carrying a stale epoch is rejected. files must be file_id values. '
+      + 'with its own task_id. Only the muse token may set act_recipients. A PUBLIC user message increments the '
+      + 'chat epoch; a private message is a side channel and never bumps the epoch; a dispatch carrying a stale '
+      + 'epoch is rejected. files must be file_id values. Delivery receipts are strong: `queued` means no '
+      + 'receiver confirmation yet, `delivered` requires the receiving executor to ACK the handoff, and '
+      + '`read`/`replied` are separate later milestones — a created task is not delivery. '
       + 'A 409 new_messages error means the sending agent has unread messages in that chat: pull them with '
       + 'list_chat_messages or chat_get_context first, then retry the send (only the chat owner may pass ignore_new).',
     inputSchema: {
@@ -693,15 +696,21 @@ export function registerTools(server, {
 
   register('chat_status', {
     description: 'Live status of a group chat: epoch, needs_muse, participants with read/delivery state, '
-      + 'per-participant status and the chat\'s sub-tasks. Terminal agent status collapses to idle after the '
-      + 'configured TTL.',
+      + 'per-participant status and the chat\'s sub-tasks. `receipts` counts each agent\'s deliveries by '
+      + 'strong receipt state: queued (no receiver confirmation yet), delivered (executor ACKed the handoff), '
+      + 'read (the agent pulled it), replied (the agent answered). Terminal agent status collapses to idle '
+      + 'after the configured TTL.',
     inputSchema: {
       chat_id: z.string().min(1).describe('Chat id')
     }
   }, async ({ chat_id }) => {
     try {
       requireChatAccess(chat_id, 'chat_status');
-      return asText(chats.status(chat_id));
+      const status = chats.status(chat_id);
+      // Phase 2.5: the four-state view. `deliveries` stays the transport view
+      // for older clients; `receipts` is the strong-semantics view.
+      status.receipts = messages.receiptSummary(chat_id);
+      return asText(status);
     } catch (error) {
       return asError(error.message);
     }
@@ -709,8 +718,10 @@ export function registerTools(server, {
 
   register('list_chat_messages', {
     description: 'List one group chat\'s message stream, oldest first. Returns full body plus the summary preview, '
-      + 'seq, epoch, mentions and file_id attachments. `before` pages backwards by message id; `after_seq` polls '
-      + 'incrementally. Agent tokens may only read chats they participate in.',
+      + 'seq, epoch, mentions, file_id attachments and the strong receipt view: per message `receipt_state` '
+      + '(queued/delivered/read/replied) and per-recipient `receipts` with acked_at/read_at/replied_at. '
+      + '`before` pages backwards by message id; `after_seq` polls incrementally. Agent tokens may only read '
+      + 'chats they participate in.',
     inputSchema: {
       chat_id: z.string().min(1).describe('Chat id'),
       limit: z.number().int().min(1).max(500).optional().describe('Page size; default 50'),
@@ -721,6 +732,13 @@ export function registerTools(server, {
     try {
       requireChatAccess(chat_id, 'list_chat_messages');
       const page = chats.listMessages({ chat_id, limit, before, after_seq });
+      // Phase 2.5 (Q15=B): every row carries the strong receipt view. The
+      // transport `status` stays for compatibility; `receipt_state` is the
+      // queued/delivered/read/replied milestone and `receipts` is per-recipient.
+      for (const row of page.messages) {
+        row.receipt_state = messages.aggregateMessageReceipt(row.message_id);
+        row.receipts = messages.receiptsForMessage(row.message_id);
+      }
       // Pull-to-read, but only across a contiguous page (R5): if the page
       // starts above the reader's cursor+1, the messages in between were not
       // shown and the cursor must not skip them. markRead only moves forward,
@@ -741,6 +759,15 @@ export function registerTools(server, {
           if (target !== null) {
             agentService.markRead({ chatId: chat_id, agentId, upToSeq: target });
           }
+          // The receipt follows exactly what this call returned, not the
+          // cursor target: the cursor may already be at max because the
+          // dispatch path injected the message, while the agent is only now
+          // pulling it through an explicit read surface.
+          messages.markReadReceiptsForMessages({
+            chatId: chat_id,
+            agent: auth.participant,
+            messageIds: page.messages.map((message) => message.message_id)
+          });
         } catch { /* read-state maintenance never fails the page */ }
       }
       return asText(page);
@@ -796,6 +823,15 @@ export function registerTools(server, {
         agentId: agentIdForParticipant(participant),
         upToSeq: targetSeq
       });
+      // Phase 2.5: an explicit mark-read is a receiver confirmation, so it
+      // advances the receipts of every delivery at or below the new cursor.
+      try {
+        messages.markReadReceiptsUpTo({
+          chatId: chat_id,
+          agent: participant,
+          upToSeq: targetSeq
+        });
+      } catch { /* receipt bookkeeping never fails the cursor update */ }
       // `unread` keeps its pre-Phase-2 meaning for this tool: every message
       // after the cursor, including the caller's own. The per-category inbox
       // counters below are the protocol view and exclude the caller's own
@@ -867,6 +903,11 @@ export function registerTools(server, {
         tokenBudget: max_tokens,
         includeFiles: include_files !== false
       });
+      // Phase 2.5: expose the receipt state of the messages actually injected.
+      for (const message of context.messages) {
+        message.receipt_state = messages.aggregateMessageReceipt(message.message_id);
+        message.receipts = messages.receiptsForMessage(message.message_id);
+      }
       // The context IS the pull, but it only marks read what it actually
       // injected (R5). A truncated window leaves the older gap unread and the
       // 409 gate armed; the response says so via `truncated`/`dropped_older`.
@@ -882,6 +923,11 @@ export function registerTools(server, {
           if (target !== null) {
             agentService.markRead({ chatId: chat_id, agentId, upToSeq: target });
           }
+          messages.markReadReceiptsForMessages({
+            chatId: chat_id,
+            agent: auth.participant,
+            messageIds: context.messages.map((message) => message.message_id)
+          });
         } catch { /* context retrieval never fails on read-state maintenance */ }
       }
       return asText(context);

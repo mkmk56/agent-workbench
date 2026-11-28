@@ -240,10 +240,20 @@ IPC 白名单（Muse 负责桥）：`listChats` / `createChat` / `renameChat` /
 
 消息渲染映射：
 - `from`: `user` 右置；`muse` / `claude` / `dsh` 左置，各用 `sidebar/` 已有头像。
-- `status`：`queued`（已排队待投递）、`delivered`（子任务已启动）、`answered`、
-  `held`（该子任务线程达上限）、`failed`（投递失败，展示原因入口）。
-  P1-2 起消息状态由 `chat_deliveries` 聚合：任一投递成功 → `delivered`；只剩
-  `pending|queued|retry` → `queued`；全部失败（`dead_letter`）→ `failed`。
+- `status`（传输状态，保留给旧客户端）：`queued`（已排队待投递）、`dispatched`
+  （子任务已创建、尚未收到接收方确认）、`delivered`、`answered`、`held`
+  （该子任务线程达上限或 Q12 失败即停）、`failed`（投递失败，展示原因入口）。
+- **强回执语义（Phase 2.5 / Q15=B）**：每条投递另有 `receipt_state`，四态分开：
+  - `queued`：尚未收到接收方确认。**创建子任务不是送达**，条目停在 `dispatched`。
+  - `delivered`：接收方执行器已确认接手。调度器只有在 `executor.start()` 返回存活
+    进程后才写 `acked_at/ack_source`；PTY 兜底写入成功记为传输层 ACK。
+  - `read`：接收方通过 `list_chat_messages` / `chat_get_context` / `chat_mark_read`
+    实际拉取到该消息。
+  - `replied`：接收方已回复（`reply_to` 或任务结论）。
+  `list_chat_messages` 的每行带 `receipt_state` 与按接收方的 `receipts`；
+  `chat_status.receipts` 按 agent 汇总四态。失败/暂停仍显示 `failed`/`held`，
+  不会被伪装成四态之一。消息级 `status` 由 `chat_deliveries` 聚合；只剩
+  `pending|queued|retry|dispatched` 时为 `queued`，不会提前显示 `delivered`。
   单条投递的瞬时失败不会再把整条消息改写成 `failed`。
 - 结论卡片用 `files` / `question` / `task_id`；`task_id` 点击进旧任务详情
   （调试路由 `#/tasks/:id`），即方案里的“查看执行记录”。

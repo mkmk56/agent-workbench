@@ -12,6 +12,7 @@ import {
 } from './agents.js';
 import { auditEvent } from './audit.js';
 import { buildPtyDeliveryText } from './pty-fallback.js';
+import { aggregateReceiptState, deriveReceiptState } from './receipts.js';
 
 export { estimateTokens, truncateSummary };
 
@@ -381,9 +382,19 @@ export class MessageService {
       waiting_for_user: thread?.state === 'WAITING_USER'
     };
     if (deliveries && row.chat_id) {
-      described.deliveries = this.store.listMessageDeliveries(row.id).map((delivery) => ({
+      const rows = this.store.listMessageDeliveries(row.id);
+      described.deliveries = rows.map((delivery) => ({
         agent: delivery.agent,
+        // Transport state (pending/queued/retry/dispatched/delivered/...).
         status: delivery.status,
+        // Phase 2.5 (Q15=B): the public receipt. `delivered` here means the
+        // receiving executor (or PTY transport) acknowledged the handoff; a
+        // created task that has not started yet stays `queued`.
+        receipt_state: deriveReceiptState(delivery),
+        acked_at: delivery.acked_at ?? null,
+        ack_source: delivery.ack_source ?? null,
+        read_at: delivery.read_at ?? null,
+        replied_at: delivery.replied_at ?? null,
         // Phase 2.7: which path reached the agent — 'structured' (task prompt)
         // or 'pty' (terminal fallback). Null while the delivery is unattempted.
         mode: delivery.delivery_mode ?? null,
@@ -393,6 +404,11 @@ export class MessageService {
         updated_at: delivery.updated_at,
         ...this.store.deliveryAttemptSummary(row.id, delivery.agent)
       }));
+      described.receipt_state = aggregateReceiptState(rows);
+    } else if (row.chat_id) {
+      described.receipt_state = aggregateReceiptState(this.store.listMessageDeliveries(row.id));
+    } else {
+      described.receipt_state = row.status;
     }
     return described;
   }
@@ -830,9 +846,12 @@ export class MessageService {
           `epoch mismatch: chat ${chatId} is at epoch ${epoch}, dispatch carried epoch ${input.epoch}`
         );
       }
-      if (from === 'user') {
-        // The actual UPDATE happens inside the message transaction; compute
-        // the target epoch now so the delivery rows carry it too.
+      if (from === 'user' && visibility !== 'private') {
+        // E-1: only a PUBLIC user turn starts a new epoch. A private message is
+        // a side channel; advancing the epoch would make queued public
+        // dispatches fail the epoch gate and be permanently skipped. The
+        // actual UPDATE happens inside the message transaction; compute the
+        // target epoch now so the delivery rows carry it too.
         epoch += 1;
         bumpEpoch = true;
       } else if (isAgentParticipant(from) && visibility !== 'private') {
@@ -1046,7 +1065,11 @@ export class MessageService {
         this.attemptDelivery(id);
       }
     }
-    if (reply && !atLimit) this.store.updateMessage(reply.id, { status: 'answered' });
+    if (reply && !atLimit) {
+      this.store.updateMessage(reply.id, { status: 'answered' });
+      // Phase 2.5: an agent reply is the strongest receipt event.
+      if (isAgentParticipant(from)) this.markDeliveryReplied(reply.id, from);
+    }
 
     return this.describeMessage(this.store.getMessage(id), { deliveries: true });
   }
@@ -1393,7 +1416,10 @@ export class MessageService {
     if (deliveries.length === 0) return 'stored';
     const statuses = deliveries.map((delivery) => delivery.status);
     if (statuses.includes('delivered')) return 'delivered';
-    if (statuses.includes('queued') || statuses.includes('pending') || statuses.includes('retry')) {
+    // Phase 2.5: `dispatched` means a task exists but the receiver has not
+    // acknowledged the handoff, so the message is still queued, not delivered.
+    if (statuses.includes('queued') || statuses.includes('pending')
+      || statuses.includes('retry') || statuses.includes('dispatched')) {
       return 'queued';
     }
     if (statuses.includes('dead_letter') || statuses.includes('failed')) return 'failed';
@@ -1410,6 +1436,184 @@ export class MessageService {
       this.store.updateMessage(messageId, { status: next });
     }
     return next;
+  }
+
+  // ------------------------------------------------- Phase 2.5 receipts (Q15=B)
+  //
+  // The scheduler calls onTaskStarted() only after executor.start() returned a
+  // live process: that is the protocol-level receiver ACK. A task row, a
+  // pending queue entry or an allocated worktree is NOT an ACK. Until this
+  // event a structured delivery stays `dispatched` / receipt `queued`.
+  onTaskStarted(taskId, {
+    pid = null, runId = null, source = 'executor', originMessageId = null, agent = null
+  } = {}) {
+    let acked = 0;
+    try {
+      const now = new Date().toISOString();
+      // deliveriesForTask() covers a replayed/assigned delivery. The direct
+      // origin lookup covers the normal path: launch is synchronous inside
+      // createTask(), so the delivery row has not been stamped with task_id
+      // yet when executor.start() returns.
+      const rows = [...this.store.deliveriesForTask(taskId)];
+      if (originMessageId && agent) {
+        const direct = this.store.getDelivery(originMessageId, agent);
+        if (direct && !rows.some((row) => row.message_id === direct.message_id
+          && row.agent === direct.agent)) {
+          rows.push(direct);
+        }
+      }
+      for (const delivery of rows) {
+        if (delivery.status === 'visible') continue;
+        if (delivery.acked_at) continue;
+        if (!['dispatched', 'pending', 'queued', 'retry'].includes(delivery.status)) continue;
+        this.store.updateDelivery(delivery.message_id, delivery.agent, {
+          status: 'delivered',
+          task_id: taskId,
+          receipt_state: 'delivered',
+          acked_at: now,
+          ack_source: source,
+          error: null,
+          error_kind: null,
+          next_attempt_at: null
+        });
+        this._applyMessageStatus(delivery.message_id);
+        acked += 1;
+      }
+      if (acked > 0) {
+        this.store.appendLog(taskId, 'system',
+          `executor ACK: ${acked} chat delivery(ies) confirmed delivered`
+          + `${pid ? ` pid=${pid}` : ''}${runId ? ` run=${runId}` : ''}`);
+      }
+    } catch (error) {
+      try {
+        this.store.appendLog(taskId, 'system', `executor ACK failed: ${error.message}`);
+      } catch { /* ignore */ }
+    }
+    return { acked };
+  }
+
+  // Compatibility alias for callers that name the event rather than the hook.
+  acknowledgeTaskDelivery(taskId, info = {}) {
+    return this.onTaskStarted(taskId, info);
+  }
+
+  // An agent reply is the strongest receipt event: it proves the message was
+  // received, read and answered. A visibility-only row gets the receipt but
+  // keeps its transport status, because it was never dispatched as an action.
+  markDeliveryReplied(messageId, agent) {
+    if (!messageId || !agent) return null;
+    const delivery = this.store.getDelivery(messageId, agent);
+    if (!delivery) return null;
+    const now = new Date().toISOString();
+    const patch = {
+      receipt_state: 'replied',
+      replied_at: delivery.replied_at ?? now
+    };
+    if (!delivery.acked_at) {
+      patch.acked_at = now;
+      patch.ack_source = 'reply';
+    }
+    if (!delivery.read_at) patch.read_at = now;
+    if (delivery.status !== 'visible' && delivery.status !== 'delivered') {
+      patch.status = 'delivered';
+      patch.error = null;
+      patch.error_kind = null;
+      patch.next_attempt_at = null;
+    }
+    this.store.updateDelivery(messageId, agent, patch);
+    this._applyMessageStatus(messageId);
+    this._log(this.store.getMessage(messageId), 'system',
+      `message ${messageId} receipt=replied by ${agent}`);
+    return this.store.getDelivery(messageId, agent);
+  }
+
+  _advanceDeliveryRead(delivery, { now, source = 'read' } = {}) {
+    if (!delivery) return false;
+    if (delivery.replied_at || delivery.receipt_state === 'replied') return false;
+    if (delivery.read_at || delivery.receipt_state === 'read') return false;
+    const at = now ?? new Date().toISOString();
+    const patch = { receipt_state: 'read', read_at: at };
+    if (!delivery.acked_at) {
+      // Pulling the message through a read surface is itself an ACK: the
+      // receiver has proven it saw the delivery.
+      patch.acked_at = at;
+      patch.ack_source = source;
+    }
+    if (['dispatched', 'pending', 'queued', 'retry'].includes(delivery.status)) {
+      patch.status = 'delivered';
+      patch.error = null;
+      patch.error_kind = null;
+      patch.next_attempt_at = null;
+    }
+    this.store.updateDelivery(delivery.message_id, delivery.agent, patch);
+    this._applyMessageStatus(delivery.message_id);
+    return true;
+  }
+
+  // Read surfaces call this with exactly the messages they returned, so only
+  // content that was actually injected is marked read (the R5 rule).
+  markReadReceiptsForMessages({ chatId, agent, messageIds = [] } = {}) {
+    if (!chatId || !agent) return 0;
+    const now = new Date().toISOString();
+    let read = 0;
+    const seen = new Set();
+    for (const messageId of messageIds) {
+      if (!messageId || seen.has(messageId)) continue;
+      seen.add(messageId);
+      const delivery = this.store.getDelivery(messageId, agent);
+      if (!delivery) continue;
+      if (this._advanceDeliveryRead(delivery, { now, source: 'read-tool' })) read += 1;
+    }
+    return read;
+  }
+
+  markReadReceiptsUpTo({ chatId, agent, upToSeq = null } = {}) {
+    if (!chatId || !agent) return 0;
+    const now = new Date().toISOString();
+    let read = 0;
+    for (const delivery of this.store.listDeliveriesForAgent({
+      chatId, agent, upToSeq, includeVisible: true, limit: 2000
+    })) {
+      if (this._advanceDeliveryRead(delivery, { now, source: 'mark-read' })) read += 1;
+    }
+    return read;
+  }
+
+  receiptsForMessage(messageId, { includeVisible = false } = {}) {
+    if (!messageId) return [];
+    return this.store.listMessageDeliveries(messageId)
+      .filter((delivery) => includeVisible || delivery.status !== 'visible')
+      .map((delivery) => ({
+        agent: delivery.agent,
+        state: deriveReceiptState(delivery),
+        status: delivery.status,
+        mode: delivery.delivery_mode ?? null,
+        acked_at: delivery.acked_at ?? null,
+        ack_source: delivery.ack_source ?? null,
+        read_at: delivery.read_at ?? null,
+        replied_at: delivery.replied_at ?? null
+      }));
+  }
+
+  aggregateMessageReceipt(messageId) {
+    return aggregateReceiptState(this.store.listMessageDeliveries(messageId));
+  }
+
+  // Chat-wide receipt counts, grouped per agent and public receipt state.
+  receiptSummary(chatId) {
+    const summary = {};
+    for (const row of this.store.receiptRows(chatId)) {
+      const state = deriveReceiptState({
+        status: row.status,
+        receipt_state: row.receipt_state,
+        acked_at: row.acked_at,
+        read_at: row.read_at,
+        replied_at: row.replied_at
+      });
+      if (!summary[row.agent]) summary[row.agent] = {};
+      summary[row.agent][state] = (summary[row.agent][state] ?? 0) + Number(row.n ?? 0);
+    }
+    return summary;
   }
 
   _failDelivery(message, agent, error) {
@@ -1489,6 +1693,12 @@ export class MessageService {
     this.store.updateDelivery(message.id, agent, {
       status: 'delivered',
       delivery_mode: 'pty',
+      // The PTY transport confirmed the write into the terminal. That is a
+      // transport-level ACK, not an application read; receipt stays delivered
+      // until the agent reads/responds.
+      receipt_state: 'delivered',
+      acked_at: new Date().toISOString(),
+      ack_source: 'pty',
       error: null,
       error_kind: null,
       next_attempt_at: null,
@@ -1580,13 +1790,35 @@ export class MessageService {
         chatId: chat.chat_id,
         originMessageId: message.id
       });
-      this.store.updateDelivery(messageId, agent, {
-        status: 'delivered', task_id: created.task_id, error: null, error_kind: null,
-        // Phase 2.7: the normal path is explicitly labelled so a later PTY
-        // delivery (or its absence) is distinguishable in one query.
-        delivery_mode: 'structured',
-        next_attempt_at: null, dead_lettered_at: null
-      });
+      // The scheduler may already have launched the executor synchronously
+      // inside createTask() and delivered an ACK through onTaskStarted().
+      // In that case only fill in the task id/mode; never downgrade an ACK.
+      const current = this.store.getDelivery(messageId, agent);
+      const ackedAtLaunch = Boolean(current?.acked_at
+        || ['delivered', 'read', 'replied'].includes(current?.receipt_state));
+      if (ackedAtLaunch) {
+        this.store.updateDelivery(messageId, agent, {
+          task_id: created.task_id,
+          delivery_mode: 'structured',
+          error: null,
+          error_kind: null,
+          next_attempt_at: null,
+          dead_lettered_at: null
+        });
+      } else {
+        this.store.updateDelivery(messageId, agent, {
+          // Phase 2.5 (Q15=B): creating the task is NOT receiver confirmation.
+          // The delivery stays `dispatched` (receipt `queued`) until the
+          // scheduler observes a successful executor start and calls
+          // onTaskStarted()/acknowledgeTaskDelivery().
+          status: 'dispatched', task_id: created.task_id, error: null, error_kind: null,
+          // Phase 2.7: the normal path is explicitly labelled so a later PTY
+          // delivery (or its absence) is distinguishable in one query.
+          delivery_mode: 'structured',
+          receipt_state: 'queued',
+          next_attempt_at: null, dead_lettered_at: null
+        });
+      }
       this.store.updateMessage(messageId, { delivery_task_id: created.task_id });
       // R5: the prompt embeds a bounded context window, so the agent is read
       // only up to the newest seq that window actually injected — never the
@@ -1618,9 +1850,13 @@ export class MessageService {
         this._log(message, 'system', `inbox advance for ${agent} failed: ${error.message}`);
       }
       this._log(message, 'system',
-        `message ${messageId} delivered as chat sub-task ${created.task_id} agent=${agent} chat=${chat.chat_id}`);
+        ackedAtLaunch
+          ? `message ${messageId} delivered as chat sub-task ${created.task_id} agent=${agent} `
+            + `chat=${chat.chat_id}; executor ACK recorded at launch`
+          : `message ${messageId} dispatched as chat sub-task ${created.task_id} agent=${agent} `
+            + `chat=${chat.chat_id}; receipt=queued until executor ACK`);
       this._applyMessageStatus(messageId);
-      return { status: 'delivered', created };
+      return { status: ackedAtLaunch ? 'delivered' : 'dispatched', created };
     } catch (error) {
       const failure = this._failDelivery(message, agent, error);
       // Phase 2.7 (Q18=B): the terminal fallback is consulted only after the
@@ -1715,6 +1951,10 @@ export class MessageService {
       this._routeFinishedTask(taskId, link, threadId, chatId);
     } finally {
       if (failed) {
+        // Phase 2.5: a task that ends before the executor ACK must not leave
+        // the delivery looking delivered. Its transport row becomes `failed`;
+        // a delivery that was already ACKed keeps its receipt.
+        this._failUnacknowledgedDeliveries({ taskId, state: finishedTask.state });
         this._holdQueuedForFailedTask({
           chatId,
           agent: finishedTask.agent,
@@ -1727,33 +1967,74 @@ export class MessageService {
     }
   }
 
+  _failUnacknowledgedDeliveries({ taskId, state }) {
+    let failed = 0;
+    try {
+      for (const delivery of this.store.deliveriesForTask(taskId)) {
+        if (delivery.status === 'visible') continue;
+        if (delivery.acked_at) continue;
+        if (['failed', 'dead_letter', 'skipped', 'held'].includes(delivery.status)) continue;
+        this.store.updateDelivery(delivery.message_id, delivery.agent, {
+          status: 'failed',
+          error_kind: 'not_acknowledged',
+          error: `task ${taskId} ended ${state} before the executor acknowledged the delivery`,
+          next_attempt_at: null
+        });
+        this._applyMessageStatus(delivery.message_id);
+        failed += 1;
+      }
+      if (failed > 0) {
+        this.store.appendLog(taskId, 'system',
+          `strong receipt: ${failed} unacknowledged delivery(ies) marked failed`);
+      }
+    } catch (error) {
+      try {
+        this.store.appendLog(taskId, 'system', `unacknowledged delivery sweep failed: ${error.message}`);
+      } catch { /* ignore */ }
+    }
+    return failed;
+  }
+
   // Q12 failure stop: queued deliveries for the agent whose round failed are
   // put on hold with an explicit reason instead of being auto-delivered. A
   // later user turn (new epoch) supersedes them; until then they are visible
   // as `held` in describeMessage(task_status). No silent send, no silent loss.
   _holdQueuedForFailedTask({ chatId, agent, taskId, state }) {
     if (!chatId || !agent) return 0;
-    const candidates = [
-      ...this.store.listActionDeliveries({ chatId, status: 'queued', limit: 200 }),
-      ...this.store.listActionDeliveries({ chatId, status: 'pending', limit: 200 })
-    ];
+    // E-2: `retry` is an in-flight delivery too. Leaving it out let a
+    // queue_full -> retry -> failed-round path auto-send the text as soon as
+    // the backoff elapsed inside this same onTaskFinished call. E-6: page each
+    // status bucket instead of silently stopping at the first 200 rows.
+    const error = `previous task ${taskId} ended ${state}; `
+      + 'queued delivery held, not auto-sent (Q12 failure stop)';
     const seen = new Set();
     let held = 0;
-    for (const delivery of candidates) {
-      if (delivery.agent !== agent) continue;
-      const key = `${delivery.message_id}:${delivery.agent}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const error = `previous task ${taskId} ended ${state}; `
-        + 'queued delivery held, not auto-sent (Q12 failure stop)';
-      try {
-        this.store.updateDelivery(delivery.message_id, delivery.agent, {
-          status: 'held', task_id: null, error, error_kind: 'held', next_attempt_at: null
-        });
-        held += 1;
-      } catch (storeError) {
-        this._log({ task_id: taskId, chat_id: chatId }, 'system',
-          `Q12 failure stop could not hold ${delivery.message_id}: ${storeError.message}`);
+    for (const status of ['queued', 'pending', 'retry']) {
+      for (let page = 0; page < 20; page += 1) {
+        const batch = this.store.listActionDeliveries({ chatId, status, agent, limit: 500 });
+        if (batch.length === 0) break;
+        let changedThisPage = 0;
+        for (const delivery of batch) {
+          const key = `${delivery.message_id}:${delivery.agent}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          try {
+            this.store.updateDelivery(delivery.message_id, delivery.agent, {
+              status: 'held', task_id: null, error, error_kind: 'held', next_attempt_at: null
+            });
+            // E-9: keep the message-level status in step with the delivery row
+            // so the chat stream does not keep showing paused text as queued.
+            this._applyMessageStatus(delivery.message_id);
+            held += 1;
+            changedThisPage += 1;
+          } catch (storeError) {
+            this._log({ task_id: taskId, chat_id: chatId }, 'system',
+              `Q12 failure stop could not hold ${delivery.message_id}: ${storeError.message}`);
+          }
+        }
+        // The next query no longer sees the rows we just held. Stop when a page
+        // made no progress (or was shorter than the page size).
+        if (changedThisPage === 0 || batch.length < 500) break;
       }
     }
     if (held === 0) return 0;
@@ -1794,6 +2075,8 @@ export class MessageService {
         this._setConclusionState(taskId, 'undelivered', `reply ${existingReply.status}`);
       } else {
         this.store.updateMessage(origin.id, { status: 'answered' });
+        // Phase 2.5: the task's reply is the receiver's strongest receipt.
+        this.markDeliveryReplied(origin.id, task.agent);
         this._setConclusionState(taskId, 'delivered', null);
       }
       return;
@@ -1820,6 +2103,9 @@ export class MessageService {
     if (replyChatId
       && this.store.listMessages({ taskId, chatId: replyChatId, limit: 1 }).length > 0) {
       this.store.updateMessage(origin.id, { status: 'answered' });
+      // The task spoke in the chat even without echoing reply_to; the origin
+      // delivery is still answered by this agent.
+      this.markDeliveryReplied(origin.id, task.agent);
       this.store.appendLog(taskId, 'system',
         `message ${origin.id} already answered by this task in chat ${replyChatId}; no auto-reply`);
       this._setConclusionState(taskId, 'delivered', null);

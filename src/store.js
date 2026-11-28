@@ -433,6 +433,15 @@ export class Store {
         error_kind TEXT,
         next_attempt_at TEXT,
         dead_lettered_at TEXT,
+        -- Phase 2.5 (Q15=B): strong receipts. receipt_state is the public
+        -- queued/delivered/read/replied milestone; acked_at/ack_source prove
+        -- the receiver accepted the handoff and are never inferred from task
+        -- creation. read_at/replied_at record the later application events.
+        receipt_state TEXT NOT NULL DEFAULT 'queued',
+        acked_at TEXT,
+        ack_source TEXT,
+        read_at TEXT,
+        replied_at TEXT,
         PRIMARY KEY (message_id, agent)
       );
       CREATE INDEX IF NOT EXISTS idx_chat_deliveries_status ON chat_deliveries(status, updated_at);
@@ -1049,6 +1058,30 @@ export class Store {
         this._addColumnIfMissing('messages', 'visibility', "TEXT NOT NULL DEFAULT 'public'");
         this._addColumnIfMissing('messages', 'turn', 'INTEGER NOT NULL DEFAULT 0');
         this._addColumnIfMissing('messages', 'run_id', 'TEXT');
+      });
+
+    // Phase 2.5 (Q15 B): strong delivery receipts. Additive columns; the
+    // inverse drops them. Existing `delivered` rows predate the receiver ACK
+    // protocol, so they are backfilled as delivered with an explicit
+    // ack_source='legacy-unverified' rather than silently claiming an ACK that
+    // was never recorded.
+    this._migrate(16, 'phase2-delivery-receipts',
+      'ALTER TABLE chat_deliveries DROP COLUMN replied_at; '
+      + 'ALTER TABLE chat_deliveries DROP COLUMN read_at; '
+      + 'ALTER TABLE chat_deliveries DROP COLUMN ack_source; '
+      + 'ALTER TABLE chat_deliveries DROP COLUMN acked_at; '
+      + 'ALTER TABLE chat_deliveries DROP COLUMN receipt_state;', () => {
+        this._addColumnIfMissing('chat_deliveries', 'receipt_state', "TEXT NOT NULL DEFAULT 'queued'");
+        this._addColumnIfMissing('chat_deliveries', 'acked_at', 'TEXT');
+        this._addColumnIfMissing('chat_deliveries', 'ack_source', 'TEXT');
+        this._addColumnIfMissing('chat_deliveries', 'read_at', 'TEXT');
+        this._addColumnIfMissing('chat_deliveries', 'replied_at', 'TEXT');
+        this.db.exec(
+          "UPDATE chat_deliveries SET receipt_state = 'delivered', "
+          + "acked_at = COALESCE(acked_at, updated_at), "
+          + "ack_source = COALESCE(ack_source, 'legacy-unverified') "
+          + "WHERE status = 'delivered' AND receipt_state = 'queued'"
+        );
       });
   }
 
@@ -1883,11 +1916,24 @@ export class Store {
   // --------------------------------------------------------------- deliveries
   insertDelivery(delivery) {
     const status = delivery.status ?? 'visible';
+    const updatedAt = delivery.updated_at ?? this._now();
+    // Phase 2.5: a synthetic row inserted as `delivered` (fixtures, recovery)
+    // still needs a coherent receipt. A structured dispatch explicitly passes
+    // receipt_state='queued', so this default never weakens the ACK rule.
+    const receiptState = delivery.receipt_state ?? (
+      status === 'delivered' || status === 'read' || status === 'replied' ? status : 'queued'
+    );
+    const ackedAt = delivery.acked_at ?? (
+      receiptState === 'delivered' || receiptState === 'read' || receiptState === 'replied'
+        ? updatedAt
+        : null
+    );
     this.db.prepare(
       `INSERT INTO chat_deliveries
          (message_id, agent, status, task_id, error, epoch, updated_at,
-          error_kind, next_attempt_at, dead_lettered_at, delivery_mode)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          error_kind, next_attempt_at, dead_lettered_at, delivery_mode,
+          receipt_state, acked_at, ack_source, read_at, replied_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(message_id, agent) DO UPDATE SET
          status = excluded.status,
          task_id = excluded.task_id,
@@ -1897,7 +1943,12 @@ export class Store {
          error_kind = excluded.error_kind,
          next_attempt_at = excluded.next_attempt_at,
          dead_lettered_at = excluded.dead_lettered_at,
-         delivery_mode = excluded.delivery_mode`
+         delivery_mode = excluded.delivery_mode,
+         receipt_state = excluded.receipt_state,
+         acked_at = excluded.acked_at,
+         ack_source = excluded.ack_source,
+         read_at = excluded.read_at,
+         replied_at = excluded.replied_at`
     ).run(
       delivery.message_id,
       delivery.agent,
@@ -1905,11 +1956,16 @@ export class Store {
       delivery.task_id ?? null,
       delivery.error ?? null,
       delivery.epoch ?? 0,
-      delivery.updated_at ?? this._now(),
+      updatedAt,
       delivery.error_kind ?? null,
       delivery.next_attempt_at ?? null,
       delivery.dead_lettered_at ?? null,
-      delivery.delivery_mode ?? null
+      delivery.delivery_mode ?? null,
+      receiptState,
+      ackedAt,
+      delivery.ack_source ?? (ackedAt ? 'insert' : null),
+      delivery.read_at ?? null,
+      delivery.replied_at ?? null
     );
     if (status !== 'visible') {
       this.recordDeliveryAttempt({
@@ -1926,7 +1982,7 @@ export class Store {
   updateDelivery(messageId, agent, patch) {
     const allowed = [
       'status', 'task_id', 'error', 'epoch', 'error_kind', 'next_attempt_at', 'dead_lettered_at',
-      'delivery_mode'
+      'delivery_mode', 'receipt_state', 'acked_at', 'ack_source', 'read_at', 'replied_at'
     ];
     const keys = Object.keys(patch).filter((key) => allowed.includes(key));
     if (keys.length === 0) return this.getDelivery(messageId, agent);
@@ -1942,7 +1998,11 @@ export class Store {
       || (patch.error !== undefined && (before.error ?? null) !== (after.error ?? null))
       || (patch.error_kind !== undefined && (before.error_kind ?? null) !== (after.error_kind ?? null))
       || (patch.delivery_mode !== undefined && (before.delivery_mode ?? null) !== (after.delivery_mode ?? null))
-      || (patch.task_id !== undefined && (before.task_id ?? null) !== (after.task_id ?? null));
+      || (patch.task_id !== undefined && (before.task_id ?? null) !== (after.task_id ?? null))
+      || (patch.receipt_state !== undefined && (before.receipt_state ?? null) !== (after.receipt_state ?? null))
+      || (patch.acked_at !== undefined && (before.acked_at ?? null) !== (after.acked_at ?? null))
+      || (patch.read_at !== undefined && (before.read_at ?? null) !== (after.read_at ?? null))
+      || (patch.replied_at !== undefined && (before.replied_at ?? null) !== (after.replied_at ?? null));
     if (changed) {
       this.recordDeliveryAttempt({
         message_id: messageId,
@@ -2912,11 +2972,12 @@ export class Store {
     ).all(messageId);
   }
 
-  listActionDeliveries({ chatId = null, status = null, limit = 100 } = {}) {
+  listActionDeliveries({ chatId = null, status = null, agent = null, limit = 100 } = {}) {
     const clauses = ["d.status <> 'visible'"];
     const params = [];
     if (chatId) { clauses.push('m.chat_id = ?'); params.push(chatId); }
     if (status) { clauses.push('d.status = ?'); params.push(status); }
+    if (agent) { clauses.push('d.agent = ?'); params.push(agent); }
     const n = Math.max(1, Math.min(500, Number(limit) || 100));
     return this.db.prepare(
       `SELECT d.*, m.chat_id, m.epoch AS message_epoch, m.to_agent, m.from_agent
@@ -2939,6 +3000,40 @@ export class Store {
       summary[row.agent][row.status] = Number(row.n);
     }
     return summary;
+  }
+
+  // Phase 2.5: every delivery row addressed to one agent in a chat, optionally
+  // bounded to a seq (a read cursor) and optionally excluding observer rows.
+  listDeliveriesForAgent({
+    chatId, agent, upToSeq = null, includeVisible = true, limit = 500
+  } = {}) {
+    const clauses = ['m.chat_id = ?', 'd.agent = ?'];
+    const params = [chatId, agent];
+    if (!includeVisible) clauses.push("d.status <> 'visible'");
+    if (upToSeq !== null && upToSeq !== undefined) {
+      clauses.push('m.seq <= ?');
+      params.push(Number(upToSeq) || 0);
+    }
+    const n = Math.max(1, Math.min(2000, Number(limit) || 500));
+    return this.db.prepare(
+      `SELECT d.*, m.seq AS message_seq
+         FROM chat_deliveries d JOIN messages m ON m.id = d.message_id
+        WHERE ${clauses.join(' AND ')}
+        ORDER BY m.seq ASC LIMIT ?`
+    ).all(...params, n);
+  }
+
+  // Phase 2.5: raw receipt rows for chat_status. The caller derives the public
+  // state (queued/delivered/read/replied or a failure word) from these.
+  receiptRows(chatId) {
+    return this.db.prepare(
+      `SELECT d.agent, d.status, d.receipt_state, d.acked_at, d.read_at, d.replied_at,
+              COUNT(*) AS n
+         FROM chat_deliveries d JOIN messages m ON m.id = d.message_id
+        WHERE m.chat_id = ? AND d.status <> 'visible'
+        GROUP BY d.agent, d.status, d.receipt_state, d.acked_at IS NOT NULL,
+                 d.read_at IS NOT NULL, d.replied_at IS NOT NULL`
+    ).all(chatId);
   }
 
   // ------------------------------------------------------------------- files

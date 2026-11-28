@@ -702,6 +702,24 @@ _queuePolicy() {
       this._heartbeatRun(entry);
       this.store.appendLog(task.id, 'system',
         `running pid=${started.pid ?? 'unknown'} auth=${tokenKind}`);
+      // Phase 2.5 (Q15=B): the executor accepted the prompt and returned a live
+      // process. That is the protocol-level receiver ACK for any chat delivery
+      // this task is carrying; a created-but-not-started task never gets here.
+      try {
+        // createTask() sends the prompt and launches synchronously, so at this
+        // instant the delivery row may not have task_id yet. The origin
+        // message id lets the message layer find the exact row it dispatched.
+        const originMessageId = this.store.getTaskThread(task.id)?.origin_message_id ?? null;
+        this.messages?.onTaskStarted?.(task.id, {
+          pid: started.pid ?? null,
+          runId: entry.runId,
+          source: 'executor',
+          originMessageId,
+          agent: task.agent
+        });
+      } catch (error) {
+        this.store.appendLog(task.id, 'system', `executor ACK hook failed: ${error.message}`);
+      }
     } catch (error) {
       this.store.appendLog(task.id, 'system', `failed to start: ${error.message}`);
       this.finish(entry, { code: null, signal: null, error });

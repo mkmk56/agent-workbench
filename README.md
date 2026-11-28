@@ -63,8 +63,10 @@ The engine exposes 19 MCP tools: 13 core/approval tools plus 6 chat tools.
 - `create_chat` — create a group chat
 - `list_chats` — chats with `needs_muse` and per-agent status
 - `rename_chat` — rename a chat
-- `send_chat_message` — send a `user`/`muse` message in a chat; `muse` → `claude`/`dsh` dispatches a sub-task
-- `chat_status` — live per-agent status and sub-tasks for a chat
+- `send_chat_message` — send a `user`/`muse` message in a chat; `muse` → `claude`/`dsh` dispatches a sub-task.
+  Receipts are strong: `delivered` requires the receiving executor to ACK; `queued`/`delivered`/`read`/`replied`
+  are separate states (creating a task is not delivery)
+- `chat_status` — live per-agent status, sub-tasks and the four-state receipt summary for a chat
 - `list_chat_messages` — chat history in ascending order, with `before` pagination
 
 ## Critical-operation approval gate (default off)

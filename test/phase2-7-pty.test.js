@@ -272,9 +272,16 @@ test('delivery: the structured path is used and labelled when it succeeds', () =
     const chatId = seedChat(store);
     agents.addMember({ chatId, agentId: 'claude' });
     const sent = dispatch(chats, chatId, 'please work', 'structured-ok');
-    const delivery = store.getDelivery(sent.message_id, 'claude');
-    assert.equal(delivery.status, 'delivered');
+    // Phase 2.5 (Q15=B): structured success creates the task, so the delivery
+    // is `dispatched` until the receiving executor ACKs at start.
+    let delivery = store.getDelivery(sent.message_id, 'claude');
+    assert.equal(delivery.status, 'dispatched');
+    assert.equal(delivery.receipt_state, 'queued');
     assert.equal(delivery.delivery_mode, 'structured');
+    messages.onTaskStarted('task-1', { source: 'executor' });
+    delivery = store.getDelivery(sent.message_id, 'claude');
+    assert.equal(delivery.status, 'delivered');
+    assert.equal(delivery.receipt_state, 'delivered');
     assert.equal(ptyCalls, 0);
     const described = messages.describeMessage(store.getMessage(sent.message_id), { deliveries: true });
     assert.equal(described.deliveries[0].mode, 'structured');

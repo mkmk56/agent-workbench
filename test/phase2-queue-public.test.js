@@ -247,8 +247,14 @@ test('2.3: a failed task holds queued deliveries; a completed task still flushes
     assert.equal(store.getDelivery(okMessage.message_id, 'claude').status, 'queued');
     store.updateTask(okTask.id, { state: 'COMPLETED', process_state: 'exited_success' });
     messages.onTaskFinished(okTask.id);
-    assert.equal(store.getDelivery(okMessage.message_id, 'claude').status, 'delivered');
+    // Phase 2.5: the flush creates the sub-task, so the strong receipt is still
+    // queued until the executor ACKs at start.
+    assert.equal(store.getDelivery(okMessage.message_id, 'claude').status, 'dispatched');
+    assert.equal(store.getDelivery(okMessage.message_id, 'claude').receipt_state, 'queued');
     assert.equal(scheduler.calls.length, 1, 'the completed round delivered its queued text');
+    messages.onTaskStarted('task-1', { source: 'executor' });
+    assert.equal(store.getDelivery(okMessage.message_id, 'claude').status, 'delivered');
+    assert.equal(store.getDelivery(okMessage.message_id, 'claude').receipt_state, 'delivered');
   } finally {
     cleanup(dir, store);
   }
