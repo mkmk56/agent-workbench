@@ -138,6 +138,22 @@ Q12 失败即停        held              receipt 保持 queued；消息级 stat
 均为本机环境项，本卡未触碰。其余所有测试（含 2.7 PTY 23 例、2.3/2.4 8 例、2.1/2.2 5 例）
 全绿。
 
+### 5.1 提交快照的独立复核（干净 worktree）
+
+为避免共享树里 dsh 的未提交 GUI/2.3 改动影响判断，用独立 worktree checkout 本卡提交
+`0e3c201`（`node_modules` 用 junction 指向主仓库，不入库）：
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 独立 checkout | `git worktree add C:\Claude\agent-workbench-rv-p25 0e3c201` | HEAD `0e3c201` |
+| 后端 typecheck | `node scripts/check-syntax.mjs` | `checked 65 JavaScript files; 0 failure(s)` |
+| 2.5 新 suite | `node --test test/phase2-5-receipts.test.js` | **6 / 6 pass** |
+| 全树（TEMP/TMP 指向 repo 外） | `node --test "test/*.test.js"` | **267 / 267 / 0** |
+
+干净 worktree 没有根目录 `workbench.env`，TEMP 也在 repo 外，因此既有 P0-1 环境项同样通过；
+267 = 基线 261 + 本卡 6。这证明提交快照本身无回归，共享树里的 271/270/1 只是叠加了
+dsh 未提交的 4 条 2.3 GUI 测试与 P0-1 环境项。复核后 worktree 已删除。
+
 ---
 
 ## 6. 提交范围
