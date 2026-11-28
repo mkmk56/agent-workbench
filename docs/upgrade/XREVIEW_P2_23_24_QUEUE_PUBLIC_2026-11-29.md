@@ -225,3 +225,84 @@ MUTATION D2-409-counts-private : fail=1 :: 2.4: private messages never enter the
 MUTATION E-private-budget-skip : fail=1 :: 2.4: a private message neither consumes nor is blocked by the epoch budget
 MUTATION A2-public-window-includes-private : fail=0（JS 第二层过滤仍拦截；两层同时去掉后用例 5 变红）
 ```
+
+---
+
+## 附录 B：复派后的独立复跑（2026-11-29）
+
+Muse 以同一评审请求复派本卡（新 task `af074768-364c-49f9-ab41-7937662f5070`，chat message
+`c81e4045`；上一轮 task `249036d7-770e-4f74-a392-e76be2919ed1` 的结论卡疑似被 epoch 预算挡住）。
+本轮重新建独立 worktree、重跑全部数字与探针，不复用上一轮输出；全程只读评审，未改产品代码。
+
+| 项 | 位置 / 命令 | 结果 |
+|---|---|---|
+| 独立 checkout | `git worktree add C:\Claude\agent-workbench-rv2-d4ca09a d4ca09a`（node_modules junction，不入库） | HEAD = `d4ca09a` |
+| 后端 typecheck | `node scripts/check-syntax.mjs` | `checked 64 JavaScript files; 0 failure(s)` |
+| 本卡新 suite | `node --test test/phase2-queue-public.test.js` | 8/8 |
+| 2.7 suite | `node --test test/phase2-7-pty.test.js` | 23/23（含放宽后的 `>=14`） |
+| 全套（TEMP/TMP 落在评审 worktree 内，复现 P0-1） | `npm test` | **258 / 257 / 1**，唯一失败 `security-isolation.test.js:285`（P0-1 环境项） |
+| 全套（干净 TEMP） | `npm test` | **258 / 258 / 0** |
+| 父提交 `257c511` 全套（同一 TEMP 口径） | `npm test` | **250 / 249 / 1**（同一 P0-1）→ +8 例，0 新增失败 |
+| 交付之后到分支 HEAD 的增量 | `git diff --stat d4ca09a..15cee1e` | 只有 docs + `src/pty-fallback.js` + `test/phase2-7-pty.test.js`（2.7 的 PTY 修复），无 2.3/2.4 产品代码 |
+
+独立探针（本轮重写 12 条，真实 Store/Scheduler/MessageService 或临时库；脚本不进入产品提交）：
+
+```text
+PROBE1 {"code":"queue_full","status":429,"queue_size":1,"queue_limit":1,"queue_length":1,"tasks":2,"sessions":2,"runs":2,"executions":2}
+PROBE2 {"expired":1,"state":"FAILED","blocker":"queue_timeout","run":"FAILED","timeoutEvent":true,"worktreeGone":true,"mcpGone":true,"logs":1}
+PROBE3 {"droppedOk":true,"version1":15,"afterHasCols":true,"deliveryModeKept":true,"backfill":{"visibility":"public","turn":0,"run_id":null},"version2":15}
+PROBE4 {"beforeEpoch":0,"afterEpoch":1,"privateTurn":1,"deliveryStatus":"skipped","deliveryError":"epoch mismatch: chat is at epoch 1, delivery carried epoch 0","newTasksStarted":0}
+PROBE5 {"status":"delivered","task_id":"task-1","newTasksStarted":1,"calls":["claude"]}
+PROBE6 {"payloadKeys":null,"isJson":false,"text":"Error: task queue is full (1/1); wait for running tasks to finish or cancel queued tasks","isError":true}
+PROBE7 {"listRowKeys":["auth_kind","author","body","created_at","depth","epoch","files","from","kind","latency_ms","legacy_paths","mentions","message_id","model","op_key","principal_id","provider","question","recalled","recalled_at","recalled_by","request_id","root_message_id","run_id","seq","status","summary","task_id","to","token_usage","turn","visibility"],"listHasReplyTo":false,"describeHasReplyTo":true,"contextMentionsReplyTo":false}
+PROBE8 {"afterPrivate":0,"afterPublic":1}
+PROBE9 {"state":"PENDING","reason":"dsh_parallel","position":1,"timeout_ms":600000,"max_parallel_holds_other_agent":1}
+PROBE10 {"deliveryRows":1,"deliveryStatuses":["visible"],"unreadForClaude":0,"visibility":"private","turn":1,"inContext":false}
+PROBE11 {"turns":[2,3,4],"contextTurnLines":["1","2","4"],"privateOmitted":1,"epoch":1}
+PROBE12 {"deliveryStatus":"held","messageStatusColumn":"queued","aggregateStatus":"held","describeStatus":"queued"}
+```
+
+MUTATION 复核（每条改完即 `git checkout -- <file>` 还原；产品树 `git diff --stat` 复核为空）：
+
+```text
+MUTATION cap->gt                  : fail=1 :: 2.3: a full queue rejects a new task with queue_full and no task row
+MUTATION failstop-off             : fail=1 :: 2.3: a failed task holds queued deliveries; a completed task still flushes
+MUTATION private-budget-on        : fail=1 :: 2.4: a private message neither consumes nor is blocked by the epoch budget
+MUTATION timeout-blocker-null     : fail=1 :: 2.3: queue timeout settles the task FAILED/queue_timeout and tells the message layer
+```
+
+逐项复核结论（重查代码 + 重跑，不引用上一轮数字）：
+
+- **2.3 队列**：cap 预检在 `randomUUID()`/session/Run/worktree 分配之前，`queue_full` 无孤儿
+  （PROBE1：只多出 2 个正常任务的 task/session/run/execution）；`PENDING` 的
+  `position/ahead/pending_reason/queued_ms/timeout_ms` 可查（新 suite 用例 2、PROBE9 的
+  `dsh_parallel`）；超时落 Task/Run `FAILED` + `blocker=queue_timeout` + run_event + worktree/MCP
+  清理（PROBE2；新 suite 只覆盖 task/run/log，清理与 run_event 仍只有探针覆盖，见 E-5）；失败即停
+  只动该 agent 该 chat 的 `queued/pending`，完成轮仍 flush（新 suite 用例 4，mutation 全红）。
+- **2.4 公开消息**：v14 库删除 v15 ledger 与三列后重开自动补列并 backfill `public`/`0`/`null`，
+  `delivery_mode` 保留，二次重开仍 15（PROBE3）；群上下文只含公开消息、私信不 409、不耗 epoch
+  预算、不能 mention/派发（新 suite 用例 5-7、PROBE10）；私信 `is_final` 不占“每任务一张结论卡”
+  旁路（PROBE8）；`turn`/`task`/`run` 在消息对象、`list_chat_messages` 行、上下文文本里均可查
+  （新 suite 用例 8、PROBE7）。
+- **整合点**：`src/store.js:1036`（v14）在 `:1045`（v15）之前，两个迁移独立登记；`test/phase2-7-pty.test.js`
+  只把 `schemaVersion()===14` 改为 `>=14`，仍断言 `chat_deliveries.delivery_mode` 列存在，2.7
+  suite 23/23 → **合理，未破坏 2.7 验收**。全仓库只有这一处 v14 版本断言（另有 rea-phase2/3/4/5
+  与 refactor-p1 的 `>=11`），没有其他版本断言被顺手放松。
+- 交付方两点说法（“v14 保留在前、v15 追加”“`==14` 放宽为 `>=14`”）复跑后均成立；`d4ca09a` 仍只含
+  11 个文件，`git show --check` 无空白错误，不含 GUI/`package.json`/lockfile/`engine.env`/app.asar。
+
+复核后 **E-1 至 E-8 仍成立**。新增两条（低，属可观测性/元数据）：
+
+| # | 严重度 | 位置 | 问题 | 建议 |
+|---|---|---|---|---|
+| **E-9** | 低 | `src/messages.js:1734-1758` | hold 只改 delivery 行，未刷新 message 级 status：PROBE12 中 delivery=`held`、`aggregateMessageStatus`=`held`，但 `messages.status` 列与 `describeMessage().status` 仍是 `queued`；`list_chat_messages` 用该列，GUI 会把已暂停文本显示成排队中。 | hold 后调用 `_applyMessageStatus(delivery.message_id)`（或批量 hold 后统一刷新）。 |
+| **E-10** | 低 | `src/messages.js:921`；`src/store.js:1634` | `turn` 用 `countChatMessagesInEpoch`（含 private 行）计算；同一 epoch 内 private agent 消息会占号，公开上下文出现跳号：PROBE11 为 turns `[2,3,4]`、上下文行 `1,2,4`，缺口数量即私信数量（与 E-4 的 `private_omitted` 叠加）。 | 公开上下文的 turn 只按公开行计，或明确文档化“turn 是 epoch 内全部消息序号”。 |
+
+E-2 复核：`queue_full` 默认按 transient 分类（`src/messages.js:126-133`）→ `retry` → 失败轮结束时
+retry 到期，在 `processQueuedChatDeliveries` 里直接新开任务（PROBE5）。这是“失败即停”最近的一条
+边界，但 retry 是独立在途投递、不是失败轮后面的排队文本，且卡面验收用例通过，故维持非阻断，
+建议与 E-1 一起下一批优先修。
+
+结论不变：**PASS，0 blocker，10 条非阻断 errata（E-1..E-10）。** 本轮未改产品代码、未 push、
+未重启引擎、未安装 app.asar、未改 `engine.env`/token；唯一提交改动是本报告。评审 worktree 与
+探针目录在结束后删除。
