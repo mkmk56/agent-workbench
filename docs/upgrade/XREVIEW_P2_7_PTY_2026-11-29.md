@@ -234,3 +234,40 @@ git checkout --detach c7c6650 && node scripts/check-syntax.mjs && node --test te
 - 只读评审 + 写本报告；**未改产品代码**（评审 worktree 仅 checkout，无产品改动）。
 - **未 push**；未重启引擎；未安装 app.asar；未改 `engine.env`/token；未安装 npm 依赖。
 - 评审 worktree 为临时目录，不进入产品提交；本报告单独提交到本地 `gui/group-chat-upgrade` 分支。
+
+---
+
+## 附录 A：复派后的独立复跑（2026-11-29）
+
+Muse 于群聊 seq 180 以同一评审请求复派本卡（新 task `45888636-c4a1-4113-9c88-9cd4ca319d54`；
+上一轮 task `17e400cf` 的结论卡疑似被 epoch 预算挡住）。为确认结论不是复用上一轮数字，
+本轮重新建独立 worktree 复跑，全程只读、未改产品代码。
+
+| 项 | 位置 | 结果 |
+|---|---|---|
+| 独立 checkout | `git worktree add --detach C:\Claude\agent-workbench-rv-27 257c511`（node_modules 用 junction 指向主仓，不入库） | HEAD = `257c511` |
+| 卡面 typecheck | `node scripts/check-syntax.mjs` | `checked 64 JavaScript files; 0 failure(s)` |
+| 卡面新 suite | `node --test test/phase2-7-pty.test.js` | `tests 23 / pass 23 / fail 0` |
+| 卡面全套 | `npm test` | `tests 250 / pass 250 / fail 0` |
+| 现状 `c7c6650` typecheck | 同上 | `checked 64 JavaScript files; 0 failure(s)` |
+| 现状 `c7c6650` 新 suite | 同上 | `tests 26 / pass 26 / fail 0` |
+| 现状 `c7c6650` 全套 | `npm test` | `tests 261 / pass 261 / fail 0` |
+| 父提交 `be2237b` 全套 | `npm test` | `tests 227 / pass 227 / fail 0`（P0-1 未复现，同正文 §5 的环境说明） |
+
+独立探针复核（本轮重跑，非引用旧输出）：
+
+```
+busy above prompt        => busy    | esc to interrupt
+prompt above output      => unknown | compiling 12/40
+ansi prompt              => ready   | ❯
+for shortcuts idle       => ready   | for shortcuts
+for shortcuts + busy     => busy    | esc to interrupt
+custom overridden        => ready   | agent>
+缺失命令 transport       => EXITED alive=false err=spawn ... ENOENT / SURVIVED（进程未崩）
+```
+
+逐项重查结论：结构化优先（`messages.js:1629-1631` 仅 `dead_letter` 进入 `_tryPtyFallback`）、
+`schema v14` + `delivery_mode`（`store.js:1036-1039`、`messages.js:389`）、classifier 规则、
+`buildExecutorEnv()` 白名单与默认关闭，均与正文一致；E-1 至 E-7 仍成立。
+
+结论不变：**PASS（以并入 `c7c6650` 后的现状为准），0 blocker，7 条非阻断 errata。** 本次复跑未改产品代码。
