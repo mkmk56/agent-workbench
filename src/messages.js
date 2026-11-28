@@ -1534,6 +1534,19 @@ export class MessageService {
     if (delivery.replied_at || delivery.receipt_state === 'replied') return false;
     if (delivery.read_at || delivery.receipt_state === 'read') return false;
     const at = now ?? new Date().toISOString();
+    // E-1 (2.5 errata): a row that has not been dispatched yet (queued /
+    // pending / retry) is still waiting for a free slot. Reading the message
+    // through a read surface (typically the busy agent pulling after a 409)
+    // proves the content was seen, but it is NOT the executor ACK: no process
+    // has accepted the handoff. More importantly, Q12 keys the pending
+    // dispatch set on `status`, so promoting the row to delivered here would
+    // silently drop the dispatch. Record only the read fact and leave the
+    // transport status (and acked_at) untouched so the flush still finds it.
+    if (['queued', 'pending', 'retry'].includes(delivery.status)) {
+      this.store.updateDelivery(delivery.message_id, delivery.agent, { read_at: at });
+      this._applyMessageStatus(delivery.message_id);
+      return true;
+    }
     const patch = { receipt_state: 'read', read_at: at };
     if (!delivery.acked_at) {
       // Pulling the message through a read surface is itself an ACK: the
@@ -1541,7 +1554,9 @@ export class MessageService {
       patch.acked_at = at;
       patch.ack_source = source;
     }
-    if (['dispatched', 'pending', 'queued', 'retry'].includes(delivery.status)) {
+    if (delivery.status === 'dispatched') {
+      // A task already exists for this row; the read is the confirmation that
+      // the receiver is alive and has the content, so the delivery is ACKed.
       patch.status = 'delivered';
       patch.error = null;
       patch.error_kind = null;
@@ -1798,6 +1813,17 @@ export class MessageService {
       const current = this.store.getDelivery(messageId, agent);
       const ackedAtLaunch = Boolean(current?.acked_at
         || ['delivered', 'read', 'replied'].includes(current?.receipt_state));
+      // E-2 (2.5 errata): executor.start() can throw synchronously (CLI not
+      // found / bad PATH). createTask() then settles the task inside its own
+      // pump->finish() before this delivery row has a task_id, so the failure
+      // sweep cannot find it and the Q12 hold fires first. Re-read the task
+      // now: a terminal task without an ACK must never leave the row looking
+      // dispatched (the sweep only replays pending/queued/retry and `dispatched`
+      // would be lost forever).
+      const launchedTask = created?.task_id ? this.store.getTask(created.task_id) : null;
+      const launchSettled = Boolean(launchedTask && ['FAILED', 'CANCELLED']
+        .includes(launchedTask.state));
+      let attemptStatus = ackedAtLaunch ? 'delivered' : 'dispatched';
       if (ackedAtLaunch) {
         this.store.updateDelivery(messageId, agent, {
           task_id: created.task_id,
@@ -1807,6 +1833,38 @@ export class MessageService {
           next_attempt_at: null,
           dead_lettered_at: null
         });
+      } else if (launchSettled) {
+        // The delivery never reached a live executor. finish() ran inside
+        // createTask(), before this row had a task_id, so the failure sweep
+        // could not find it and Q12's failure stop may have parked it as
+        // `held`. Its own round is the one that failed, so give it an explicit
+        // terminal state: `held` is for text queued *behind* a failed round,
+        // and leaving the triggering row in it would both misreport the cause
+        // and hide the not-acknowledged failure the card requires.
+        this.store.updateDelivery(messageId, agent, {
+          status: 'failed',
+          task_id: created.task_id,
+          delivery_mode: 'structured',
+          receipt_state: 'queued',
+          error: `task ${created.task_id} ended ${launchedTask.state} before the executor acknowledged the delivery`,
+          error_kind: 'not_acknowledged',
+          next_attempt_at: null,
+          dead_lettered_at: null
+        });
+        this.store.appendLog(created.task_id, 'system',
+          `strong receipt: delivery ${messageId}->${agent} failed/not_acknowledged`
+          + ` (task ended ${launchedTask.state} before executor ACK)`);
+        attemptStatus = 'failed';
+      } else if (current
+        && ['failed', 'dead_letter', 'skipped', 'held'].includes(current.status)) {
+        // Another path settled this row while the task was being created (for
+        // example a concurrent Q12 failure stop). Stamp the task id for
+        // traceability but never resurrect a settled delivery as dispatched.
+        this.store.updateDelivery(messageId, agent, {
+          task_id: created.task_id,
+          delivery_mode: 'structured'
+        });
+        attemptStatus = current.status;
       } else {
         this.store.updateDelivery(messageId, agent, {
           // Phase 2.5 (Q15=B): creating the task is NOT receiver confirmation.
@@ -1852,13 +1910,16 @@ export class MessageService {
         this._log(message, 'system', `inbox advance for ${agent} failed: ${error.message}`);
       }
       this._log(message, 'system',
-        ackedAtLaunch
+        attemptStatus === 'delivered'
           ? `message ${messageId} delivered as chat sub-task ${created.task_id} agent=${agent} `
             + `chat=${chat.chat_id}; executor ACK recorded at launch`
-          : `message ${messageId} dispatched as chat sub-task ${created.task_id} agent=${agent} `
-            + `chat=${chat.chat_id}; receipt=queued until executor ACK`);
+          : attemptStatus === 'failed'
+            ? `message ${messageId} failed: chat sub-task ${created.task_id} agent=${agent} `
+              + `chat=${chat.chat_id} ended before the executor ACK`
+            : `message ${messageId} dispatched as chat sub-task ${created.task_id} agent=${agent} `
+              + `chat=${chat.chat_id}; receipt=queued until executor ACK`);
       this._applyMessageStatus(messageId);
-      return { status: ackedAtLaunch ? 'delivered' : 'dispatched', created };
+      return { status: attemptStatus, created };
     } catch (error) {
       const failure = this._failDelivery(message, agent, error);
       // Phase 2.7 (Q18=B): the terminal fallback is consulted only after the

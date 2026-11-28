@@ -293,6 +293,110 @@ test('2.5 E-2: failure-stop holds an in-flight retry instead of auto-sending it'
 });
 
 // ---------------------------------------------------------------------------
+// 2.5 errata E-1: reading a still-queued delivery must not drop the dispatch
+// ---------------------------------------------------------------------------
+test('2.5 errata E-1: a queued delivery read while the agent is busy still dispatches', () => {
+  const dir = tempDir('p25-errata-e1-');
+  const { store, chats, messages, scheduler } = makeServices(dir, {
+    config: { agentAutoDeliver: true }
+  });
+  try {
+    const chatId = seedChat(store);
+    addAgent(store, chatId, 'claude');
+    const active = seedTask(store, { agent: 'claude', chatId, state: 'WORKING' });
+
+    // The agent is busy, so the dispatch waits in the Q12 queue.
+    const queued = actionMessage(chats, store, { chatId, clientMsgId: 'p25-errata-e1' });
+    assert.equal(store.getDelivery(queued.message_id, 'claude').status, 'queued');
+
+    // Real scenario: the busy agent is told to pull new messages (409) and
+    // reads the queued text through a read surface before the slot frees.
+    const read = messages.markReadReceiptsForMessages({
+      chatId,
+      agent: 'claude',
+      messageIds: [queued.message_id]
+    });
+    assert.equal(read, 1);
+    let delivery = store.getDelivery(queued.message_id, 'claude');
+    assert.equal(delivery.status, 'queued',
+      'a read must not move an undispatched row out of the Q12 dispatch set');
+    assert.equal(delivery.acked_at, null,
+      'reading before dispatch is not an executor ACK');
+    assert.equal(delivery.receipt_state, 'queued');
+    assert.ok(delivery.read_at, 'the read fact is still recorded');
+
+    // The occupying round finishes: the queue must flush the row it kept.
+    store.updateTask(active.id, { state: 'COMPLETED', process_state: 'exited_success' });
+    messages.processQueuedChatDeliveries(chatId);
+    delivery = store.getDelivery(queued.message_id, 'claude');
+    assert.equal(delivery.status, 'dispatched', 'the queued dispatch is not silently lost');
+    assert.equal(scheduler.calls.length, 1, 'exactly one task was started for the queued text');
+  } finally {
+    cleanup(dir, store);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 2.5 errata E-2: a synchronous executor.start() throw settles the delivery
+// ---------------------------------------------------------------------------
+test('2.5 errata E-2: a synchronous executor start failure never leaves dispatched', () => {
+  const dir = tempDir('p25-errata-e2-');
+  let store = null;
+  let scheduler = null;
+  try {
+    const config = makeConfig(dir, {
+      agentAutoDeliver: true,
+      maxParallel: 1,
+      dshParallel: 1,
+      taskWorktrees: false,
+      heartbeatMs: 60_000,
+      taskTimeoutMs: 60_000,
+      staleAfterMs: 60_000
+    });
+    store = new Store(join(dir, 'workbench.db'), dir);
+    // Real trigger: the CLI binary cannot be found, so start() throws before
+    // returning a process. createTask() then finishes FAILED synchronously,
+    // inside its own pump(), before the delivery row has a task_id.
+    const brokenExecutor = {
+      start() { throw new Error('spawn claude ENOENT'); }
+    };
+    scheduler = new Scheduler(store, config, { executors: { claude: brokenExecutor } });
+    const messages = new MessageService({ store, scheduler, config });
+    scheduler.messages = messages;
+    const chats = new ChatService({ store, messages, config });
+
+    const chatId = seedChat(store);
+    addAgent(store, chatId, 'claude');
+    const sent = actionMessage(chats, store, { chatId, clientMsgId: 'p25-errata-e2' });
+
+    const delivery = store.getDelivery(sent.message_id, 'claude');
+    assert.ok(delivery.task_id, 'the failed task is still linked to the delivery');
+    assert.equal(delivery.status, 'failed',
+      'a sync start failure must not leave the delivery dispatched');
+    assert.equal(delivery.error_kind, 'not_acknowledged');
+    assert.match(String(delivery.error), /before the executor acknowledged/);
+    assert.equal(delivery.acked_at, null);
+    const task = store.getTask(delivery.task_id);
+    assert.equal(task.state, 'FAILED');
+    assert.equal(messages.aggregateMessageStatus(sent.message_id), 'failed');
+    assert.equal(messages.aggregateMessageReceipt(sent.message_id), 'failed');
+
+    // Not replayable and not falsely queued: a later sweep must not resurrect
+    // the same failed row (it is neither pending/queued/retry nor due).
+    const due = store.listDeliveriesDue({ staleQueuedBefore: new Date().toISOString() });
+    assert.equal(due.filter((row) => row.message_id === sent.message_id).length, 0);
+  } finally {
+    if (scheduler) {
+      for (const entry of scheduler.running.values()) {
+        clearTimeout(entry.timeoutTimer);
+        clearInterval(entry.heartbeatTimer);
+      }
+    }
+    cleanup(dir, store);
+  }
+});
+
+// ---------------------------------------------------------------------------
 // 2.5 executor integration: the real scheduler emits the ACK at process start
 // ---------------------------------------------------------------------------
 test('2.5: a real Scheduler ACKs the delivery when executor.start() succeeds', () => {
