@@ -16,6 +16,7 @@ import type {
   ChatMention,
   ChatParticipant,
   ChatParticipantId,
+  ChatReceipt,
   ChatSettings,
   ChatSummary,
   ChatUploadDraft,
@@ -55,6 +56,7 @@ export type {
   ChatMention,
   ChatParticipant,
   ChatParticipantId,
+  ChatReceipt,
   ChatSettings,
   ChatStatusPayload,
   ChatSummary,
@@ -91,6 +93,12 @@ export interface ChatStatus {
   claude: ChatAgentState;
   dsh: ChatAgentState;
   participants: ChatParticipant[];
+  /**
+   * Phase 2.5: strong receipt counts per agent (`receipt_state -> count`).
+   * Only the four receipt states are meaningful here; failure words pass
+   * through untouched so the caller can decide not to render them as receipts.
+   */
+  receipts?: Record<string, Record<string, number>>;
 }
 
 export type AgentState =
@@ -324,7 +332,7 @@ export function normalizeParticipant(raw: unknown): ChatParticipant | null {
   };
 }
 
-function readDeliveryStatus(value: unknown): Record<string, number> | undefined {
+function readCountMap(value: unknown): Record<string, number> | undefined {
   const record = asRecord(value);
   const result: Record<string, number> = {};
   for (const [key, entry] of Object.entries(record)) {
@@ -336,7 +344,11 @@ function readDeliveryStatus(value: unknown): Record<string, number> | undefined 
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-/** One `chat_deliveries` row from `list_chat_messages` (Phase 2.3). */
+function readDeliveryStatus(value: unknown): Record<string, number> | undefined {
+  return readCountMap(value);
+}
+
+/** One `chat_deliveries` row from `list_chat_messages` (Phase 2.3 + 2.5). */
 export function normalizeDelivery(raw: unknown): ChatDelivery | null {
   const record = asRecord(raw);
   const status = readString(record, 'status');
@@ -348,6 +360,40 @@ export function normalizeDelivery(raw: unknown): ChatDelivery | null {
     status,
     mode: readString(record, 'mode', 'delivery_mode'),
     error: readString(record, 'error'),
+    // Phase 2.5 (Q15=B): the strong receipt fields. They are copied verbatim;
+    // whether `delivered` is honest is decided by the receipt helpers, not here.
+    receipt_state: readString(record, 'receipt_state'),
+    acked_at: readString(record, 'acked_at'),
+    ack_source: readString(record, 'ack_source'),
+    read_at: readString(record, 'read_at'),
+    replied_at: readString(record, 'replied_at'),
+    task_id: readString(record, 'task_id', 'taskId'),
+  };
+}
+
+/** One per-recipient receipt from `list_chat_messages` `receipts[]` (2.5). */
+export function normalizeReceipt(raw: unknown): ChatReceipt | null {
+  const record = asRecord(raw);
+  const agent = toParticipantId(record.agent ?? record.agent_id ?? record.participant_id);
+  if (agent == null) {
+    return null;
+  }
+  // The engine sends `state`; older/hand-built payloads may only carry the
+  // transport `status`. Both are kept so the helpers can derive honestly
+  // instead of trusting a bare `delivered` word.
+  const state = readString(record, 'state', 'receipt_state') ?? readString(record, 'status');
+  if (state == null) {
+    return null;
+  }
+  return {
+    agent,
+    state,
+    status: readString(record, 'status') ?? state,
+    mode: readString(record, 'mode', 'delivery_mode'),
+    acked_at: readString(record, 'acked_at'),
+    ack_source: readString(record, 'ack_source'),
+    read_at: readString(record, 'read_at'),
+    replied_at: readString(record, 'replied_at'),
   };
 }
 
@@ -449,6 +495,14 @@ export function normalizeMessage(raw: unknown): ChatMessage | null {
       ? record.deliveries
           .map(normalizeDelivery)
           .filter((delivery): delivery is ChatDelivery => delivery != null)
+      : [],
+    // Phase 2.5: the strong receipt view. `receipts` is authoritative for
+    // per-recipient display; `receipt_state` is the message-level aggregate.
+    receipt_state: readString(record, 'receipt_state'),
+    receipts: Array.isArray(record.receipts)
+      ? record.receipts
+          .map(normalizeReceipt)
+          .filter((receipt): receipt is ChatReceipt => receipt != null)
       : [],
     created_at: readString(record, 'created_at', 'createdAt') ?? '',
     task_id: readString(record, 'task_id', 'taskId'),
@@ -670,7 +724,24 @@ export function normalizeChatStatus(raw: unknown): ChatStatus | null {
           .map(normalizeParticipant)
           .filter((item): item is ChatParticipant => item != null)
       : [],
+    // Phase 2.5: per-agent strong receipt counts straight from chat_status.
+    receipts: normalizeReceiptCounts(record.receipts),
   };
+}
+
+/** `chat_status.receipts` is `{ agent: { state: count } }`; drop empty agents. */
+export function normalizeReceiptCounts(
+  raw: unknown,
+): Record<string, Record<string, number>> | undefined {
+  const record = asRecord(raw);
+  const result: Record<string, Record<string, number>> = {};
+  for (const [agent, value] of Object.entries(record)) {
+    const counts = readCountMap(value);
+    if (counts != null) {
+      result[agent] = counts;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 export function defaultParticipantName(id: ChatParticipantId): string {

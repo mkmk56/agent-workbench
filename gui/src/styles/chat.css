@@ -1320,6 +1320,92 @@
   line-height: 18px;
 }
 
+/* Phase 2.5 / Q15=B: strong receipts, shown per recipient under the bubble.
+   Four states are separate chips on purpose — a two-agent dispatch must not
+   collapse into one word. `held`/`failed` recipients are not rendered here:
+   the 2.3 queue surfaces already own the paused/failed wording. */
+.chat-receipts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.chat-receipts__label {
+  color: var(--text-muted);
+}
+
+.chat-receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.chat-receipt__agent {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.chat-receipt__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.75;
+}
+
+.chat-receipt__state {
+  color: var(--text-secondary);
+}
+
+.chat-receipt--queued {
+  border-color: var(--border);
+}
+
+.chat-receipt--delivered {
+  border-color: var(--info);
+  background: var(--info-subtle);
+  color: var(--info-text);
+}
+
+.chat-receipt--delivered .chat-receipt__state {
+  color: var(--info-text);
+}
+
+.chat-receipt--read,
+.chat-receipt--replied {
+  border-color: var(--success);
+  background: var(--success-subtle);
+  color: var(--success-text);
+}
+
+.chat-receipt--read .chat-receipt__state,
+.chat-receipt--replied .chat-receipt__state {
+  color: var(--success-text);
+}
+
+.chat-receipt--replied {
+  font-weight: 600;
+}
+
+.chat-receipt__legacy {
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-subtle);
+  color: var(--warning-text);
+  font-size: var(--font-size-meta);
+}
+
 /* Phase 2.3: chat-level queue banner (queued vs. paused delivery counts). */
 .chat-queue-banner {
   display: flex;

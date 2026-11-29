@@ -508,6 +508,16 @@
   overflow-wrap: anywhere;
 }
 
+/* Phase 2.5: chat-level four-state roll-up (`chat_status.receipts`) under the
+   member's platform/status line. Counts only — per-message timestamps live on
+   the bubbles, and paused/failed rows stay with the 2.3 queue banner. */
+.members-drawer__receipts {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--font-size-meta);
+  color: var(--text-secondary);
+}
+
 .members-drawer__badge {
   flex: none;
   padding: 1px 6px;

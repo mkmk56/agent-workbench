@@ -471,6 +471,7 @@ export function ChatPage({ chatId }: { chatId: string | null }) {
           members={members ?? []}
           loading={membersLoading}
           error={membersError}
+          receipts={status?.receipts ?? null}
           onRefresh={() => void loadMembers()}
           onClose={() => setMembersOpen(false)}
         />

@@ -8,6 +8,12 @@ import {
 } from '../ui/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addChatMember, removeChatMember, type ChatMember } from '../lib/chat';
+import {
+  chatReceiptSummary,
+  formatReceiptCounts,
+  receiptAgentKey,
+  type AgentReceiptCounts,
+} from '../lib/chat-receipts';
 import { memberRoleLabel, setChatRole } from '../lib/community';
 import { formatRelative } from '../lib/labels';
 
@@ -41,6 +47,30 @@ function joinedText(member: ChatMember): string {
 }
 
 /**
+ * Phase 2.5: one member's four-state roll-up from `chat_status.receipts`.
+ *
+ * Counts only; the per-message timestamps live on the bubbles. Paused/failed
+ * deliveries stay with the 2.3 queue banner, so they are not counted here.
+ */
+function MemberReceiptLine({ counts }: { counts: AgentReceiptCounts | undefined }) {
+  if (counts == null) {
+    return null;
+  }
+  const text = formatReceiptCounts(counts.counts);
+  if (text.length === 0) {
+    return null;
+  }
+  return (
+    <span
+      className="members-drawer__receipts"
+      title="四态回执汇总（未确认/已送达/已读/已回复）；暂停与失败在聊天顶部的队列提示里单独显示。"
+    >
+      回执 · {text}
+    </span>
+  );
+}
+
+/**
  * REA Phase 4 [C]: the members drawer behind the header member button.
  *
  * The list is the engine's canonical `chat_members` rows, so the header count
@@ -56,6 +86,7 @@ export function ChatMembersDrawer({
   members,
   loading,
   error,
+  receipts,
   onRefresh,
   onClose,
 }: {
@@ -63,6 +94,13 @@ export function ChatMembersDrawer({
   members: ChatMember[];
   loading: boolean;
   error: string | null;
+  /**
+   * Phase 2.5: `chat_status.receipts` counts per agent. The drawer is the
+   * right place for the chat-level roll-up: the message stream already shows
+   * the per-recipient four states on each bubble, and the 2.3 queue banner
+   * keeps owning waiting/paused wording.
+   */
+  receipts?: Record<string, Record<string, number>> | null;
   onRefresh: () => void;
   onClose: () => void;
 }) {
@@ -128,6 +166,15 @@ export function ChatMembersDrawer({
   }, [onClose]);
 
   const present = useMemo(() => new Set(members.map((member) => member.agent_id)), [members]);
+
+  // Phase 2.5: per-agent four-state counts keyed by the receipt agent handle.
+  const receiptByAgent = useMemo(() => {
+    const map = new Map<string, AgentReceiptCounts>();
+    for (const entry of chatReceiptSummary(receipts).agents) {
+      map.set(entry.agent, entry);
+    }
+    return map;
+  }, [receipts]);
 
   // Only offer agents that are not already in the chat; the engine rejects a
   // duplicate add anyway, but a filtered list is the honest UI.
@@ -261,6 +308,11 @@ export function ChatMembersDrawer({
                 <span className="members-drawer__meta">
                   {platformLabel(member)} · {member.status} · {joinedText(member)}
                 </span>
+                <MemberReceiptLine
+                  counts={receiptByAgent.get(
+                    receiptAgentKey(member.agent_id, member.participant_id),
+                  )}
+                />
               </span>
               <span className="members-drawer__badges">
                 <span

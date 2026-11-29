@@ -506,6 +506,15 @@ export interface ChatMessage {
    * not render as still queued.
    */
   deliveries?: ChatDelivery[];
+  /**
+   * Phase 2.5: the message's aggregate strong receipt (least advanced
+   * recipient). Kept separate from `status`, which is the delivery/conclusion
+   * aggregate — the two can legitimately disagree (a failed task whose handoff
+   * had already been ACKed).
+   */
+  receipt_state?: string | null;
+  /** Phase 2.5: the same receipt broken down per recipient. */
+  receipts?: ChatReceipt[];
   created_at: string;
   task_id?: string | null;
   /** Omitted by pre-Phase-4 engines / databases; treat missing as `user`. */
@@ -522,6 +531,36 @@ export interface ChatDelivery {
   /** structured | pty — which transport attempted the handoff (Phase 2.7). */
   mode?: string | null;
   error?: string | null;
+  /**
+   * Phase 2.5 (Q15=B): the public strong receipt. `delivered` is never inferred
+   * from a created task — the engine only writes it after the receiving
+   * executor (or the PTY transport) acknowledged the handoff, which is why
+   * `acked_at`/`ack_source` are the proof fields.
+   */
+  receipt_state?: string | null;
+  acked_at?: string | null;
+  ack_source?: string | null;
+  read_at?: string | null;
+  replied_at?: string | null;
+  task_id?: string | null;
+}
+
+/**
+ * One recipient's strong receipt, from `list_chat_messages` /
+ * `chat_get_context` `receipts[]` (Phase 2.5). The engine derives `state`
+ * from the recorded timestamps; the GUI never upgrades it on its own.
+ */
+export interface ChatReceipt {
+  agent: ChatParticipantId | 'unknown';
+  /** queued | delivered | read | replied (failure words pass through). */
+  state: string;
+  /** Transport state the receipt was derived from (queued/dispatched/…). */
+  status: string;
+  mode?: string | null;
+  acked_at?: string | null;
+  ack_source?: string | null;
+  read_at?: string | null;
+  replied_at?: string | null;
 }
 
 /** One canonical membership row (`chat_members`), owner-only mutations. */
@@ -553,6 +592,12 @@ export interface ChatStatusPayload {
   /** Older engines send status words; current engines send full state objects. */
   agents: Record<ChatAgentId, string | ChatAgentLiveState>;
   participants?: ChatParticipant[];
+  /**
+   * Phase 2.5: strong receipt counts per agent, e.g.
+   * `{ claude: { delivered: 2, read: 1, replied: 3 } }`. Counts only — the
+   * per-message timestamps live in `list_chat_messages` rows.
+   */
+  receipts?: Record<string, Record<string, number>>;
 }
 
 /* ------------------------------------------------------------------ *

@@ -23,6 +23,7 @@ import { copyText } from '../lib/workbench';
 import type { ChatAgentId, ChatFile } from '../types';
 import { BlurUpImage } from './BlurUpImage';
 import { EditedFilesCard } from './EditedFilesCard';
+import { MessageReceipts } from './MessageReceipts';
 
 const IDENTITIES: Record<
   Exclude<ChatSender, 'user' | 'unknown'>,
@@ -576,6 +577,8 @@ export function MessageBubble({
             </>
           )}
         </div>
+
+        {!recalled && <MessageReceipts message={message} />}
 
         {!recalled && (
           <div className="chat-msg__actions" role="group" aria-label="消息操作">
