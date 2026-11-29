@@ -148,3 +148,23 @@ test/phase2-5-receipts.test.js | 104 +++++++++++++++++++++++++++++++++++++++++
 
 - 只改消息层与 2.5 测试；未改 schema、store、scheduler、GUI、config。
 - 未 push、未重启引擎、未安装 app.asar、未改 `engine.env`/token。
+
+---
+
+## 6. 复核（re-dispatch task `f27b94a8`，2026-11-29）
+
+本卡被重派时，修复已作为本地提交 `47666a6` 位于 `gui/group-chat-upgrade` 分支 HEAD
+（仅含 `src/messages.js`、`test/phase2-5-receipts.test.js`、本证据文档 3 个文件；
+共享树中 dsh 的 GUI 未提交改动未被带入）。本轮未改产品代码，独立复核结果：
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| 后端 typecheck | `node scripts/check-syntax.mjs` | `checked 65 JavaScript files; 0 failure(s)` |
+| 2.5 suite | `node --test test/phase2-5-receipts.test.js` | **8 / 8 pass**（含 errata E-1、E-2 用例） |
+| 全树 | `node --test "test/*.test.js"` | **273 tests / 272 pass / 1 fail** |
+| 唯一失败 | `test/security-isolation.test.js:292` | 既有 P0-1 环境项（根目录 `workbench.env` 可读），与基线一致 |
+
+代码复核：`_advanceDeliveryRead()` 对 `queued/pending/retry` 只写 `read_at`、不改 transport
+状态；`attemptChatDelivery()` 在 `createTask()` 返回后重读 task 与 delivery，`FAILED/CANCELLED`
+且未 ACK 时落 `failed + not_acknowledged`，已 settled 行不被复活。验收条件满足，无新增失败、
+无新增改动、未 push。
