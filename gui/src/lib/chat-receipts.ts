@@ -144,10 +144,32 @@ export function receiptStateOf(
   source: ReceiptSource,
 ): ReceiptState | ReceiptFailureState | 'visible' | 'stored' | null {
   const declared = source.receipt_state ?? source.state ?? null;
-  // Engine-declared milestones (it only writes these on real events).
+  const status = source.status ?? null;
+  // A reply is the strongest proof: the receiver saw the message and answered
+  // it, so even a row parked/failed afterwards reports `replied` (backend
+  // `deriveReceiptState()` has the same first branch).
   if (has(source.replied_at) || declared === 'replied') {
     return 'replied';
   }
+  // Cross-review P2.5 E-R6: failure/park outranks the read/ACK milestones, in
+  // the exact order of `src/receipts.js#deriveReceiptState()` (E-R1). E-1 keeps
+  // `read_at` on a delivery that is still queued for dispatch; when that row is
+  // later parked by the Q12 failure stop or fails to launch, the public receipt
+  // must say `held`/`failed` instead of claiming the message was read — the 2.3
+  // pause banner and a "已读" chip must never coexist for the same recipient.
+  if (isReceiptFailureState(declared)) {
+    return declared;
+  }
+  if (status === 'held') {
+    return 'held';
+  }
+  if (status === 'failed' || status === 'dead_letter') {
+    return 'failed';
+  }
+  if (status === 'skipped') {
+    return 'skipped';
+  }
+  // Engine-declared milestones (it only writes these on real events).
   if (has(source.read_at) || declared === 'read') {
     return 'read';
   }
@@ -158,25 +180,12 @@ export function receiptStateOf(
   ) {
     return 'delivered';
   }
-  // Failure / observer words pass through untouched.
-  if (isReceiptFailureState(declared)) {
-    return declared;
-  }
+  // Observer words pass through untouched.
   if (declared === 'visible' || declared === 'stored') {
     return declared;
   }
-  const status = source.status ?? null;
   if (status === 'visible') {
     return 'visible';
-  }
-  if (status === 'held') {
-    return 'held';
-  }
-  if (status === 'failed' || status === 'dead_letter') {
-    return 'failed';
-  }
-  if (status === 'skipped') {
-    return 'skipped';
   }
   if (status == null && declared == null) {
     return null;

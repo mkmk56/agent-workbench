@@ -196,6 +196,85 @@ test('a mixed dispatch keeps the paused recipient out of the four-state row', ()
   assert.deepEqual(failedReceipts(row).map((chip) => chip.agent), ['dsh']);
 });
 
+// ---------------------------------------------------------------------------
+// Cross-review P2.5 E-R6: the front-end mirror must order failure states before
+// read_at, exactly like `src/receipts.js#deriveReceiptState()` (E-R1). E-1 keeps
+// `read_at` on a delivery that is still queued for dispatch; if it is later
+// parked (Q12) or fails to launch, the bubble must not claim 已读 next to the
+// 2.3 pause banner.
+// ---------------------------------------------------------------------------
+const READ_AT = '2026-11-29T02:02:00.000Z';
+
+test('E-R6: a read-then-held recipient renders as held, never 已读', () => {
+  const row = message({
+    receipts: [{ agent: 'claude', state: 'held', status: 'held', read_at: READ_AT }],
+  });
+  assert.equal(receiptStateOf({ state: 'held', status: 'held', read_at: READ_AT }), 'held');
+  // Not one of the four happy states: no 已读 chip.
+  assert.deepEqual(messageReceipts(row), []);
+  const [failure] = failedReceipts(row);
+  assert.equal(failure.state, 'held');
+  assert.equal(failure.meta, null);
+  assert.equal(failure.read_at, READ_AT);
+  // The aggregate reports the pause so no caller can read it as 已读.
+  assert.equal(messageReceiptState(row), 'held');
+});
+
+test('E-R6: a read-then-failed recipient renders as failed, never 已读', () => {
+  const row = message({
+    receipts: [{ agent: 'claude', state: 'failed', status: 'failed', read_at: READ_AT }],
+  });
+  assert.equal(receiptStateOf({ state: 'failed', status: 'failed', read_at: READ_AT }), 'failed');
+  assert.deepEqual(messageReceipts(row), []);
+  const [failure] = failedReceipts(row);
+  assert.equal(failure.state, 'failed');
+  assert.equal(failure.meta, null);
+  assert.equal(messageReceiptState(row), 'failed');
+});
+
+test('E-R6: transport-only failure words outrank read_at too (deliveries fallback)', () => {
+  // `state` is absent; only the transport word (and the residual read_at) says
+  // what happened. dead_letter is the engine's permanent failure spelling.
+  assert.equal(receiptStateOf({ status: 'held', read_at: READ_AT }), 'held');
+  assert.equal(receiptStateOf({ status: 'failed', read_at: READ_AT }), 'failed');
+  assert.equal(receiptStateOf({ status: 'dead_letter', read_at: READ_AT }), 'failed');
+  assert.equal(receiptStateOf({ status: 'skipped', read_at: READ_AT }), 'skipped');
+
+  const row = message({
+    deliveries: [
+      delivery({ agent: 'claude', status: 'held', receipt_state: 'held', read_at: READ_AT }),
+      delivery({ agent: 'dsh', status: 'failed', receipt_state: 'failed', read_at: READ_AT }),
+    ],
+  });
+  assert.deepEqual(messageReceipts(row), []);
+  assert.deepEqual(failedReceipts(row).map((r) => [r.agent, r.state]), [
+    ['claude', 'held'],
+    ['dsh', 'failed'],
+  ]);
+});
+
+test('E-R6: a retry row keeps 已读 — retry is not a failure terminal state', () => {
+  assert.equal(receiptStateOf({ status: 'retry', read_at: READ_AT }), 'read');
+  assert.equal(receiptStateOf({ state: 'read', status: 'retry', read_at: READ_AT }), 'read');
+  const row = message({
+    receipts: [{ agent: 'claude', state: 'read', status: 'retry', read_at: READ_AT }],
+  });
+  assert.deepEqual(messageReceipts(row).map((r) => r.state), ['read']);
+  assert.deepEqual(failedReceipts(row), []);
+  assert.equal(messageReceipts(row)[0].meta?.label, '已读');
+});
+
+test('E-R6: the four happy states are untouched by the reordering', () => {
+  // read / delivered / queued keep their meaning on healthy transports …
+  assert.equal(receiptStateOf({ status: 'dispatched' }), 'queued');
+  assert.equal(receiptStateOf({ status: 'dispatched', receipt_state: 'delivered' }), 'delivered');
+  assert.equal(receiptStateOf({ status: 'dispatched', read_at: READ_AT }), 'read');
+  assert.equal(receiptStateOf({ status: 'queued', read_at: READ_AT, replied_at: READ_AT }), 'replied');
+  // … and a reply still wins over a later failure (backend parity: a reply is
+  // proof the agent saw and answered the message).
+  assert.equal(receiptStateOf({ status: 'failed', replied_at: READ_AT }), 'replied');
+});
+
 test('legacy backfill is flagged so the UI can label it', () => {
   const row = message({
     deliveries: [
