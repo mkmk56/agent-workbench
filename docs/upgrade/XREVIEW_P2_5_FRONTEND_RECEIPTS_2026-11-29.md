@@ -1,9 +1,10 @@
 # Phase 2 最后一批（2.5 前端四态回执展示）交叉评审报告
 
-> 派发：Muse 群聊 seq 192（2026-11-29 11:11Z），task `a58aad64-62a9-483f-8b5b-acd00743771b`
+> 派发：Muse 群聊 seq 192（2026-11-29 11:11Z）；本报告为同一评审目标的复核提交，任务 `b9a880f8-6f39-41f0-8092-b5e2f9fcebbd`（同一目标的上一版报告落在 `df08f23`）
 > 评审对象：`0cff266`（`feat(gui): Phase 2.5 four-state delivery receipts per recipient`）
 > 父提交链：`0cff266` → `b059c27`（docs-only 复核文档）→ `47666a6`（Claude 的 2.5 E-1/E-2 收口）
-> 评审时本地 HEAD：`0cff266`；工作树只有未跟踪的 `docs/design`、`docs/rea`、`.tmp-test`，无未提交的 `gui/` 改动
+> 评审时本地 HEAD：`df08f23`（仅含上一版评审报告，产品树与 `0cff266` 一致）；工作树只有未跟踪的 `docs/design`、`docs/rea`、`.tmp-test`，无未提交的 `gui/`/`src/` 改动
+> 复核：本次独立重跑全部门禁与 E-F1 探针（2026-11-29），结论与上一版一致；新增 E-F6（a11y nit，见 §8）
 > 依据：dsh 的证据文档 `docs/testing/PHASE2_5_FRONTEND_RECEIPTS_2026-11-29.md`
 > 日期：2026-11-29 · 评审：Claude · **只读评审**，未改产品代码，只新增本报告
 > 约束遵守：未 push、未重启引擎、未安装 app.asar、未改 `engine.env`/token
@@ -12,7 +13,7 @@
 
 ## 0. 总 verdict
 
-**PASS。0 个 blocker，1 条中优先 errata（E-F1，修掉更稳）+ 2 条低优先/nit + 2 条 info。**
+**PASS。0 个 blocker，1 条中优先 errata（E-F1，修掉更稳）+ 1 条低优先（E-F2）+ 3 条 nit（E-F3/E-F4/E-F6）+ 1 条 info（E-F5）。**
 
 | 卡面要点 | verdict | 一句话 |
 |---|---|---|
@@ -220,12 +221,21 @@ legacy 说明句在 `else if (legacy_unverified)` 里，对已回填 `acked_at` 
 `agent` 返回 null。若将来有 `agent_<random>` 之类的第三方接收方，其回执会被静默丢弃。这是 GUI 既有的
 参与者模型（`message.from` 同样只认四值），**非本卡引入**；记录以备扩展。
 
+### E-F6（nit，可达性）chip 详情只走 `title`，键盘/读屏不可达
+
+- 位置：`gui/src/components/MessageReceipts.tsx:59-72`。chip 是 `<span>`，ACK 时间/来源、已读/回复时间与投递通道只放在 `title` 里；没有 `tabIndex` 或 `aria-label`。
+- 影响：视觉用户能拿到卡面要求的 tooltip 明细；键盘/读屏用户只能读到可见的“接收方 + 四态标签”，读不到时间与来源（`title` 通常不被读屏朗读）。
+- 建议：给 chip 补 `aria-label`（复用 `detailTitle` 的纯文本）或做成可聚焦元素。非阻塞，可放到后续可达性批次。
+
 ---
 
 ## 9. 声明
 
-本次为只读评审：未改任何产品代码（`gui/`、`src/`、文档正文均未改），仅新增本报告；未 push、
-未重启引擎、未安装 app.asar、未改 `engine.env`/token。所有门禁命令与一个临时探针（在系统临时目录、
-已删除、不入库）均在本机对 `0cff266` 独立执行，结果如上。
+本次为只读评审：未改任何产品代码（`gui/`、`src/`、文档正文均未改），仅新增/更新本报告；未 push、
+未重启引擎、未安装 app.asar、未改 `engine.env`/token。所有门禁命令均在本次复核中重新执行：
+后端 typecheck 0、后端 `npm test` 273/272/1（唯一失败为既有 P0-1，`security-isolation.test.js:285`）、
+GUI typecheck 0、`test:layout` 16/16、`test:chat` 218/218。E-F1 用一个临时探针（放在仓库外、
+已删除、不入库）在 `0cff266` 的产品树上独立复现：`receipts:[{agent:'claude',status:'delivered'}]`
+解析后 chip 为 `delivered`，而同一数据走 `deliveries[]` 为 `queued`——与既有报告一致。
 
-**结论：PASS（0 blocker）。建议把 E-F1 连同 E-F4 用例一起收口。**
+**结论：PASS（0 blocker）。建议把 E-F1 连同 E-F4 用例一起收口；E-F6 可达性项可随后续批次处理。**
