@@ -397,6 +397,119 @@ test('2.5 errata E-2: a synchronous executor start failure never leaves dispatch
 });
 
 // ---------------------------------------------------------------------------
+// 2.5 errata E-R1: a read queued row that later fails reports the failure
+// ---------------------------------------------------------------------------
+test('2.5 errata E-R1: a read queued delivery that fails to launch reports failed, not read', () => {
+  const dir = tempDir('p25-errata-er1-');
+  let store = null;
+  let scheduler = null;
+  try {
+    const config = makeConfig(dir, {
+      agentAutoDeliver: true,
+      maxParallel: 1,
+      dshParallel: 1,
+      taskWorktrees: false,
+      heartbeatMs: 60_000,
+      taskTimeoutMs: 60_000,
+      staleAfterMs: 60_000
+    });
+    store = new Store(join(dir, 'workbench.db'), dir);
+    // Same real trigger as the E-2 case: the CLI binary cannot be found, so
+    // executor.start() throws inside createTask()'s own pump.
+    scheduler = new Scheduler(store, config, {
+      executors: { claude: { start() { throw new Error('spawn claude ENOENT'); } } }
+    });
+    const messages = new MessageService({ store, scheduler, config });
+    scheduler.messages = messages;
+    const chats = new ChatService({ store, messages, config });
+
+    const chatId = seedChat(store);
+    addAgent(store, chatId, 'claude');
+    const active = seedTask(store, { agent: 'claude', chatId, state: 'WORKING' });
+
+    // The agent is busy: the dispatch waits in the Q12 queue.
+    const sent = actionMessage(chats, store, { chatId, clientMsgId: 'p25-errata-er1' });
+    assert.equal(store.getDelivery(sent.message_id, 'claude').status, 'queued');
+
+    // E-1: the busy agent reads the queued text; only read_at is recorded and
+    // the row stays queued with read_at set.
+    assert.equal(messages.markReadReceiptsForMessages({
+      chatId, agent: 'claude', messageIds: [sent.message_id]
+    }), 1);
+    let delivery = store.getDelivery(sent.message_id, 'claude');
+    assert.equal(delivery.status, 'queued');
+    assert.equal(delivery.acked_at, null);
+    assert.ok(delivery.read_at);
+
+    // The slot frees, the flush launches, and executor.start() throws
+    // synchronously: the row settles as failed/not_acknowledged (E-2) while
+    // the earlier read_at fact remains on it.
+    store.updateTask(active.id, { state: 'COMPLETED', process_state: 'exited_success' });
+    messages.processQueuedChatDeliveries(chatId);
+
+    delivery = store.getDelivery(sent.message_id, 'claude');
+    assert.equal(delivery.status, 'failed');
+    assert.equal(delivery.error_kind, 'not_acknowledged');
+    assert.ok(delivery.read_at, 'the read fact is still recorded');
+
+    // E-R1: every public receipt surface reports the failure, not `read`.
+    const described = messages.describeMessage(store.getMessage(sent.message_id), { deliveries: true });
+    assert.equal(described.receipt_state, 'failed');
+    assert.equal(described.deliveries.find((d) => d.agent === 'claude').receipt_state, 'failed');
+    assert.equal(messages.aggregateMessageReceipt(sent.message_id), 'failed');
+    assert.deepEqual(messages.receiptsForMessage(sent.message_id).map((row) => row.state), ['failed']);
+    const summary = messages.receiptSummary(chatId);
+    assert.equal(summary.claude.failed, 1);
+    assert.equal(summary.claude.read, undefined, 'a failed delivery must not be counted as read');
+  } finally {
+    if (scheduler) {
+      for (const entry of scheduler.running.values()) {
+        clearTimeout(entry.timeoutTimer);
+        clearInterval(entry.heartbeatTimer);
+      }
+    }
+    cleanup(dir, store);
+  }
+});
+
+test('2.5 errata E-R1: a read queued delivery parked by the Q12 failure stop reports held', () => {
+  const dir = tempDir('p25-errata-er1-held-');
+  const { store, chats, messages } = makeServices(dir, { config: { agentAutoDeliver: true } });
+  try {
+    const chatId = seedChat(store);
+    addAgent(store, chatId, 'claude');
+    const active = seedTask(store, { agent: 'claude', chatId, state: 'WORKING' });
+
+    const sent = actionMessage(chats, store, { chatId, clientMsgId: 'p25-errata-er1-held' });
+    assert.equal(store.getDelivery(sent.message_id, 'claude').status, 'queued');
+    assert.equal(messages.markReadReceiptsForMessages({
+      chatId, agent: 'claude', messageIds: [sent.message_id]
+    }), 1);
+
+    // The occupying round ends FAILED; Q12 parks the queued row as held while
+    // read_at from the earlier read is still present.
+    store.updateTask(active.id, { state: 'FAILED', process_state: 'exited_failure' });
+    messages.onTaskFinished(active.id);
+
+    const delivery = store.getDelivery(sent.message_id, 'claude');
+    assert.equal(delivery.status, 'held');
+    assert.equal(delivery.error_kind, 'held');
+    assert.ok(delivery.read_at);
+
+    const described = messages.describeMessage(store.getMessage(sent.message_id), { deliveries: true });
+    assert.equal(described.receipt_state, 'held');
+    assert.equal(described.deliveries.find((d) => d.agent === 'claude').receipt_state, 'held');
+    assert.equal(messages.aggregateMessageReceipt(sent.message_id), 'held');
+    assert.deepEqual(messages.receiptsForMessage(sent.message_id).map((row) => row.state), ['held']);
+    const summary = messages.receiptSummary(chatId);
+    assert.equal(summary.claude.held, 1);
+    assert.equal(summary.claude.read, undefined, 'a held delivery must not be counted as read');
+  } finally {
+    cleanup(dir, store);
+  }
+});
+
+// ---------------------------------------------------------------------------
 // 2.5 executor integration: the real scheduler emits the ACK at process start
 // ---------------------------------------------------------------------------
 test('2.5: a real Scheduler ACKs the delivery when executor.start() succeeds', () => {

@@ -23,11 +23,17 @@ const FAILURE_STATES = new Set(['failed', 'held', 'skipped']);
 export function deriveReceiptState(delivery = {}) {
   if (!delivery) return 'queued';
   if (delivery.replied_at || delivery.receipt_state === 'replied') return 'replied';
+  // E-R1 (2.5 errata): the transport failure/park states outrank the
+  // read/ack milestones. E-1 keeps `read_at` on a row that is still queued for
+  // dispatch; if that row later fails to launch (failed/not_acknowledged) or
+  // is parked by the Q12 failure stop (held), the public receipt must report
+  // the failure instead of claiming the message was read. A reply still wins:
+  // it is proof the receiving agent actually saw and answered the message.
+  if (FAILURE_STATES.has(delivery.status)) return delivery.status;
+  if (delivery.status === 'dead_letter') return 'failed';
   if (delivery.read_at || delivery.receipt_state === 'read') return 'read';
   if (delivery.acked_at || delivery.receipt_state === 'delivered') return 'delivered';
   if (delivery.status === 'visible') return 'visible';
-  if (FAILURE_STATES.has(delivery.status)) return delivery.status;
-  if (delivery.status === 'dead_letter') return 'failed';
   return 'queued';
 }
 
