@@ -552,8 +552,13 @@ export interface ChatDelivery {
  */
 export interface ChatReceipt {
   agent: ChatParticipantId | 'unknown';
-  /** queued | delivered | read | replied (failure words pass through). */
-  state: string;
+  /**
+   * The engine-declared receipt state: queued | delivered | read | replied
+   * (failure words pass through). `null` when the payload carried no explicit
+   * `state`; the transport `status` below is a different fact and must never
+   * be folded in here (cross-review P2.5 E-F1).
+   */
+  state: string | null;
   /** Transport state the receipt was derived from (queued/dispatched/…). */
   status: string;
   mode?: string | null;

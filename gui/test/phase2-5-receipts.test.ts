@@ -294,6 +294,44 @@ test('unknown recipients are dropped, a transport-only row still resolves honest
   ]);
 });
 
+// Cross-review P2.5 E-F1: `normalizeReceipt` must not fold the transport
+// `status` into `state`. A `receipts[]` row that only carries a bare
+// status='delivered' is exactly as unverified as the deliveries[] fallback.
+test('a receipts[] row with only a transport status renders 未确认, not 已送达', () => {
+  const row = normalizeMessage({
+    message_id: 'msg-11',
+    chat_id: 'chat-1',
+    summary: '只有传输词的回执行',
+    status: 'queued',
+    receipts: [{ agent: 'claude', status: 'delivered' }],
+  });
+  assert.ok(row != null);
+  // The parsed row keeps the two facts apart and fabricates no engine state.
+  assert.equal(row.receipts?.[0].state, null);
+  assert.equal(row.receipts?.[0].status, 'delivered');
+  const [chip] = messageReceipts(row);
+  assert.equal(chip.state, 'queued');
+  assert.equal(chip.status, 'delivered');
+  assert.equal(chip.meta?.label, '未确认');
+  // Same data through the deliveries[] fallback must agree.
+  const legacy = message({ status: 'delivered', deliveries: [delivery({ status: 'delivered' })] });
+  assert.equal(messageReceipts(legacy)[0].state, 'queued');
+});
+
+test('an engine-declared state without a transport status still renders', () => {
+  // Dropping the status fallback must not drop the row (E-F1 fix note).
+  const row = normalizeMessage({
+    message_id: 'msg-12',
+    chat_id: 'chat-1',
+    summary: '只有引擎声明',
+    status: 'queued',
+    receipts: [{ agent: 'claude', state: 'read', read_at: '2026-11-29T02:02:00.000Z' }],
+  });
+  assert.ok(row != null);
+  assert.equal(row.receipts?.[0].state, 'read');
+  assert.equal(messageReceipts(row)[0].state, 'read');
+});
+
 // ---------------------------------------------------------------------------
 // chat_status.receipts — the per-agent four-state roll-up.
 // ---------------------------------------------------------------------------

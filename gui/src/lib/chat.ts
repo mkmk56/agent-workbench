@@ -378,17 +378,20 @@ export function normalizeReceipt(raw: unknown): ChatReceipt | null {
   if (agent == null) {
     return null;
   }
-  // The engine sends `state`; older/hand-built payloads may only carry the
-  // transport `status`. Both are kept so the helpers can derive honestly
-  // instead of trusting a bare `delivered` word.
-  const state = readString(record, 'state', 'receipt_state') ?? readString(record, 'status');
-  if (state == null) {
+  // The engine sends `state` (already derived from the delivery's ACK proof).
+  // The transport `status` is a different fact and is kept separately: folding
+  // it into `state` would let a bare `status='delivered'` row claim a receiver
+  // ACK (cross-review P2.5 E-F1). Older/hand-built payloads that only carry
+  // `status` are still kept; `receiptStateOf` derives from both fields.
+  const state = readString(record, 'state', 'receipt_state');
+  const status = readString(record, 'status');
+  if (state == null && status == null) {
     return null;
   }
   return {
     agent,
     state,
-    status: readString(record, 'status') ?? state,
+    status: status ?? state ?? '',
     mode: readString(record, 'mode', 'delivery_mode'),
     acked_at: readString(record, 'acked_at'),
     ack_source: readString(record, 'ack_source'),
