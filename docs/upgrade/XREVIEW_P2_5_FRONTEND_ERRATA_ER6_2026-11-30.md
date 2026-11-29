@@ -170,3 +170,39 @@
 3. **聚合 E-R9**（“一失败 + 一未确认 → 取 `queued`”）语义保持不变，本卡只改单行派生，未触聚合。
 
 结论：**E-R6 PASS，收口完成，0 blocker。**
+
+---
+
+## 7. 二次独立复核（task `22fcb847`，2026-11-30）
+
+本地 HEAD 已包含本文件（`b4efb7a`，docs-only，代码仍为 `70bd112`）。本节是另一次**独立实跑**的
+复核记录，结论与上文一致：**PASS，0 blocker，0 新增 errata**。
+
+- **仓库外探针**（`C:\Claude\tmp-er6-verify\`，跑完已删除）：直接 import 真实
+  `gui/src/lib/chat.ts#normalizeMessage`、`gui/src/lib/chat-receipts.ts` 与
+  `src/receipts.js#deriveReceiptState`，6/6 项通过：
+  - `receipts[]` read-then-held → `held`、`messageReceipts=[]`、`failedReceipts=[held, actionable=false]`、聚合 `held`；
+  - `receipts[]` read-then-failed → `failed`、无 chip、聚合 `failed`；
+  - `deliveries[]` transport-only `held/failed/dead_letter/skipped` + `read_at` → 失败态，不进 chip；
+  - `retry + read_at` → `read`（label 已读，`failedReceipts=[]`）；
+  - 四态正常路径（裸 `status=delivered` → `queued`、`receipt_state=delivered` → `delivered`、
+    `read_at` → `read`、`replied_at` → `replied`、`status=failed + replied_at` → `replied`）不变；
+  - 前后端派生矩阵：10 种 `status` × 8 种时间戳/声明组合（去掉“空行”这一项前端刻意返回
+    `null` 的非投递输入，共 79 组）逐组 `deriveReceiptState === receiptStateOf`，0 处不一致。
+- **渲染路径**：`MessageBubble.tsx:581` → `MessageReceipts.tsx:47` 只渲染 `messageReceipts()`；
+  失败行 `actionable=false` 被排除，2.3 的 `MessageBubble.tsx:498-551` 暂停横幅仍按
+  `deliveries[].status==='held'` 独立显示——两条事实分处两线，不再并存“已读”chip。
+- **门禁（本机实跑，HEAD `b4efb7a`，代码 `70bd112`）**：
+  GUI typecheck **0 错**（两个 tsconfig，exit 0）；GUI layout **16/16**、chat **225/225**
+  （合计 **241/241**，exit 0）；后端 typecheck `checked 65 JavaScript files; 0 failure(s)`；
+  后端 `npm test` **275 tests / 274 pass / 1 fail**，唯一失败为既有 P0-1 环境项
+  `test/security-isolation.test.js:285`（`TEMP` 指向仓库内 `.tmp-sandbox`，`notStrictEqual` 路径相同），
+  失败集合与基线完全一致，无新增失败。
+- **变异测试（独立重做）**：同工作树临时把 `receiptStateOf()` 恢复为“`read_at` 先于失败态”，
+  2.5 suite 变为 **28 tests / 25 pass / 3 fail**，3 条恰为 E-R6 的 read-then-held / read-then-failed /
+  transport-only 用例；`retry` 与四态用例仍绿。`git checkout` 还原后文件哈希
+  `a8018900106f979d5c23e82c5523c7e386618ad0f2303e7526dce0894d642380` 与修复版一致，
+  `git status gui/ src/` 干净。
+- **范围**：未 push、未重启引擎、未安装 app.asar、未改 engine.env/token；后端 `src/` 一行未动。
+
+结论（二次复核）：**E-R6 PASS，0 blocker，0 新增 errata。**
