@@ -47,6 +47,8 @@ export const RUN_EVENT = Object.freeze({
   STATE: 'state',
   TASK_STATE: 'task_state',
   WORKSPACE: 'workspace',
+  // Phase 3.1: the result of harvesting a worktree into the main workspace.
+  WORKSPACE_MERGE: 'workspace_merge',
   CANCEL_REQUESTED: 'cancel_requested',
   STOP_UNVERIFIED: 'stop_unverified',
   RECOVERED: 'recovered',

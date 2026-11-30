@@ -40,6 +40,11 @@ export const BLOCKER = Object.freeze({
   // Phase 2.3 (Q12 B): a task waited in the scheduler queue beyond the queue
   // timeout and never got a concurrency slot. This is not an agent failure.
   QUEUE_TIMEOUT: 'queue_timeout',
+  // Phase 3.1: the agent finished successfully in its worktree, but the
+  // changes could not be harvested into the main workspace (conflict or git
+  // error). The task is FAILED and the worktree is kept for manual merge; no
+  // change is silently overwritten.
+  WORKSPACE_MERGE: 'workspace_merge',
   UNKNOWN: 'unknown'
 });
 

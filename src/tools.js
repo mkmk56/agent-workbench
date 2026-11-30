@@ -283,17 +283,20 @@ export function registerTools(server, {
       agent: z.enum(['claude', 'dsh']).describe('Executor to use'),
       prompt: z.string().min(1).describe('Task text'),
       cwd: z.string().optional().describe('Working directory; defaults to the workbench directory'),
+      workspace_mode: z.enum(['worktree', 'shared']).optional()
+        .describe('Phase 3.1 isolation: worktree (default) or shared (SharedWrite, one write Run at a time)'),
       session_id: z.string().optional().describe('Existing session to continue; omit to start a new one'),
       model: z.string().optional().describe('Optional model for this task; overrides the engine per-agent model'),
       max_turns: z.number().int().min(1).optional().describe('Accepted for compatibility; not enforced'),
       timeout_ms: z.number().int().min(1000).optional().describe('Optional per-task timeout')
     }
-  }, async ({ agent, prompt, cwd, session_id, model, max_turns, timeout_ms }) => {
+  }, async ({ agent, prompt, cwd, workspace_mode, session_id, model, max_turns, timeout_ms }) => {
     void max_turns;
     try {
       requireOperator(auth, 'task_start');
       const result = scheduler.createTask({
-        agent, prompt, cwd, sessionId: session_id, model, timeoutMs: timeout_ms
+        agent, prompt, cwd, workspaceMode: workspace_mode,
+        sessionId: session_id, model, timeoutMs: timeout_ms
       });
       return asText(result);
     } catch (error) {

@@ -116,6 +116,7 @@ const UPDATABLE = new Set(TASK_COLUMNS.filter((c) => c !== 'id' && c !== 'create
 const RUN_COLUMNS = [
   'run_id', 'task_id', 'agent', 'attempt', 'state', 'parent_run_id', 'session_id',
   'cwd', 'workspace_mode', 'worktree_path', 'worktree_base_ref',
+  'worktree_base_commit', 'workspace_exclusive',
   'process_images_json',
   'model', 'model_source', 'provider',
   'idempotency_key', 'stop_unverified', 'stop_reason',
@@ -518,6 +519,10 @@ export class Store {
         workspace_mode TEXT,
         worktree_path TEXT,
         worktree_base_ref TEXT,
+        -- Phase 3.1: resolved base commit for harvest, and whether this Run is
+        -- a shared-write Run that requires the global exclusive write slot.
+        worktree_base_commit TEXT,
+        workspace_exclusive INTEGER NOT NULL DEFAULT 0,
         -- E1: executable image names accepted for this Run's PID, persisted at
         -- launch so a restarted engine can reject a reused PID before killing.
         process_images_json TEXT,
@@ -1083,6 +1088,19 @@ export class Store {
           + "WHERE status = 'delivered' AND receipt_state = 'queued'"
         );
       });
+
+    // Phase 3.1 (Q4=C, full version): result harvest needs the exact commit the
+    // worktree started from, and the scheduler needs to know whether a Run must
+    // hold the global exclusive write slot (SharedWrite / non-Git fallback).
+    // Additive columns; existing Runs default to not-exclusive and no harvest
+    // base (a legacy worktree Run is treated as unharvestable rather than
+    // silently dropped).
+    this._migrate(17, 'phase3-worktree-harvest',
+      'ALTER TABLE runs DROP COLUMN workspace_exclusive; '
+      + 'ALTER TABLE runs DROP COLUMN worktree_base_commit;', () => {
+        this._addColumnIfMissing('runs', 'worktree_base_commit', 'TEXT');
+        this._addColumnIfMissing('runs', 'workspace_exclusive', 'INTEGER NOT NULL DEFAULT 0');
+      });
   }
 
   _migrate(version, name, inverse, fn) {
@@ -1197,6 +1215,7 @@ export class Store {
     for (const c of RUN_COLUMNS) row[c] = run[c] ?? null;
     row.attempt = row.attempt ?? 1;
     row.stop_unverified = row.stop_unverified ?? 0;
+    row.workspace_exclusive = row.workspace_exclusive ?? 0;
     row.created_at = row.created_at || now;
     row.updated_at = row.updated_at || now;
     const cols = RUN_COLUMNS.join(', ');

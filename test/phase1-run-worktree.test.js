@@ -66,6 +66,7 @@ function makeTempRepo(dir) {
   runGit(repo, ['init', '-q']);
   runGit(repo, ['config', 'user.email', 'test@example.invalid']);
   runGit(repo, ['config', 'user.name', 'Test']);
+  runGit(repo, ['config', 'core.autocrlf', 'false']);
   writeFileSync(join(repo, 'shared.txt'), 'base\n', 'utf8');
   runGit(repo, ['add', 'shared.txt']);
   runGit(repo, ['commit', '-q', '-m', 'base']);
@@ -379,7 +380,7 @@ test('Q-B: stop_unverified immediately marks the origin message 结论未送达'
 // ---------------------------------------------------------------------------
 // 1.6 — per-task worktrees
 // ---------------------------------------------------------------------------
-test('1.6: concurrent tasks edit the same relative file in isolated worktrees, then clean up', () => {
+test('1.6: concurrent tasks write isolated worktrees, then harvest and clean up', () => {
   const dir = tempDir('run-worktree-');
   let store = null;
   let scheduler = null;
@@ -405,11 +406,17 @@ test('1.6: concurrent tasks edit the same relative file in isolated worktrees, t
     assert.ok(taskA.cwd.startsWith(join(dir, 'worktrees')));
     assert.ok(existsSync(taskA.cwd) && existsSync(taskB.cwd));
 
-    writeFileSync(join(taskA.cwd, 'shared.txt'), 'A\n', 'utf8');
-    writeFileSync(join(taskB.cwd, 'shared.txt'), 'B\n', 'utf8');
-    assert.equal(readFileSync(join(taskA.cwd, 'shared.txt'), 'utf8'), 'A\n');
-    assert.equal(readFileSync(join(taskB.cwd, 'shared.txt'), 'utf8'), 'B\n',
-      'concurrent edits of the same relative file do not collide');
+    // Distinct files keep this test focused on isolation + clean harvest; the
+    // overlapping-edit case is the deliberate conflict path covered by the
+    // Phase 3.1 suite.
+    writeFileSync(join(taskA.cwd, 'a.txt'), 'A\n', 'utf8');
+    writeFileSync(join(taskB.cwd, 'b.txt'), 'B\n', 'utf8');
+    assert.equal(readFileSync(join(taskA.cwd, 'a.txt'), 'utf8'), 'A\n');
+    assert.equal(readFileSync(join(taskB.cwd, 'b.txt'), 'utf8'), 'B\n');
+    assert.equal(existsSync(join(taskA.cwd, 'b.txt')), false,
+      'task A cannot see task B worktree edits');
+    assert.equal(existsSync(join(taskB.cwd, 'a.txt')), false,
+      'task B cannot see task A worktree edits');
 
     for (const created of [a, b]) {
       contexts[created.task_id].setResult({ isError: false, text: `${created.task_id} done` });
@@ -417,8 +424,11 @@ test('1.6: concurrent tasks edit the same relative file in isolated worktrees, t
     }
     assert.equal(store.getTask(a.task_id).state, 'COMPLETED');
     assert.equal(store.getTask(b.task_id).state, 'COMPLETED');
-    assert.equal(existsSync(taskA.cwd), false, 'worktree A removed at task end');
-    assert.equal(existsSync(taskB.cwd), false, 'worktree B removed at task end');
+    assert.equal(existsSync(taskA.cwd), false, 'worktree A removed after harvest');
+    assert.equal(existsSync(taskB.cwd), false, 'worktree B removed after harvest');
+    // Phase 3.1: both results were harvested into the main working tree.
+    assert.equal(readFileSync(join(repo, 'a.txt'), 'utf8'), 'A\n');
+    assert.equal(readFileSync(join(repo, 'b.txt'), 'utf8'), 'B\n');
     const listed = runGit(repo, ['worktree', 'list', '--porcelain']);
     assert.equal(listed.includes(taskA.cwd), false);
     assert.equal(listed.includes(taskB.cwd), false);

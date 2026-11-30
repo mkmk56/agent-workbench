@@ -6,7 +6,7 @@ import { BLOCKER, ORCH_STATE, PROCESS_STATE, TURN_STATE, deriveState } from './s
 import { RUN_EVENT, RUN_STATE, isRunTerminal } from './runs.js';
 import { MODEL_SOURCE, normalizeModel, resolveAgentModel, resolveTaskModel } from './models.js';
 import {
-  createTaskWorktree, detectRepoRoot, isUnderWorktreeRoot, removeTaskWorktree
+  createTaskWorktree, detectRepoRoot, harvestTaskWorktree, isUnderWorktreeRoot, removeTaskWorktree
 } from './worktree.js';
 import { claudeExecutor } from './executors/claude.js';
 import { dshExecutor } from './executors/dsh.js';
@@ -37,6 +37,10 @@ export class Scheduler {
     // their session. Used only to log the hold once per task instead of on
     // every pump pass.
     this._sessionHoldLogged = new Set();
+    // Phase 3.1: task ids currently held back because another Run owns the
+    // global exclusive write slot (SharedWrite / non-Git fallback). Logged once
+    // per task, mirroring _sessionHoldLogged.
+    this._writeSlotHoldLogged = new Set();
     this.pumping = false;
     this.versionCache = null;
     this.sweepTimer = null;
@@ -58,7 +62,9 @@ export class Scheduler {
     return new Date().toISOString();
   }
 
-  createTask({ agent, prompt, cwd, sessionId, model, timeoutMs, threadId, originMessageId, chatId }) {
+  createTask({
+    agent, prompt, cwd, sessionId, model, timeoutMs, threadId, originMessageId, chatId, workspaceMode
+  }) {
     const executor = this.executors[agent];
     if (!executor) throw new Error(`unknown agent: ${agent}`);
     if (typeof prompt !== 'string' || prompt.length === 0) throw new Error('prompt must be a non-empty string');
@@ -117,7 +123,8 @@ export class Scheduler {
 
     const workspace = this._allocateWorkspace({
       taskId: id,
-      requestedCwd: staleWorktreeCwd ? null : requestedCwd
+      requestedCwd: staleWorktreeCwd ? null : requestedCwd,
+      workspaceMode
     });
     const dir = workspace.cwd;
     try {
@@ -190,6 +197,8 @@ export class Scheduler {
         workspace_mode: workspace.mode,
         worktree_path: workspace.worktreePath ?? null,
         worktree_base_ref: workspace.baseRef ?? null,
+        worktree_base_commit: workspace.baseCommit ?? null,
+        workspace_exclusive: workspace.exclusive ? 1 : 0,
         model: modelInfo.model,
         model_source: modelInfo.source,
         provider: modelInfo.provider,
@@ -247,6 +256,7 @@ export class Scheduler {
       status: ORCH_STATE.PENDING,
       run_id: run?.run_id ?? null,
       workspace: workspace.mode,
+      workspace_exclusive: Boolean(workspace.exclusive),
       cwd: dir,
       model: modelInfo.model,
       model_source: modelInfo.source,
@@ -259,16 +269,35 @@ export class Scheduler {
   // when it equals executorWorkspace or root (task_start's operator argument,
   // a rerun of a shared-workspace task). Internal callers that mean "default"
   // pass no cwd at all.
-  _allocateWorkspace({ taskId, requestedCwd }) {
-    if (requestedCwd) return { cwd: requestedCwd, mode: 'explicit' };
+  _allocateWorkspace({ taskId, requestedCwd, workspaceMode }) {
+    // B2: an explicit cwd is always honoured verbatim. It is outside the
+    // worktree/shared-write model, so it never takes the exclusive slot.
+    if (requestedCwd) return { cwd: requestedCwd, mode: 'explicit', exclusive: false };
     const fallback = this.config.executorWorkspace || this.config.root;
-    if (this.config.taskWorktrees === false) {
-      return { cwd: fallback, mode: 'shared' };
+
+    // Phase 3.1: an explicit SharedWrite declaration degrades to the global
+    // exclusive write slot, whether or not worktrees are enabled.
+    if (workspaceMode === 'shared') {
+      return { cwd: fallback, mode: 'shared', exclusive: true, declared: true };
     }
+
+    // Operators can still opt out of worktrees entirely; that restores the
+    // legacy shared behaviour (no exclusive slot) rather than serialising every
+    // task.
+    if (this.config.taskWorktrees === false) {
+      return { cwd: fallback, mode: 'shared', exclusive: false };
+    }
+
     const base = this.config.worktreeBase || this.config.root;
     const repoRoot = detectRepoRoot(base);
     if (!repoRoot) {
-      return { cwd: fallback, mode: 'shared', error: `not a git repository: ${base}` };
+      // Non-Git (or a base that is not a repository root): a write task cannot
+      // be isolated, so it degrades to the shared workspace and must hold the
+      // global exclusive write slot.
+      return {
+        cwd: fallback, mode: 'shared', exclusive: true,
+        error: `not a git repository: ${base}`
+      };
     }
     const worktreeRoot = this.config.worktreeRoot || join(this.config.dataDir, 'worktrees');
     const created = createTaskWorktree({
@@ -277,13 +306,18 @@ export class Scheduler {
       taskId,
       baseRef: this.config.worktreeBaseRef || 'HEAD'
     });
-    if (!created.ok) return { cwd: fallback, mode: 'shared', error: created.error };
+    if (!created.ok) {
+      // A failed worktree allocation is a degraded shared write: serialise it.
+      return { cwd: fallback, mode: 'shared', exclusive: true, error: created.error };
+    }
     return {
       cwd: created.path,
       mode: 'worktree',
       worktreePath: created.path,
       baseRef: created.base_ref,
-      repoRoot
+      baseCommit: created.base_commit,
+      repoRoot,
+      exclusive: false
     };
   }
 
@@ -344,6 +378,29 @@ export class Scheduler {
     }
   }
 
+  // Phase 3.1: does this task's latest Run require the global exclusive write
+  // slot? Runs launched before 3.1 have workspace_exclusive=0 and keep the old
+  // behaviour. A store error fails open (the launch guard reports it).
+  _taskNeedsExclusiveWrite(taskId) {
+    try {
+      const run = this.store.getLatestRunForTask(taskId);
+      return Boolean(run && Number(run.workspace_exclusive) === 1);
+    } catch {
+      return false;
+    }
+  }
+
+  // Returns the task id of an in-flight Run that currently owns the global
+  // exclusive write slot, or null. A frozen stop_unverified entry stays in
+  // this.running, so its slot is held too (Q-D).
+  _exclusiveWriteOwner(taskId) {
+    if (!this._taskNeedsExclusiveWrite(taskId)) return null;
+    for (const [id, entry] of this.running) {
+      if (id !== taskId && entry.exclusiveWrite) return id;
+    }
+    return null;
+  }
+
   // Phase 2.3 (Q12 B) queue policy. The values live here rather than in
 // config.js because 2.7 is being implemented in the same shared worktree;
 // config overrides win, environment variables are the production fallback.
@@ -378,6 +435,8 @@ _queuePolicy() {
         pendingReason = 'dsh_parallel';
       } else if (this._sessionLeaseBusy(task)) {
         pendingReason = 'session_lease';
+      } else if (this._exclusiveWriteOwner(task.id)) {
+        pendingReason = 'write_slot';
       }
       const created = Date.parse(task.created_at);
       return {
@@ -406,6 +465,7 @@ _queuePolicy() {
         const index = this.queue.indexOf(taskId);
         if (index >= 0) this.queue.splice(index, 1);
         this._sessionHoldLogged.delete(taskId);
+        this._writeSlotHoldLogged.delete(taskId);
         continue;
       }
       const created = Date.parse(task.created_at);
@@ -423,6 +483,7 @@ _queuePolicy() {
     const index = this.queue.indexOf(task.id);
     if (index >= 0) this.queue.splice(index, 1);
     this._sessionHoldLogged.delete(task.id);
+    this._writeSlotHoldLogged.delete(task.id);
     const now = this._now();
     const reason = `queue timeout after ${queueTimeoutMs}ms: no execution slot available`;
     let run = null;
@@ -483,9 +544,26 @@ _queuePolicy() {
         if (!task || task.state !== ORCH_STATE.PENDING) {
           this.queue.splice(index, 1);
           this._sessionHoldLogged.delete(taskId);
+          this._writeSlotHoldLogged.delete(taskId);
           continue;
         }
         if (task.agent === 'dsh' && limits.dsh >= this.config.dshParallel) {
+          index += 1;
+          continue;
+        }
+        // Phase 3.1: SharedWrite / non-Git tasks all write the same workspace,
+        // so only one such Run may be active at a time. The task keeps its
+        // queue position and is launched when the owner settles; this reuses
+        // the 2.3 FIFO queue rather than introducing a second queue.
+        const writeOwner = this._exclusiveWriteOwner(taskId);
+        if (writeOwner) {
+          if (!this._writeSlotHoldLogged.has(taskId)) {
+            this._writeSlotHoldLogged.add(taskId);
+            try {
+              this.store.appendLog(taskId, 'system',
+                `global write slot held by task ${writeOwner}; task stays queued`);
+            } catch { /* the store may be the failing component */ }
+          }
           index += 1;
           continue;
         }
@@ -514,6 +592,14 @@ _queuePolicy() {
               `session ${task.session_id} lease released; starting task`);
           } catch { /* the store may be the failing component */ }
         }
+        // Same release trace for the global write slot.
+        if (this._writeSlotHoldLogged.has(taskId)) {
+          this._writeSlotHoldLogged.delete(taskId);
+          try {
+            this.store.appendLog(taskId, 'system',
+              'global write slot released; starting task');
+          } catch { /* the store may be the failing component */ }
+        }
         // R1: one bad task must not abort the whole pump loop. launch() has
         // its own guard, but keep a last-resort catch here so the slot is
         // always released and the next queued task is still considered.
@@ -538,6 +624,9 @@ _queuePolicy() {
       // pre-v10 rows) have no run; every run helper is a no-op for them.
       runId: run?.run_id ?? null,
       worktreePath: run?.worktree_path ?? null,
+      worktreeBaseCommit: run?.worktree_base_commit ?? null,
+      // Phase 3.1: a shared-write Run holds the global exclusive write slot.
+      exclusiveWrite: Boolean(run && Number(run.workspace_exclusive) === 1),
       startedAt: Date.now(),
       // lastOutputAt is heartbeat bookkeeping; lastRealOutputAt is the only
       // source of truth for "silent for 15 minutes" (the wake watchdog).
@@ -911,6 +1000,49 @@ _queuePolicy() {
     }
   }
 
+  // Phase 3.1: apply a completed worktree's changes to the main workspace.
+  // Returns the harvestTaskWorktree() result; the caller turns a failure into
+  // FAILED/workspace_merge and keeps the worktree.
+  _harvestWorktree(entry, run) {
+    const repoRoot = this.config.worktreeBase || this.config.root;
+    const baseCommit = run?.worktree_base_commit || entry.worktreeBaseCommit || null;
+    let result;
+    try {
+      result = harvestTaskWorktree({
+        repoRoot,
+        worktreePath: entry.worktreePath,
+        baseCommit
+      });
+    } catch (error) {
+      result = { ok: false, error: error.message };
+    }
+    try {
+      if (result.ok) {
+        this.store.appendLog(entry.taskId, 'system', result.empty
+          ? 'worktree harvest: no changes to merge'
+          : `worktree harvest merged ${result.files?.length ?? 0} file(s) into ${repoRoot}`);
+      } else {
+        this.store.appendLog(entry.taskId, 'system',
+          `worktree harvest failed${result.conflict ? ' (conflict)' : ''}: ${result.error}; `
+          + 'task marked FAILED and worktree kept for manual merge');
+      }
+    } catch { /* ignore */ }
+    if (entry.runId) {
+      try {
+        this.store.appendRunEvent(entry.runId, {
+          kind: RUN_EVENT.WORKSPACE_MERGE,
+          detail: result.ok
+            ? { ok: true, empty: Boolean(result.empty), files: result.files ?? [], repo_root: repoRoot }
+            : {
+              ok: false, conflict: Boolean(result.conflict), error: result.error,
+              files: result.files ?? [], repo_root: repoRoot
+            }
+        });
+      } catch { /* ignore */ }
+    }
+    return result;
+  }
+
   // Remove the task worktree once its process is confirmed gone. A frozen
   // stop_unverified run keeps its worktree: the child may still be using it.
   _cleanupWorktree(entry) {
@@ -1050,6 +1182,21 @@ _queuePolicy() {
       blocker = null;
     }
 
+    // Phase 3.1: recover the worktree result BEFORE any cleanup. A successful
+    // task's edits are applied to the main workspace; a conflict or git error
+    // turns the task into a visible FAILED/workspace_merge and the worktree is
+    // kept for manual merge. finish() never removes a worktree before this.
+    let mergeResult = null;
+    if (state === ORCH_STATE.COMPLETED && entry.worktreePath) {
+      const run = entry.runId ? this.store.getRun(entry.runId) : null;
+      mergeResult = this._harvestWorktree(entry, run);
+      if (!mergeResult.ok) {
+        state = ORCH_STATE.FAILED;
+        processState = PROCESS_STATE.EXITED_FAILURE;
+        blocker = BLOCKER.WORKSPACE_MERGE;
+      }
+    }
+
     const summary = entry.result?.text?.trim() || null;
     // Phase 1.5: a dsh result block also lists the files it touched. Persist
     // them so task_status.files_modified is real data instead of always [].
@@ -1088,13 +1235,24 @@ _queuePolicy() {
       result: entry.result,
       error: runState === RUN_STATE.SUCCEEDED || runState === RUN_STATE.CANCELLED
         ? null
-        : (info?.error?.message
-          || (entry.result?.status ? `result ${entry.result.status}`
-            : (entry.result?.isError ? 'result is_error' : (blocker ?? 'failed'))))
+        : (mergeResult && !mergeResult.ok
+          ? `worktree merge failed: ${mergeResult.error}`
+          : (info?.error?.message
+            || (entry.result?.status ? `result ${entry.result.status}`
+              : (entry.result?.isError ? 'result is_error' : (blocker ?? 'failed')))))
     });
-    // The process is confirmed gone on every path that reaches finish(), so
-    // the per-task worktree can be removed. stop_unverified never gets here.
-    this._cleanupWorktree(entry);
+    // Phase 3.1 cleanup policy: a successfully harvested or cancelled task
+    // releases its worktree; a failed/blocked task keeps it for inspection.
+    // stop_unverified never reaches finish(). The harvest above already ran,
+    // so this is safe even when it failed (the worktree is then retained).
+    if (state === ORCH_STATE.COMPLETED || state === ORCH_STATE.CANCELLED) {
+      this._cleanupWorktree(entry);
+    } else if (entry.worktreePath) {
+      try {
+        this.store.appendLog(task.id, 'system',
+          `worktree kept for inspection at ${entry.worktreePath} (state=${state})`);
+      } catch { /* ignore */ }
+    }
 
     // Phase 1.5: name the result source in the same line, so a dsh run's
     // outcome is traceable to its result block (or to no_result) without a
@@ -1209,6 +1367,8 @@ _queuePolicy() {
     const queuedIndex = this.queue.indexOf(taskId);
     if (queuedIndex >= 0) {
       this.queue.splice(queuedIndex, 1);
+      this._sessionHoldLogged.delete(taskId);
+      this._writeSlotHoldLogged.delete(taskId);
       this.store.updateTask(taskId, {
         state: ORCH_STATE.CANCELLED,
         process_state: PROCESS_STATE.CANCELLED,
@@ -1506,6 +1666,8 @@ _queuePolicy() {
         attempt: run.attempt,
         workspace_mode: run.workspace_mode ?? null,
         worktree_path: run.worktree_path ?? null,
+        worktree_base_commit: run.worktree_base_commit ?? null,
+        workspace_exclusive: Boolean(run.workspace_exclusive),
         model: run.model ?? null,
         model_source: run.model_source ?? null,
         provider: run.provider ?? null,

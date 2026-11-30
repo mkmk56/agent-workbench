@@ -84,10 +84,11 @@ function fakeExecutor({ images = ['node'], cancel = async () => ({ ok: true, met
 }
 
 // ---------------------------------------------------------------------------
-// B1 — worktrees default OFF; a default task runs in the shared workspace and
-// its artifacts survive finish().
+// Phase 3.1 supersedes B1: worktrees are now the production default (the env
+// var still opts out), and a successful task's worktree result is harvested
+// before the worktree is cleaned.
 // ---------------------------------------------------------------------------
-test('B1: production config defaults taskWorktrees to false (worktrees off)', () => {
+test('Phase 3.1: production config defaults taskWorktrees to true (worktrees on)', () => {
   const script = "import { config } from './src/config.js';"
     + "process.stdout.write('RESULT:' + JSON.stringify({ taskWorktrees: config.taskWorktrees }) + '\\n');";
   const env = {
@@ -106,10 +107,10 @@ test('B1: production config defaults taskWorktrees to false (worktrees off)', ()
   assert.equal(result.status, 0, result.stderr);
   const line = String(result.stdout).split(/\r?\n/).find((row) => row.startsWith('RESULT:'));
   assert.ok(line, `no RESULT line in: ${result.stdout}`);
-  assert.equal(JSON.parse(line.slice('RESULT:'.length)).taskWorktrees, false);
+  assert.equal(JSON.parse(line.slice('RESULT:'.length)).taskWorktrees, true);
 });
 
-test('B1: default (worktrees off) runs in the shared workspace and keeps artifacts', () => {
+test('B1 opt-out: taskWorktrees=false runs in the shared workspace and keeps artifacts', () => {
   const dir = tempDir('b1-shared-');
   let store = null;
   let scheduler = null;

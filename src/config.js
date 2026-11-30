@@ -226,14 +226,17 @@ export const config = {
   // recorded for a future multi-engine/expiry check but is not yet used to
   // decide ownership (this engine's owner comparison is sufficient).
   runLeaseMs: intEnv('RUN_LEASE_MS', 30_000),
-  // Phase 1.6 (Q4=C): each task can run in its own detached-HEAD git worktree
-  // under worktreeRoot, based on worktreeBase. Default OFF (B1, 2026-11-27):
-  // a worktree is a clean HEAD checkout, so it cannot see the main tree's
-  // uncommitted changes or gitignored directories (node_modules), and finish()
-  // deletes it — the agent's edits and artifacts would disappear. Keep the
-  // shared workspace until Phase 3.1 lands result harvest/merge and a shared
-  // base. Set WORKBENCH_TASK_WORKTREES=1 to opt back in.
-  taskWorktrees: boolEnv('WORKBENCH_TASK_WORKTREES', false),
+  // Phase 3.1 (Q4=C, full version): each task runs in its own detached-HEAD
+  // git worktree under worktreeRoot, based on worktreeBase. Phase 1.6 shipped
+  // this default OFF (B1, 2026-11-27) because finish() deleted the worktree
+  // before any result was recovered. 3.1 lands harvest/merge first: a
+  // successful task's changes are applied to the main workspace before the
+  // worktree is cleaned, and a failed harvest is a visible task failure. The
+  // default is now ON; set WORKBENCH_TASK_WORKTREES=0 to opt back into the
+  // legacy shared workspace. A worktree is still a clean HEAD checkout, so the
+  // main tree's uncommitted changes and gitignored directories (node_modules)
+  // are not visible inside it.
+  taskWorktrees: boolEnv('WORKBENCH_TASK_WORKTREES', true),
   worktreeBase: resolve(process.env.WORKBENCH_WORKTREE_BASE || root),
   worktreeRoot: resolve(process.env.WORKBENCH_WORKTREE_DIR || join(dataDir, 'worktrees')),
   worktreeBaseRef: process.env.WORKBENCH_WORKTREE_BASE_REF || 'HEAD',

@@ -81,7 +81,9 @@ test('2.5: schema v16 adds the receipt columns and labels legacy delivered rows'
     store = null;
 
     store = new Store(join(dir, 'workbench.db'), dir);
-    assert.equal(store.schemaVersion(), 16);
+    // Later phases add their own schema versions (3.1 = v17); this test only
+    // proves the v16 migration was reapplied and backfilled.
+    assert.ok(store.schemaVersion() >= 16, `expected schema >= 16, got ${store.schemaVersion()}`);
     const row = store.getDelivery(message.message_id, 'user');
     assert.equal(row.receipt_state, 'delivered');
     assert.ok(row.acked_at, 'legacy row gets an acked_at timestamp');
