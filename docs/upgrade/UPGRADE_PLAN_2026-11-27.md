@@ -552,3 +552,47 @@
 ### 约束（沿用）
 
 - 只在本地分支操作，绝不 push；不重启引擎、不安装 app.asar、不改 `engine.env`/token。
+
+---
+
+## Phase 3.3 实现卡 — 任务 DAG + Reviewer + 同计划基线（2026-12-01 派发，2026-12-01 实现）
+
+> 来源：本计划 §3.3（依赖 3.2、1.4）；群聊 seq 217。
+> 实现证据：`docs/testing/PHASE3_33_DAG_2026-12-01.md`。
+> 实现提交：`9bf226a`（父 `226d29d`）。
+
+### 要求（摘要）
+
+1. DAG 调度：`dependsOn` 全部 done（`COMPLETED`；有 reviewer 时须 `approved`）才调度；
+   依赖 `FAILED`/`CANCELLED` → 依赖方 `FAILED` + `blocker=dependency_failed` 并点名。
+2. 环拒：用持久化 `depends_on_json` 传递检测，`dependency_cycle`/409 点名完整路径。
+3. 聊天自动 `dependsOn`：仅显式 reply 链，或“同 agent 最近一条 action 投递 + 上一任务
+   已完成 + 当前卡在终态后创建”的顺序 follow-up；并行卡不自动。
+4. 同计划基线：派发时（依赖全部 done 后）重切依赖方 worktree 到最终 harvest。
+5. 依赖/写范围等待不计入 `QUEUE_TIMEOUT_MS`（`pending_reason=waiting_on_dependency` /
+   `write_overlap`）。
+6. 零改动中间任务回退依赖 Run 的 `worktree_base_commit`，保持更早基线。
+7. 多依赖：调度取并集；线性 harvest 收敛取后代，兄弟分歧**拒绝计划**
+   （`dependency_baseline_divergence`），不做三方合并。
+8. Reviewer 只读：不占写槽、不 harvest、以目标 harvest 为基线；`task_review` 提交
+   `approved` / `changes_requested`；`task_status.review` 暴露状态与 verdict。
+9. 补 3.1.x E-4/E-5/E-6 与 3.2 E-8(b)(c)(d) 回归用例。
+
+### 折叠勘误
+
+- 3.2 re-review E-1：`abs` 作用域标签统一正斜杠。
+- 共享 cwd 重放无 retry 血缘、旧 `{a,b}` 重试可见失败、无 task 行 worktree 手工
+  清理：均记录在证据文档。
+- 3.1.x E-7 取消差异按要求不改，仅记录。
+- `test/phase3-2-write-range.test.js` 补末尾换行。
+
+### 验收
+
+- 后端 typecheck 0 错；`test/phase3-3-dag.test.js` 19/19；全树 `npm test` 无新增失败
+  （既有 P0-1 环境项除外）。
+- schema v20：`tasks.review_json`，增量 + 可逆。
+- 证据提交到本地分支。
+
+### 约束（沿用）
+
+- 只在本地分支操作，绝不 push；不重启引擎、不安装 app.asar、不改 `engine.env`/token。
