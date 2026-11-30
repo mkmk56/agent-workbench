@@ -9,10 +9,16 @@
 // rejects a plan (visible, recoverable by narrowing the range or adding a
 // dependency); a false negative would silently overwrite work. It understands
 // the common glob forms agents use (`*`, `?`, `**`, `[...]`), directories
-// (segment-prefix containment) and concrete glob expansion.
+// (segment-prefix containment) and glob patterns matched symbolically, so a
+// file a task is about to create is still covered.
+//
+// Supported syntax is exactly `*`, `**`, `?` and `[]`. Brace expansion
+// (`{a,b}`) is NOT supported: normalizeWritePaths() rejects it with a visible
+// error rather than letting a caller believe the declaration took effect.
+// Symlinks, `realpath` and Windows 8.3 aliases are not resolved; the literal
+// comparisons below are best-effort and treat distinct spellings conservatively.
 
-import { readdirSync, statSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { posix } from 'node:path';
 
 const GLOB_CHARS = /[*?[]/;
 
@@ -34,6 +40,16 @@ export function normalizeWritePaths(input) {
     if (typeof raw !== 'string') continue;
     let value = raw.trim().replace(/\\/g, '/');
     if (!value) continue;
+    // E-6: brace expansion is not implemented. Rejecting it here is a visible
+    // plan error instead of a silent false negative at overlap time.
+    if (/[{}]/.test(value)) {
+      const error = new Error(
+        `unsupported write_paths glob syntax (only * / ** / ? / [] are supported): ${raw}`
+      );
+      error.code = 'invalid_write_paths';
+      error.status = 400;
+      throw error;
+    }
     // Absolute paths stay absolute: the scheduler scopes them against the
     // repository root when it builds the canonical range.
     if (value.startsWith('/') || /^[A-Za-z]:\//.test(value)) {
@@ -154,40 +170,4 @@ export function findWriteOverlap(pathsA, pathsB, options = {}) {
     }
   }
   return overlaps;
-}
-
-/**
- * Expand a glob under `root` (Phase 3.2 "glob expansion"). This is used for
- * evidence/reporting, not for the overlap decision itself: the decision must
- * also cover files a task is about to create. Bounded and best-effort.
- */
-export function expandGlob(pattern, root, { limit = 5000 } = {}) {
-  if (!root || !isGlobPath(pattern)) return [];
-  const regex = globToRegExp(pattern, process.platform === 'win32');
-  const results = [];
-  const walk = (dir, rel, depth) => {
-    if (results.length >= limit || depth > 12) return;
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (results.length >= limit) return;
-      if (entry.name === '.git' || entry.name === 'node_modules') continue;
-      const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
-      const absolute = join(dir, entry.name);
-      if (regex.test(nextRel)) results.push(nextRel);
-      if (entry.isDirectory()) {
-        walk(absolute, nextRel, depth + 1);
-      } else if (entry.isSymbolicLink()) {
-        try {
-          if (statSync(absolute).isDirectory()) walk(absolute, nextRel, depth + 1);
-        } catch { /* ignore broken links */ }
-      }
-    }
-  };
-  walk(root, '', 0);
-  return results;
 }

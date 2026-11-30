@@ -134,8 +134,22 @@ export class Scheduler {
     // Phase 3.2: the declared write range (paths/globs) and the explicit
     // dependency ids are persisted with the task. The dependency ids drive
     // both the harvest baseline (3.1.x) and overlap serialisation (3.2).
-    const dependencyIds = this._normalizeDependencyIds(dependsOn);
-    const declaredWritePaths = normalizeWritePaths(writePaths);
+    let dependencyIds = this._normalizeDependencyIds(dependsOn);
+    let declaredWritePaths = normalizeWritePaths(writePaths);
+
+    // Phase 3.2 errata E-3: a GUI retry/replay passes only cwd+prompt (it
+    // replays task_status.cwd), so without inheriting the retried task's
+    // contract the new attempt silently loses its dependency ordering and
+    // write range. Inherit both columns when the caller did not supply them,
+    // then let the plan-time check below re-validate the inherited edges.
+    if (retrySource) {
+      if (dependencyIds.length === 0) {
+        dependencyIds = this._normalizeDependencyIds(this._dependencyIdsOf(retrySource));
+      }
+      if (declaredWritePaths.length === 0) {
+        declaredWritePaths = normalizeWritePaths(this._declaredWritePaths(retrySource));
+      }
+    }
 
     // Phase 3.1.x (E-2): a task that depends on an earlier task bases its
     // worktree on that dependency's latest harvest commit (the harvest/<id>
@@ -521,13 +535,21 @@ export class Scheduler {
     return String(value ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
   }
 
-  // Canonical (scope, paths) pair. Tasks in a worktree of the same repository
-  // and tasks in the repository root share the 'repo' scope, so a path means
-  // the same file in both. An explicit cwd outside the repository gets its own
-  // scope and can never be mistaken for a repository-relative path.
+  // Canonical write range as a list of scoped segments `{ scope, paths }`.
+  // Paths are only comparable within the same scope. Tasks in a worktree of
+  // the same repository and tasks in the repository root share the 'repo'
+  // scope, so a path means the same file in both. A cwd outside the repository
+  // gets its own `cwd:<abs>` scope; an absolute path outside every repository
+  // gets the shared 'abs' scope.
+  //
+  // Errata E-5: a range may span scopes. An absolute path that points back
+  // into the repository is promoted to the 'repo' scope even when the task's
+  // cwd is elsewhere, so it is compared with repository/worktree writers. Two
+  // tasks that declare the same absolute outside path compare in the 'abs'
+  // scope regardless of which cwd declared them.
   _canonicalRange({ cwd, mode, paths }) {
     const repoRoot = this._repoRoot();
-    let scope = 'repo';
+    let cwdScope = 'repo';
     let prefix = '';
     if (!(mode === 'worktree' && repoRoot)) {
       const cwdAbs = resolve(String(cwd || this.config.executorWorkspace || this.config.root));
@@ -536,32 +558,39 @@ export class Scheduler {
         if (rel === '') {
           prefix = '';
         } else if (rel === '..' || rel.startsWith('../') || isAbsolute(rel)) {
-          scope = `cwd:${process.platform === 'win32' ? cwdAbs.toLowerCase() : cwdAbs}`;
+          cwdScope = `cwd:${process.platform === 'win32' ? cwdAbs.toLowerCase() : cwdAbs}`;
         } else {
           prefix = rel;
         }
       } else {
-        scope = `cwd:${process.platform === 'win32' ? cwdAbs.toLowerCase() : cwdAbs}`;
+        cwdScope = `cwd:${process.platform === 'win32' ? cwdAbs.toLowerCase() : cwdAbs}`;
       }
     }
 
-    const canonical = [];
+    const cwdPaths = [];
+    const repoPaths = [];
+    const absPaths = [];
     for (const path of paths) {
       if (isAbsolute(path) || /^[A-Za-z]:\//.test(path)) {
         const absolute = resolve(path);
         if (repoRoot) {
           const rel = this._scopePath(relative(resolve(repoRoot), absolute));
           if (rel && rel !== '..' && !rel.startsWith('../') && !isAbsolute(rel)) {
-            canonical.push(rel);
+            repoPaths.push(rel);
             continue;
           }
         }
-        canonical.push(`abs:${process.platform === 'win32' ? absolute.toLowerCase() : absolute}`);
+        absPaths.push(`abs:${process.platform === 'win32' ? absolute.toLowerCase() : absolute}`);
         continue;
       }
-      canonical.push(prefix ? `${prefix}/${path}` : path);
+      cwdPaths.push(prefix ? `${prefix}/${path}` : path);
     }
-    return { scope, paths: [...new Set(canonical)] };
+
+    const segments = [];
+    if (cwdPaths.length > 0) segments.push({ scope: cwdScope, paths: [...new Set(cwdPaths)] });
+    if (repoPaths.length > 0) segments.push({ scope: 'repo', paths: [...new Set(repoPaths)] });
+    if (absPaths.length > 0) segments.push({ scope: 'abs', paths: [...new Set(absPaths)] });
+    return segments;
   }
 
   _rangeForWorkspace({ cwd, mode, exclusive, paths }) {
@@ -573,6 +602,28 @@ export class Scheduler {
       return this._canonicalRange({ cwd, mode, paths: ['**'] });
     }
     return null;
+  }
+
+  // Two canonical ranges overlap only within a shared scope. Returns the
+  // overlapping path labels; an empty array means provably disjoint.
+  _rangesOverlap(left, right) {
+    const overlaps = [];
+    const seen = new Set();
+    for (const a of left ?? []) {
+      for (const b of right ?? []) {
+        if (a.scope !== b.scope) continue;
+        for (const label of findWriteOverlap(a.paths, b.paths)) {
+          if (seen.has(label)) continue;
+          seen.add(label);
+          overlaps.push(label);
+        }
+      }
+    }
+    return overlaps;
+  }
+
+  _rangePathLabels(range) {
+    return (range ?? []).flatMap((segment) => segment.paths);
   }
 
   _rangeForTask(task) {
@@ -600,7 +651,7 @@ export class Scheduler {
       exclusive: Boolean(workspace.exclusive),
       paths: writePaths
     });
-    if (!self) return [];
+    if (!self || self.length === 0) return [];
 
     const runningOverlaps = [];
     let others = [];
@@ -615,8 +666,8 @@ export class Scheduler {
     for (const other of others) {
       if (!other || other.id === taskId) continue;
       const otherRange = this._rangeForTask(other);
-      if (!otherRange || otherRange.scope !== self.scope) continue;
-      const overlaps = findWriteOverlap(self.paths, otherRange.paths);
+      if (!otherRange || otherRange.length === 0) continue;
+      const overlaps = this._rangesOverlap(self, otherRange);
       if (overlaps.length === 0) continue;
 
       const ordered = this._dependencyChainContains(dependencyIds, other.id)
@@ -625,13 +676,17 @@ export class Scheduler {
 
       if (other.state === ORCH_STATE.PENDING) {
         const error = new Error(
-          `write range conflict: task ${taskId} (${self.paths.join(', ')}) overlaps pending task `
-          + `${other.id} (${otherRange.paths.join(', ')}) on ${overlaps.join(', ')}; `
+          `write range conflict: task ${taskId} (${this._rangePathLabels(self).join(', ')}) `
+          + `overlaps pending task ${other.id} (${this._rangePathLabels(otherRange).join(', ')}) `
+          + `on ${overlaps.join(', ')}; `
           + 'add depends_on to serialise the ranges, or narrow write_paths');
         error.code = 'write_range_conflict';
         error.status = 409;
         error.task_id = other.id;
         error.overlapping_paths = overlaps;
+        // E-4: keep the machine-readable fields reachable through the MCP
+        // boundary. tools.js asProtocolError() expands error.details.
+        error.details = { task_id: other.id, overlapping_paths: overlaps };
         throw error;
       }
 
@@ -647,7 +702,7 @@ export class Scheduler {
   // participate; legacy undeclared tasks keep their pre-3.2 behaviour.
   _writeRangeHold(task) {
     const self = this._rangeForTask(task);
-    if (!self) return null;
+    if (!self || self.length === 0) return null;
     const taskDeps = this._dependencyIdsOf(task);
 
     for (const [id] of this.running) {
@@ -655,8 +710,8 @@ export class Scheduler {
       const other = this.store.getTask(id);
       if (!other) continue;
       const otherRange = this._rangeForTask(other);
-      if (!otherRange || otherRange.scope !== self.scope) continue;
-      const overlaps = findWriteOverlap(self.paths, otherRange.paths);
+      if (!otherRange || otherRange.length === 0) continue;
+      const overlaps = this._rangesOverlap(self, otherRange);
       if (overlaps.length === 0) continue;
 
       // This task depends on the running task: it must be serialised behind it
@@ -680,8 +735,8 @@ export class Scheduler {
       // if this task is itself in the dependency's closure, do not serialise.
       if (this._dependencyChainContains(this._dependencyIdsOf(dep), task.id)) continue;
       const depRange = this._rangeForTask(dep);
-      if (!depRange || depRange.scope !== self.scope) continue;
-      const overlaps = findWriteOverlap(self.paths, depRange.paths);
+      if (!depRange || depRange.length === 0) continue;
+      const overlaps = this._rangesOverlap(self, depRange);
       if (overlaps.length > 0) {
         return { task_id: depId, paths: overlaps, reason: 'write_overlap', dependency: true };
       }
@@ -745,14 +800,33 @@ export class Scheduler {
   pruneTaskWorktree(taskId, { force = false } = {}) {
     const id = String(taskId ?? '').trim();
     if (!id) throw new Error('task_id is required');
+    // B-1: the id must name exactly one directory directly under the worktree
+    // root. Reject separators and traversal segments before touching the
+    // filesystem, then re-check containment on the resolved path (defence in
+    // depth) so a crafted id can never reach a tracked repo directory or a
+    // path outside data/worktrees.
+    if (id === '.' || id === '..' || /[\\/]/.test(id)) {
+      throw new Error('invalid task_id: must be a single directory name');
+    }
     const root = this.config.worktreeRoot || join(this.config.dataDir, 'worktrees');
-    const path = join(root, id);
+    const path = resolve(root, id);
+    if (!isUnderWorktreeRoot(path, root)) {
+      throw new Error('invalid task_id: resolves outside the worktree root');
+    }
     if (!existsSync(path)) {
       return { ok: false, task_id: id, path, error: 'worktree not found' };
     }
     let task = null;
     try { task = this.store.getTask(id); } catch { /* tolerate a missing row */ }
-    if (task && !TERMINAL.has(task.state)) {
+    // A directory with no task behind it is not a task worktree. Refuse rather
+    // than delete an unrelated directory that happens to share the name.
+    if (!task) {
+      return {
+        ok: false, task_id: id, path,
+        error: 'no task with this id; refusing to prune an unowned directory'
+      };
+    }
+    if (!TERMINAL.has(task.state)) {
       throw new Error(`task ${id} is not terminal (${task.state}); refusing to prune a live worktree`);
     }
     if (!force) {

@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { Store } from '../src/store.js';
 import { Scheduler } from '../src/scheduler.js';
 import { MessageService } from '../src/messages.js';
+import { registerTools } from '../src/tools.js';
+import { normalizeWritePaths } from '../src/write-range.js';
 import {
   authMaster, makeConfig, seedTask, StubScheduler, tempDir
 } from './helpers.js';
@@ -423,4 +425,176 @@ test('3.2: schema v19 adds additive, reversible write-range columns', () => {
   } finally {
     cleanup(dir, store);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Cross-review fix round (B-1 + E-3/E-4/E-5/E-6/E-7)
+// ---------------------------------------------------------------------------
+test('3.2 fix B-1: pruneTaskWorktree refuses traversal and unowned directories', () => {
+  const dir = tempDir('p32-b1-');
+  let store = null;
+  let scheduler = null;
+  try {
+    const built = build(dir);
+    ({ store, scheduler } = built);
+
+    // A traversal id must throw before any filesystem work. The tracked repo
+    // directory and its contents survive both slash styles.
+    assert.throws(() => scheduler.pruneTaskWorktree('../repo'), /invalid task_id/);
+    assert.throws(() => scheduler.pruneTaskWorktree('..\\repo'), /invalid task_id/);
+    assert.ok(existsSync(join(built.repo, 'src', 'a.js')), 'repo contents survive a traversal id');
+    assert.ok(existsSync(built.repo), 'the repo directory survives a traversal id');
+
+    for (const bad of ['..', '.', 'a/b', 'a\\b', '']) {
+      assert.throws(() => scheduler.pruneTaskWorktree(bad));
+    }
+
+    // A single-segment directory with no task behind it is not a task
+    // worktree: it is reported, never deleted.
+    const ghost = join(dir, 'worktrees', 'ghost');
+    mkdirSync(ghost, { recursive: true });
+    const ghostResult = scheduler.pruneTaskWorktree('ghost');
+    assert.equal(ghostResult.ok, false);
+    assert.match(String(ghostResult.error), /refusing to prune an unowned directory/);
+    assert.ok(existsSync(ghost), 'an unowned directory is never deleted');
+  } finally {
+    stopTimers(scheduler);
+    cleanup(dir, store);
+  }
+});
+
+test('3.2 errata E-3: retry inherits depends_on and write_paths from the retried task', () => {
+  const dir = tempDir('p32-retry-');
+  let store = null;
+  let scheduler = null;
+  try {
+    const built = build(dir);
+    ({ store, scheduler } = built);
+
+    const first = scheduler.createTask({ agent: 'claude', prompt: 'first', writePaths: ['test/c.js'] });
+    const second = scheduler.createTask({
+      agent: 'claude', prompt: 'second', writePaths: ['src/a.js'], dependsOn: first.task_id
+    });
+    complete(built.contexts, first.task_id);
+    complete(built.contexts, second.task_id);
+    assert.equal(store.getTask(second.task_id).state, 'COMPLETED');
+
+    // The GUI replays task_status.cwd verbatim; by now the worktree is gone.
+    const staleCwd = store.getTask(second.task_id).cwd;
+    rmSync(staleCwd, { recursive: true, force: true });
+
+    const retry = scheduler.createTask({ agent: 'claude', prompt: 'retry', cwd: staleCwd });
+    const row = store.getTask(retry.task_id);
+    assert.equal(row.depends_on_json, JSON.stringify([first.task_id]));
+    assert.equal(row.write_paths_json, JSON.stringify(['src/a.js']));
+    assert.deepEqual(scheduler.statusPayload(row).depends_on, [first.task_id]);
+    assert.deepEqual(scheduler.statusPayload(row).write_paths, ['src/a.js']);
+    if (built.contexts[retry.task_id]) complete(built.contexts, retry.task_id);
+  } finally {
+    stopTimers(scheduler);
+    cleanup(dir, store);
+  }
+});
+
+test('3.2 errata E-4: a plan conflict keeps its structured fields through task_start', async () => {
+  const dir = tempDir('p32-e4-');
+  let store = null;
+  let scheduler = null;
+  try {
+    const built = build(dir, { maxParallel: 0 });
+    ({ store, scheduler } = built);
+    const handlers = new Map();
+    const server = {
+      registerTool(name, _definition, handler) { handlers.set(name, handler); }
+    };
+    registerTools(server, {
+      scheduler,
+      store,
+      messages: null,
+      approvals: {},
+      chats: null,
+      files: null,
+      config: scheduler.config
+    }, authMaster);
+
+    const first = await handlers.get('task_start')({
+      agent: 'claude', prompt: 'first', write_paths: ['src/a.js']
+    });
+    const firstBody = JSON.parse(first.content[0].text);
+
+    const conflict = await handlers.get('task_start')({
+      agent: 'claude', prompt: 'second', write_paths: ['src/a.js']
+    });
+    assert.equal(conflict.isError, true);
+    const body = JSON.parse(conflict.content[0].text);
+    assert.equal(body.error, 'write_range_conflict');
+    assert.equal(body.status, 409);
+    assert.equal(body.task_id, firstBody.task_id);
+    assert.deepEqual(body.overlapping_paths, ['src/a.js']);
+  } finally {
+    stopTimers(scheduler);
+    cleanup(dir, store);
+  }
+});
+
+test('3.2 errata E-5: an absolute path back into the repo is repo-scoped regardless of cwd', () => {
+  const dir = tempDir('p32-e5-');
+  let store = null;
+  let scheduler = null;
+  try {
+    const built = build(dir, { maxParallel: 0 });
+    ({ store, scheduler } = built);
+    const outside = join(dir, 'outside');
+    mkdirSync(outside, { recursive: true });
+    const insideFile = join(built.repo, 'src', 'a.js');
+
+    const repoWriter = scheduler.createTask({
+      agent: 'claude', prompt: 'repo writer', writePaths: ['src/a.js']
+    });
+    assert.throws(
+      () => scheduler.createTask({
+        agent: 'claude', prompt: 'outside cwd, absolute repo path', cwd: outside, writePaths: [insideFile]
+      }),
+      (error) => {
+        assert.equal(error.code, 'write_range_conflict');
+        assert.equal(error.task_id, repoWriter.task_id);
+        assert.deepEqual(error.overlapping_paths, ['src/a.js']);
+        return true;
+      }
+    );
+
+    // Two tasks with different outside cwds that declare the same absolute
+    // outside path also serialise; previously each cwd scope hid the other.
+    const absFile = join(dir, 'shared-outside.txt');
+    writeFileSync(absFile, 'x\n', 'utf8');
+    const other = join(dir, 'outside2');
+    mkdirSync(other, { recursive: true });
+    const absA = scheduler.createTask({
+      agent: 'claude', prompt: 'abs a', cwd: outside, writePaths: [absFile]
+    });
+    assert.throws(
+      () => scheduler.createTask({
+        agent: 'claude', prompt: 'abs b', cwd: other, writePaths: [absFile]
+      }),
+      { code: 'write_range_conflict' }
+    );
+    assert.ok(absA.task_id);
+  } finally {
+    stopTimers(scheduler);
+    cleanup(dir, store);
+  }
+});
+
+test('3.2 errata E-6: unsupported brace globs are rejected visibly', () => {
+  assert.throws(
+    () => normalizeWritePaths(['src/{a,b}.js']),
+    (error) => {
+      assert.equal(error.code, 'invalid_write_paths');
+      assert.equal(error.status, 400);
+      assert.match(error.message, /unsupported write_paths glob syntax/);
+      return true;
+    }
+  );
+  // The supported syntax still normalises and compares as before.
+  assert.deepEqual(normalizeWritePaths(['src/**/*.js', 'src/a.js']), ['src/**/*.js', 'src/a.js']);
 });

@@ -309,7 +309,10 @@ export function registerTools(server, {
       });
       return asText(result);
     } catch (error) {
-      return asError(error.message);
+      // E-4: a rejected plan carries code/status/task_id/overlapping_paths.
+      // serviceError() expands them through asProtocolError instead of
+      // flattening the whole conflict into a plain Error string.
+      return serviceError(error);
     }
   });
 
