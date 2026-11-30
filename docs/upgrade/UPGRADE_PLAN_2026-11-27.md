@@ -596,3 +596,48 @@
 ### 约束（沿用）
 
 - 只在本地分支操作，绝不 push；不重启引擎、不安装 app.asar、不改 `engine.env`/token。
+
+---
+
+## Phase 3.3.x 修复卡 — 3.3 交叉评审 errata E-1…E-7（2026-12-01 派发，2026-12-01 实现）
+
+> 来源：`docs/upgrade/XREVIEW_P3_33_DAG_2026-12-01.md`（3.3 交叉评审 PASS，0 blocker，
+> 7 errata）；群聊 seq 221。父提交 `7ba99e4`（3.3 复核报告）。
+> 实现证据：`docs/testing/PHASE3_33X_E1_E7_2026-12-01.md`。
+
+### 修复内容（仅 7 条 errata）
+
+1. **E-1（medium）聊天自动 dependsOn 收紧**：删除按时间顺序的 follow-up 推断；
+   只有显式 `reply_to` 链自动依赖。reply 链的 harvest 若已不是当前 base 的安全
+   基线（base 不是 harvest 的祖先/相等）则回退 HEAD 并写日志。更正证据中
+   “调用方仍可显式传 depends_on 覆盖”的错误说法：聊天派发路径没有该输入。
+2. **E-2（medium）reviewer 只读边界**：解析出的 workspace 不是 worktree
+   （`taskWorktrees=false`、shared、非 Git、显式 cwd）时，以
+   `reviewer_requires_worktree`/409 拒绝创建 reviewer；worktree 模式行为不变。
+   证据 §2.8/§6 记录“shared 模式无法强制只读”。
+3. **E-3（low）无 verdict reviewer 的可观测性**：reviewer 未出 verdict 就结束时，
+   除 reviewer 日志外也写目标任务时间线，说明目标保持 `pending_review`、依赖方继续等待。
+4. **E-4（low）被拒计划不留 session**：`_validateDependencyGraph()` 移到
+   `ensureSession()` 之前；被拒计划不产生 session、task、Run 或 worktree。
+5. **E-5（low，doc）**：`test/phase3-3-dag.test.js` 补末尾换行；更正 3.3 证据
+   §3 的换行表述。
+6. **E-6（low，doc）**：更正 §2.2 的 `details.cycle` → 协议层展平为 `cycle`；
+   在 3.2 的两份证据中标注“本轮结论已被 3.3 (`9bf226a`) 取代”。
+7. **E-7（trivial）**：`pump()` 中 `_writeRangeHoldLogged.delete` 缩进对齐。
+
+### 明确不在本卡
+
+- 不改 3.1.x E-7 取消语义（仍为产品决策项）。
+- 不做 3.4 PlanDraft / 确认卡 / UI。
+- 不改 schema（保持 v20）。
+
+### 验收
+
+- 后端 typecheck 0 错；`test/phase3-3-dag.test.js` 22/22（含 E-1/E-2/E-3/E-4 新回归）；
+  关联 5 套件 52/52；全树 `npm test` 325/324/1，唯一失败为既有 P0-1 环境项
+  （`security-isolation.test.js:292`）。
+- 证据：`docs/testing/PHASE3_33X_E1_E7_2026-12-01.md`，提交到本地分支。
+
+### 约束（沿用）
+
+- 只在本地分支操作，绝不 push；不重启引擎、不安装 app.asar、不改 `engine.env`/token。

@@ -1757,31 +1757,27 @@ export class MessageService {
     return { status: 'delivered', via: 'pty', transport: result.transport };
   }
 
-  // Phase 3.3: exact auto-dependency rule for chat follow-ups.
+  // Phase 3.3 / 3.3.x (E-1): exact auto-dependency rule for chat follow-ups.
   //
-  // 1. An explicit reply to a message that produced a terminal COMPLETED task
-  //    is a clear chain: depend on that task. If the reply names a task that is
-  //    not COMPLETED (or is a reviewer task), do NOT auto-depend — the caller
-  //    must be explicit.
-  // 2. Otherwise use the most recent earlier message addressed to the same
-  //    agent in this chat. It is a follow-up only when this message was created
-  //    AFTER that task reached its terminal state. A message created while the
-  //    task was still running was dispatched in parallel: ambiguous, so no
-  //    auto-pass.
-  // 3. Anything else (no earlier card, multiple parallel cards, a failed
-  //    delivery that produced no task) yields no auto dependency.
+  // ONLY an explicit reply/task chain may auto-depend. A message that merely
+  // arrives after the previous task finished is not enough: it may be an
+  // unrelated card, and silently rebasing it onto an older harvest can drop
+  // newer base-branch commits (the harvest branch's parent is that task's old
+  // baseline). The chat dispatch path has no explicit depends_on input, so
+  // "the caller can override" is not true for chat.
   //
-  // Returns the dependency task row or null. The rule never guesses across
-  // agents and never uses a reviewer task as a baseline.
+  // Returns { task } or { task: null }, plus { stale: <id> } when the reply
+  // chain's harvest is no longer a safe baseline: the caller then bases on
+  // HEAD and logs the fallback.
   _chatAutoDependency(message, agent) {
     try {
-      if (!message?.chat_id) return null;
+      if (!message?.chat_id) return { task: null };
       const isReviewer = (task) => {
         if (!task?.review_json) return false;
         try { return JSON.parse(task.review_json)?.role === 'reviewer'; } catch { return false; }
       };
 
-      // 1. Explicit reply chain: the replied message may be the agent's
+      // Explicit reply chain: the replied message may be the agent's
       // conclusion (messages.task_id) or the card that dispatched a task
       // (chat_deliveries.task_id).
       if (message.reply_to) {
@@ -1791,36 +1787,20 @@ export class MessageService {
           || null;
         if (chainTaskId) {
           const task = this.store.getTask(chainTaskId);
-          if (!task || task.agent !== agent || isReviewer(task)) return null;
-          return task.state === 'COMPLETED' ? task : null;
+          if (!task || task.agent !== agent || isReviewer(task)) return { task: null };
+          if (task.state !== 'COMPLETED') return { task: null };
+          // E-1: a harvest based on an older base must not silently hide
+          // newer commits; fall back to HEAD and tell the caller.
+          if (this.scheduler?.isAutoDependencyBaselineStale?.(task.id)) {
+            return { task: null, stale: task.id };
+          }
+          return { task };
         }
       }
-
-      // 2. Most recent earlier message addressed to this agent.
-      const prior = this.store.listChatMessages({
-        chatId: message.chat_id, before: message.id, limit: 500
-      });
-      for (let i = prior.length - 1; i >= 0; i -= 1) {
-        const candidate = prior[i];
-        const delivery = this.store.getDelivery(candidate.id, agent);
-        // `visible` means the message was not an action for this agent.
-        if (!delivery || delivery.status === 'visible') continue;
-        if (!delivery.task_id) return null;
-        const task = this.store.getTask(delivery.task_id);
-        if (!task || task.agent !== agent || isReviewer(task)) return null;
-        if (task.state !== 'COMPLETED') return null;
-        const created = Date.parse(message.created_at);
-        const finished = Date.parse(task.updated_at);
-        if (!Number.isFinite(created) || !Number.isFinite(finished)) return null;
-        // Created before the previous task finished => dispatched in parallel,
-        // not a follow-up. Do not auto-order the two cards.
-        if (created < finished) return null;
-        return task;
-      }
-      return null;
+      return { task: null };
     } catch {
       // Auto-dependency is an optimisation; never block delivery on it.
-      return null;
+      return { task: null };
     }
   }
 
@@ -1894,11 +1874,12 @@ export class MessageService {
         limit: this.config.chatContextMessageLimit,
         tokenBudget: this.config.chatContextTokenBudget
       });
-      // Phase 3.3 (3.1.x review E-1): a same-chat follow-up card in a clear
+      // Phase 3.3 / 3.3.x (E-1): only a same-chat card in an explicit
       // reply/task chain depends on the previous terminal task, so its
-      // worktree sees that task's harvest. Ambiguous/parallel cards get NO
-      // auto dependency (explicit depends_on only).
-      const autoDependency = this._chatAutoDependency(message, agent);
+      // worktree sees that task's harvest. Unrelated/parallel cards get NO
+      // auto dependency. A stale harvest falls back to HEAD with a log line.
+      const autoInfo = this._chatAutoDependency(message, agent);
+      const autoDependency = autoInfo?.task ?? null;
       const created = this.scheduler.createTask({
         agent,
         prompt: buildChatTaskPrompt(message, chat, context),
@@ -1913,8 +1894,20 @@ export class MessageService {
         try {
           this.store.appendLog(created.task_id, 'system',
             `chat follow-up: auto depends_on ${autoDependency.id} `
-            + '(previous terminal task in this chat chain)');
+            + '(explicit reply/task chain)');
         } catch { /* ignore */ }
+      }
+      if (autoInfo?.stale && created?.task_id) {
+        // E-1: the reply chain's harvest predates the current base, so
+        // adopting it would drop newer commits. Basing on HEAD is visible.
+        const baseRef = this.config.worktreeBaseRef || 'HEAD';
+        try {
+          this.store.appendLog(created.task_id, 'system',
+            `chat auto depends_on skipped: harvest of ${autoInfo.stale} is stale `
+            + `relative to ${baseRef}; basing on HEAD`);
+        } catch { /* ignore */ }
+        this._log(message, 'system',
+          `chat auto depends_on skipped for ${autoInfo.stale}: stale harvest, basing on HEAD`);
       }
       // The scheduler may already have launched the executor synchronously
       // inside createTask() and delivered an ACK through onTaskStarted().

@@ -460,7 +460,7 @@ test('3.3 reviewer: read-only, baseline on the reviewed harvest, verdict gates d
   }
 });
 
-test('3.3 reviewer: a reviewer in shared mode never takes the exclusive write slot', () => {
+test('3.3 E-2 reviewer: shared/non-Git mode is rejected because read-only cannot be enforced', () => {
   const dir = tempDir('p33-reviewer-shared-');
   let store = null;
   let scheduler = null;
@@ -469,21 +469,24 @@ test('3.3 reviewer: a reviewer in shared mode never takes the exclusive write sl
       maxParallel: 2, taskWorktrees: false, executorWorkspace: dir, agentAutoDeliver: false
     });
     store = new Store(config.dbPath, config.dataDir);
-    const { executor, contexts } = fakeExecutor();
+    const { executor } = fakeExecutor();
     scheduler = new Scheduler(store, config, { executors: { claude: executor } });
     const author = seedTask(store, { agent: 'claude', cwd: dir, state: 'COMPLETED' });
 
-    const reviewer = scheduler.createTask({
-      agent: 'claude', prompt: 'review', role: 'reviewer', reviewOf: author.id
-    });
-    const run = store.getRun(reviewer.run_id);
-    assert.equal(run.workspace_mode, 'shared');
-    assert.equal(Number(run.workspace_exclusive), 0, 'a read-only reviewer never holds the write slot');
-    const payload = scheduler.statusPayload(store.getTask(reviewer.task_id));
-    assert.equal(payload.review.role, 'reviewer');
-    assert.equal(payload.review.review_of, author.id);
-    complete(contexts, reviewer.task_id);
-    assert.equal(scheduler.statusPayload(store.getTask(author.id)).review.state, 'pending_review');
+    assert.throws(
+      () => scheduler.createTask({
+        agent: 'claude', prompt: 'review', role: 'reviewer', reviewOf: author.id
+      }),
+      (error) => {
+        assert.equal(error.code, 'reviewer_requires_worktree');
+        assert.equal(error.status, 409);
+        assert.equal(error.details.workspace_mode, 'shared');
+        return true;
+      },
+      'a reviewer must not run in the live shared workspace'
+    );
+    assert.equal(scheduler.statusPayload(store.getTask(author.id)).review, null,
+      'the rejected reviewer did not freeze the target');
   } finally {
     stopTimers(scheduler);
     cleanup(dir, store);
@@ -518,17 +521,66 @@ test('3.3 reviewer: task_review rejects non-reviewer tasks and a non-COMPLETED t
   }
 });
 
+test('3.3 E-3 reviewer: ending without a verdict is logged on the target timeline', () => {
+  const dir = tempDir('p33-reviewer-noverdict-');
+  let store = null;
+  let scheduler = null;
+  try {
+    const built = build(dir);
+    ({ store, scheduler } = built);
+    const author = scheduler.createTask({ agent: 'claude', prompt: 'author' });
+    complete(built.contexts, author.task_id);
+    const reviewer = scheduler.createTask({
+      agent: 'claude', prompt: 'review', role: 'reviewer', reviewOf: author.task_id
+    });
+    // The reviewer ends WITHOUT submitReview (e.g. it crashed or timed out).
+    complete(built.contexts, reviewer.task_id);
+
+    assert.equal(scheduler.statusPayload(store.getTask(author.task_id)).review.state,
+      'pending_review', 'the target stays pending after a verdictless reviewer');
+    const logs = store.getLogs(author.task_id).map((row) => row.line).join('\n');
+    assert.match(logs,
+      new RegExp(`reviewer task ${reviewer.task_id} ended without a verdict`),
+      'the target timeline explains why dependents are still waiting');
+  } finally {
+    stopTimers(scheduler);
+    cleanup(dir, store);
+  }
+});
+
+test('3.3 E-4: a rejected dependency plan leaves no session row', () => {
+  const dir = tempDir('p33-plan-session-');
+  let store = null;
+  let scheduler = null;
+  try {
+    const built = build(dir);
+    ({ store, scheduler } = built);
+    const countSessions = () => store.db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n;
+    const before = countSessions();
+
+    assert.throws(
+      () => scheduler.createTask({ agent: 'claude', prompt: 'bad', dependsOn: 'missing-task' }),
+      (error) => error.code === 'dependency_not_found'
+    );
+    assert.equal(countSessions(), before,
+      'plan-time DAG rejection happens before ensureSession');
+  } finally {
+    stopTimers(scheduler);
+    cleanup(dir, store);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 6. Chat auto-dependency (3.1.x E-1)
 // ---------------------------------------------------------------------------
-function seedChatCard(store, chatId, { id, text, createdAt, epoch = 0 }) {
+function seedChatCard(store, chatId, { id, text, createdAt, epoch = 0, replyTo = null }) {
   return store.insertChatMessageBundle({
     id,
     thread_id: `chat:${chatId}`,
     from_agent: 'muse',
     to_agent: 'claude',
     task_id: null,
-    reply_to: null,
+    reply_to: replyTo,
     summary: text,
     body: text,
     status: 'stored',
@@ -545,7 +597,7 @@ function seedChatCard(store, chatId, { id, text, createdAt, epoch = 0 }) {
   });
 }
 
-test('3.3 chat: a sequential follow-up auto-depends; a parallel card does not', () => {
+test('3.3 E-1 chat: only an explicit reply chain auto-depends; unrelated later cards do not', () => {
   const dir = tempDir('p33-chat-auto-');
   let store = null;
   let scheduler = null;
@@ -572,26 +624,91 @@ test('3.3 chat: a sequential follow-up auto-depends; a parallel card does not', 
     const task1 = delivered.created.task_id;
     complete(contexts, task1);
 
-    // A card created after task 1 finished is a genuine follow-up.
+    // E-1: a later same-agent card with NO reply link is not a follow-up,
+    // even though it was created after the previous task finished. It must
+    // keep its own HEAD baseline.
     const after = new Date(Date.now() + 1000).toISOString();
-    const second = seedChatCard(store, chatId, { id: 'card-2', text: 'follow-up', createdAt: after });
+    const second = seedChatCard(store, chatId, { id: 'card-2', text: 'unrelated', createdAt: after });
     const delivered2 = messages.attemptChatDelivery(second.id, 'claude');
     const task2 = delivered2.created.task_id;
-    assert.equal(store.getTask(task2).depends_on_json, JSON.stringify([task1]),
-      'sequential follow-up inherits the previous terminal task');
+    assert.equal(store.getTask(task2).depends_on_json, null,
+      'an unrelated later card does not inherit the previous task');
     complete(contexts, task2);
 
-    // A card created while task 2 was still running (parallel dispatch) must
-    // not be auto-ordered.
-    const parallelCreatedAt = store.getTask(task2).created_at;
+    // A genuine reply chain (reply_to -> the card that produced a COMPLETED
+    // task) auto-depends, so its worktree sees the previous harvest.
     const third = seedChatCard(store, chatId, {
-      id: 'card-3', text: 'parallel', createdAt: parallelCreatedAt
+      id: 'card-3', text: 'reply chain', createdAt: after, replyTo: 'card-1'
     });
     const delivered3 = messages.attemptChatDelivery(third.id, 'claude');
     const task3 = delivered3.created.task_id;
-    assert.equal(store.getTask(task3).depends_on_json, null,
-      'parallel cards require an explicit depends_on');
+    assert.equal(store.getTask(task3).depends_on_json, JSON.stringify([task1]),
+      'an explicit reply chain inherits the replied task');
     complete(contexts, task3);
+
+    // A backdated card (created while the previous task was running) is also
+    // not auto-ordered: only a reply chain is.
+    const parallelCreatedAt = store.getTask(task3).created_at;
+    const fourth = seedChatCard(store, chatId, {
+      id: 'card-4', text: 'parallel', createdAt: parallelCreatedAt
+    });
+    const delivered4 = messages.attemptChatDelivery(fourth.id, 'claude');
+    const task4 = delivered4.created.task_id;
+    assert.equal(store.getTask(task4).depends_on_json, null,
+      'a parallel card without a reply link gets no auto dependency');
+    complete(contexts, task4);
+  } finally {
+    stopTimers(scheduler);
+    cleanup(dir, store);
+  }
+});
+
+test('3.3 E-1 chat: a stale reply-chain harvest falls back to HEAD and logs it', () => {
+  const dir = tempDir('p33-chat-stale-');
+  let store = null;
+  let scheduler = null;
+  try {
+    const built = build(dir, { agentAutoDeliver: true, maxParallel: 2 });
+    ({ store, scheduler } = built);
+    const messages = new MessageService({ store, scheduler, config: scheduler.config });
+    const chatId = seedChat(store);
+    store.upsertChatParticipant({
+      chat_id: chatId, participant_id: 'claude', kind: 'agent', role: 'claude',
+      display_name: 'claude', auto_participate: true
+    });
+
+    const t0 = new Date(Date.now() - 60_000).toISOString();
+    const first = seedChatCard(store, chatId, { id: 'stale-1', text: 'first', createdAt: t0 });
+    const delivered = messages.attemptChatDelivery(first.id, 'claude');
+    const task1 = delivered.created.task_id;
+    // Make a real change in the task worktree so the harvest produces a commit.
+    writeFileSync(join(store.getTask(task1).cwd, 'shared.txt'), 'first change\n', 'utf8');
+    complete(built.contexts, task1);
+    const harvest = store.getLatestRunForTask(task1).harvest_commit;
+    assert.ok(harvest, 'the first task harvested a baseline');
+
+    // Move the base branch past the harvest: adopting the harvest now would
+    // drop this newer commit, so the reply chain must fall back to HEAD.
+    writeFileSync(join(built.repo, 'shared.txt'), 'newer main\n', 'utf8');
+    runGit(built.repo, ['add', '-A']);
+    runGit(built.repo, ['commit', '-q', '-m', 'newer main']);
+    const mainHead = runGit(built.repo, ['rev-parse', 'HEAD']).trim();
+    assert.notEqual(mainHead, harvest);
+
+    const second = seedChatCard(store, chatId, {
+      id: 'stale-2', text: 'reply chain', createdAt: new Date(Date.now() + 1000).toISOString(),
+      replyTo: 'stale-1'
+    });
+    const delivered2 = messages.attemptChatDelivery(second.id, 'claude');
+    const task2 = delivered2.created.task_id;
+    assert.equal(store.getTask(task2).depends_on_json, null,
+      'a stale harvest is not adopted as a dependency');
+    assert.equal(store.getLatestRunForTask(task2).worktree_base_commit, mainHead,
+      'the task bases on the current HEAD instead');
+    const logs = store.getLogs(task2).map((row) => row.line).join('\n');
+    assert.match(logs, /stale .*basing on HEAD/,
+      'the stale-harvest fallback is visible in the task log');
+    complete(built.contexts, task2);
   } finally {
     stopTimers(scheduler);
     cleanup(dir, store);

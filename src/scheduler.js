@@ -101,20 +101,6 @@ export class Scheduler {
     const id = randomUUID();
     const now = this._now();
 
-    // Validate the session before touching the filesystem: a bad session id
-    // must not leave an allocated worktree behind.
-    let resume = false;
-    let sessionIdFinal = sessionId || null;
-    if (sessionIdFinal) {
-      const session = this.store.getSession(sessionIdFinal);
-      if (!session) throw new Error(`session not found: ${sessionIdFinal}`);
-      if (session.agent !== agent) throw new Error(`session ${sessionIdFinal} belongs to ${session.agent}, not ${agent}`);
-      resume = true;
-    } else {
-      sessionIdFinal = randomUUID();
-    }
-    this.store.ensureSession(sessionIdFinal, agent);
-
     // Phase 1.6: choose the workspace before writing the task row, because cwd
     // is part of the row. Only an absent cwd means "use the default"; any cwd
     // the caller supplied is explicit and is honoured (B2). Worktree failure
@@ -193,9 +179,25 @@ export class Scheduler {
 
     // Phase 3.3 (plan-time DAG validation): reject unknown dependencies, self
     // edges and cycles transitively through the persisted depends_on_json.
-    // This runs before any filesystem allocation, so a rejected plan leaves no
-    // task row, Run or worktree behind.
+    // Phase 3.3.x (E-4): this runs before the session row and any filesystem
+    // allocation, so a rejected plan leaves no session, task row, Run or
+    // worktree behind.
     this._validateDependencyGraph({ taskId: id, dependencyIds });
+
+    // Validate the session before touching the filesystem: a bad session id
+    // must not leave an allocated worktree behind. It also writes a session
+    // row, so it runs only after the plan-time DAG check rejected nothing.
+    let resume = false;
+    let sessionIdFinal = sessionId || null;
+    if (sessionIdFinal) {
+      const session = this.store.getSession(sessionIdFinal);
+      if (!session) throw new Error(`session not found: ${sessionIdFinal}`);
+      if (session.agent !== agent) throw new Error(`session ${sessionIdFinal} belongs to ${session.agent}, not ${agent}`);
+      resume = true;
+    } else {
+      sessionIdFinal = randomUUID();
+    }
+    this.store.ensureSession(sessionIdFinal, agent);
 
     // Phase 3.1.x (E-2): a task that depends on an earlier task bases its
     // worktree on that dependency's latest harvest commit (the harvest/<id>
@@ -229,6 +231,23 @@ export class Scheduler {
       baseRef: dependencyBase.ref,
       readOnly: taskRole === 'reviewer'
     });
+    // Phase 3.3.x (E-2): read-only can only be enforced in an isolated
+    // worktree. In shared/non-Git/explicit-cwd mode the reviewer would run in
+    // the live workspace; nothing would harvest or roll back its writes, so a
+    // "read-only" reviewer could mutate main. Reject it visibly instead.
+    if (taskRole === 'reviewer' && workspace.mode !== 'worktree') {
+      const error = new Error(
+        `a reviewer requires an isolated worktree; resolved workspace mode '${workspace.mode}' `
+        + 'cannot enforce read-only (shared/non-Git mode is not safe for a reviewer)'
+      );
+      error.code = 'reviewer_requires_worktree';
+      error.status = 409;
+      error.details = {
+        workspace_mode: workspace.mode,
+        ...(workspace.error ? { workspace_error: workspace.error } : {})
+      };
+      throw error;
+    }
     const dir = workspace.cwd;
     try {
       if (!statSync(dir).isDirectory()) throw new Error('not a directory');
@@ -586,6 +605,34 @@ export class Scheduler {
       }
     }
     return null;
+  }
+
+  /**
+   * Phase 3.3.x (E-1): can a chat follow-up safely adopt this task's harvest
+   * as its worktree baseline?
+   *
+   * Only when the current worktree base is still contained in the harvest
+   * (base is an ancestor of, or equal to, the harvest commit). If the base
+   * branch moved on with commits the harvest does not contain, adopting the
+   * harvest would silently drop those commits, so the caller must fall back
+   * to HEAD and log it. A task with no harvest has no baseline to lose.
+   */
+  isAutoDependencyBaselineStale(taskId) {
+    const repoRoot = this.config.worktreeBase || this.config.root;
+    let harvest = null;
+    try {
+      harvest = this._latestHarvestCommit(taskId, repoRoot);
+    } catch {
+      return false;
+    }
+    if (!harvest) return false;
+    const baseRef = this.config.worktreeBaseRef || 'HEAD';
+    const baseCommit = resolveCommit({ repoRoot, ref: baseRef });
+    if (!baseCommit || baseCommit === harvest) return false;
+    const baseInHarvest = isAncestorCommit({
+      repoRoot, ancestor: baseCommit, descendant: harvest
+    });
+    return baseInHarvest !== true;
   }
 
   // -------------------------------------------------------------------------
@@ -1595,7 +1642,7 @@ _queuePolicy() {
           this.queue.splice(index, 1);
           this._sessionHoldLogged.delete(taskId);
           this._writeSlotHoldLogged.delete(taskId);
-        this._writeRangeHoldLogged.delete(taskId);
+          this._writeRangeHoldLogged.delete(taskId);
           this._dependencyHoldLogged.delete(taskId);
           continue;
         }
@@ -1684,7 +1731,7 @@ _queuePolicy() {
         // Same release trace for the global write slot.
         if (this._writeSlotHoldLogged.has(taskId)) {
           this._writeSlotHoldLogged.delete(taskId);
-        this._writeRangeHoldLogged.delete(taskId);
+          this._writeRangeHoldLogged.delete(taskId);
           try {
             this.store.appendLog(taskId, 'system',
               'global write slot released; starting task');
@@ -2374,10 +2421,21 @@ _queuePolicy() {
     }
     if (reviewerTask) {
       const reviewerInfo = this._reviewInfo(this.store.getTask(task.id));
+      const withoutVerdict = !reviewerInfo?.verdict;
       this.store.appendLog(task.id, 'system', reviewerInfo?.verdict
         ? `reviewer finished after a ${reviewerInfo.verdict} verdict for ${reviewerInfo.review_of}`
         : `reviewer finished without a verdict; target ${reviewerInfo?.review_of ?? 'unknown'} `
           + 'stays pending_review (create or re-run a reviewer to produce a verdict)');
+      // Phase 3.3.x (E-3): a reviewer that ends without a verdict leaves the
+      // target's dependents waiting. The explanation must be on the TARGET's
+      // timeline too, not only in the reviewer's own log.
+      if (withoutVerdict && reviewerInfo?.review_of) {
+        try {
+          this.store.appendLog(reviewerInfo.review_of, 'system',
+            `reviewer task ${task.id} ended without a verdict; this task stays pending_review `
+            + 'and its dependents keep waiting until a reviewer produces one');
+        } catch { /* ignore */ }
+      }
     }
 
     const summary = entry.result?.text?.trim() || null;
