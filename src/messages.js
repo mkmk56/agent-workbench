@@ -1757,6 +1757,73 @@ export class MessageService {
     return { status: 'delivered', via: 'pty', transport: result.transport };
   }
 
+  // Phase 3.3: exact auto-dependency rule for chat follow-ups.
+  //
+  // 1. An explicit reply to a message that produced a terminal COMPLETED task
+  //    is a clear chain: depend on that task. If the reply names a task that is
+  //    not COMPLETED (or is a reviewer task), do NOT auto-depend — the caller
+  //    must be explicit.
+  // 2. Otherwise use the most recent earlier message addressed to the same
+  //    agent in this chat. It is a follow-up only when this message was created
+  //    AFTER that task reached its terminal state. A message created while the
+  //    task was still running was dispatched in parallel: ambiguous, so no
+  //    auto-pass.
+  // 3. Anything else (no earlier card, multiple parallel cards, a failed
+  //    delivery that produced no task) yields no auto dependency.
+  //
+  // Returns the dependency task row or null. The rule never guesses across
+  // agents and never uses a reviewer task as a baseline.
+  _chatAutoDependency(message, agent) {
+    try {
+      if (!message?.chat_id) return null;
+      const isReviewer = (task) => {
+        if (!task?.review_json) return false;
+        try { return JSON.parse(task.review_json)?.role === 'reviewer'; } catch { return false; }
+      };
+
+      // 1. Explicit reply chain: the replied message may be the agent's
+      // conclusion (messages.task_id) or the card that dispatched a task
+      // (chat_deliveries.task_id).
+      if (message.reply_to) {
+        const replied = this.store.getMessage(message.reply_to);
+        const chainTaskId = replied?.task_id
+          || this.store.getDelivery(message.reply_to, agent)?.task_id
+          || null;
+        if (chainTaskId) {
+          const task = this.store.getTask(chainTaskId);
+          if (!task || task.agent !== agent || isReviewer(task)) return null;
+          return task.state === 'COMPLETED' ? task : null;
+        }
+      }
+
+      // 2. Most recent earlier message addressed to this agent.
+      const prior = this.store.listChatMessages({
+        chatId: message.chat_id, before: message.id, limit: 500
+      });
+      for (let i = prior.length - 1; i >= 0; i -= 1) {
+        const candidate = prior[i];
+        const delivery = this.store.getDelivery(candidate.id, agent);
+        // `visible` means the message was not an action for this agent.
+        if (!delivery || delivery.status === 'visible') continue;
+        if (!delivery.task_id) return null;
+        const task = this.store.getTask(delivery.task_id);
+        if (!task || task.agent !== agent || isReviewer(task)) return null;
+        if (task.state !== 'COMPLETED') return null;
+        const created = Date.parse(message.created_at);
+        const finished = Date.parse(task.updated_at);
+        if (!Number.isFinite(created) || !Number.isFinite(finished)) return null;
+        // Created before the previous task finished => dispatched in parallel,
+        // not a follow-up. Do not auto-order the two cards.
+        if (created < finished) return null;
+        return task;
+      }
+      return null;
+    } catch {
+      // Auto-dependency is an optimisation; never block delivery on it.
+      return null;
+    }
+  }
+
   attemptChatDelivery(messageId, agent) {
     const message = this.store.getMessage(messageId);
     if (!message) return { status: 'missing' };
@@ -1827,6 +1894,11 @@ export class MessageService {
         limit: this.config.chatContextMessageLimit,
         tokenBudget: this.config.chatContextTokenBudget
       });
+      // Phase 3.3 (3.1.x review E-1): a same-chat follow-up card in a clear
+      // reply/task chain depends on the previous terminal task, so its
+      // worktree sees that task's harvest. Ambiguous/parallel cards get NO
+      // auto dependency (explicit depends_on only).
+      const autoDependency = this._chatAutoDependency(message, agent);
       const created = this.scheduler.createTask({
         agent,
         prompt: buildChatTaskPrompt(message, chat, context),
@@ -1834,8 +1906,16 @@ export class MessageService {
         // means "use the configured default"; passing it made a user-supplied
         // cwd equal to the default indistinguishable from "no cwd".
         chatId: chat.chat_id,
-        originMessageId: message.id
+        originMessageId: message.id,
+        dependsOn: autoDependency ? [autoDependency.id] : undefined
       });
+      if (autoDependency && created?.task_id) {
+        try {
+          this.store.appendLog(created.task_id, 'system',
+            `chat follow-up: auto depends_on ${autoDependency.id} `
+            + '(previous terminal task in this chat chain)');
+        } catch { /* ignore */ }
+      }
       // The scheduler may already have launched the executor synchronously
       // inside createTask() and delivered an ACK through onTaskStarted().
       // In that case only fill in the task id/mode; never downgrade an ACK.

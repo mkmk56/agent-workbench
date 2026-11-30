@@ -45,6 +45,10 @@ export const BLOCKER = Object.freeze({
   // error). The task is FAILED and the worktree is kept for manual merge; no
   // change is silently overwritten.
   WORKSPACE_MERGE: 'workspace_merge',
+  // Phase 3.3: a dependency the task was waiting for ended FAILED/CANCELLED.
+  // The dependent is settled immediately (never waits forever) and names the
+  // failed dependency in its log/summary.
+  DEPENDENCY_FAILED: 'dependency_failed',
   UNKNOWN: 'unknown'
 });
 

@@ -110,7 +110,12 @@ const TASK_COLUMNS = [
   // Phase 3.2: declared write range (paths/globs) and the explicit dependency
   // ids used to serialise overlapping ranges. JSON text, additive and
   // reversible (schema v19).
-  'write_paths_json', 'depends_on_json'
+  'write_paths_json', 'depends_on_json',
+  // Phase 3.3: reviewer role / review verdict. One JSON column keeps the
+  // migration additive and reversible (schema v20). A reviewer task stores
+  // {role:'reviewer', review_of:<task>}; a reviewed target stores
+  // {state:'pending_review'|'approved'|'changes_requested', ...}.
+  'review_json'
 ];
 
 const UPDATABLE = new Set(TASK_COLUMNS.filter((c) => c !== 'id' && c !== 'created_at'));
@@ -1133,6 +1138,16 @@ export class Store {
       + 'ALTER TABLE tasks DROP COLUMN write_paths_json;', () => {
         this._addColumnIfMissing('tasks', 'write_paths_json', 'TEXT');
         this._addColumnIfMissing('tasks', 'depends_on_json', 'TEXT');
+      });
+
+    // Phase 3.3: task DAG reviewer role and verdict. A reviewer task records
+    // {role:'reviewer', review_of:<task>}; the reviewed task records
+    // {state:'pending_review'|'approved'|'changes_requested', verdict,
+    // reviewer_task_id, comment, updated_at}. Additive JSON text; existing
+    // tasks have no review and keep the pre-3.3 behaviour.
+    this._migrate(20, 'phase3-3-dag-review',
+      'ALTER TABLE tasks DROP COLUMN review_json;', () => {
+        this._addColumnIfMissing('tasks', 'review_json', 'TEXT');
       });
   }
 

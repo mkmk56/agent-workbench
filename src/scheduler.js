@@ -47,6 +47,9 @@ export class Scheduler {
     // Phase 3.2: task ids held back because a running task declares an
     // overlapping write range (and no dependency orders them). Logged once.
     this._writeRangeHoldLogged = new Set();
+    // Phase 3.3: task ids held back because a dependency is not done yet.
+    // Logged once so the task timeline explains why the DAG has not released it.
+    this._dependencyHoldLogged = new Set();
     // The repository root is static for a Scheduler's lifetime; overlap checks
     // run on every pump/status call, so resolve it once.
     this._repoRootCache = undefined;
@@ -73,7 +76,7 @@ export class Scheduler {
 
   createTask({
     agent, prompt, cwd, sessionId, model, timeoutMs, threadId, originMessageId, chatId, workspaceMode,
-    dependsOn, writePaths
+    dependsOn, writePaths, role, reviewOf
   }) {
     const executor = this.executors[agent];
     if (!executor) throw new Error(`unknown agent: ${agent}`);
@@ -136,12 +139,21 @@ export class Scheduler {
     // both the harvest baseline (3.1.x) and overlap serialisation (3.2).
     let dependencyIds = this._normalizeDependencyIds(dependsOn);
     let declaredWritePaths = normalizeWritePaths(writePaths);
+    let taskRole = role === 'reviewer' ? 'reviewer' : null;
+    let reviewOfId = reviewOf ? String(reviewOf).trim() : null;
+    if (role != null && role !== 'reviewer' && role !== 'author') {
+      const error = new Error(`unknown task role: ${role}`);
+      error.code = 'invalid_task_role';
+      error.status = 400;
+      throw error;
+    }
 
     // Phase 3.2 errata E-3: a GUI retry/replay passes only cwd+prompt (it
     // replays task_status.cwd), so without inheriting the retried task's
     // contract the new attempt silently loses its dependency ordering and
     // write range. Inherit both columns when the caller did not supply them,
     // then let the plan-time check below re-validate the inherited edges.
+    // Phase 3.3: a reviewer retry keeps its read-only role and target.
     if (retrySource) {
       if (dependencyIds.length === 0) {
         dependencyIds = this._normalizeDependencyIds(this._dependencyIdsOf(retrySource));
@@ -149,17 +161,73 @@ export class Scheduler {
       if (declaredWritePaths.length === 0) {
         declaredWritePaths = normalizeWritePaths(this._declaredWritePaths(retrySource));
       }
+      const priorReview = this._reviewInfo(retrySource);
+      if (!taskRole && priorReview?.role === 'reviewer') {
+        taskRole = 'reviewer';
+        reviewOfId = priorReview.review_of ?? reviewOfId;
+      }
     }
+
+    if (taskRole === 'reviewer') {
+      if (!reviewOfId) {
+        const error = new Error('a reviewer task requires review_of (the task it reviews)');
+        error.code = 'review_of_required';
+        error.status = 400;
+        throw error;
+      }
+      if (!this.store.getTask(reviewOfId)) {
+        const error = new Error(`review_of task not found: ${reviewOfId}`);
+        error.code = 'review_of_not_found';
+        error.status = 404;
+        error.details = { review_of: reviewOfId };
+        throw error;
+      }
+      if (declaredWritePaths.length > 0) {
+        const error = new Error('a reviewer is read-only and cannot declare write_paths');
+        error.code = 'reviewer_cannot_write';
+        error.status = 400;
+        throw error;
+      }
+      dependencyIds = this._normalizeDependencyIds([reviewOfId, ...dependencyIds]);
+    }
+
+    // Phase 3.3 (plan-time DAG validation): reject unknown dependencies, self
+    // edges and cycles transitively through the persisted depends_on_json.
+    // This runs before any filesystem allocation, so a rejected plan leaves no
+    // task row, Run or worktree behind.
+    this._validateDependencyGraph({ taskId: id, dependencyIds });
 
     // Phase 3.1.x (E-2): a task that depends on an earlier task bases its
     // worktree on that dependency's latest harvest commit (the harvest/<id>
     // branch), so chained work sees prior results instead of a stale HEAD.
+    // Phase 3.3 (E-1/E-3): multiple dependencies must converge on one harvest
+    // baseline. Divergent sibling harvests are rejected visibly here when the
+    // harvests already exist; otherwise the dispatch-time check rejects them.
     const dependencyBase = this._resolveWorktreeBase(dependencyIds);
+    const worktreeExpected = !requestedCwd && workspaceMode !== 'shared'
+      && (taskRole === 'reviewer' || this.config.taskWorktrees !== false);
+    if (dependencyBase.divergent && worktreeExpected) {
+      const error = new Error(
+        `dependency harvests diverge: ${dependencyBase.harvests
+          .filter((entry) => entry.commit)
+          .map((entry) => `${entry.task_id}@${String(entry.commit).slice(0, 12)}`)
+          .join(', ')}; pick one baseline explicitly (no automatic three-way merge)`
+      );
+      error.code = 'dependency_baseline_divergence';
+      error.status = 409;
+      error.details = {
+        divergent_harvests: dependencyBase.harvests
+          .filter((entry) => entry.commit)
+          .map((entry) => ({ task_id: entry.task_id, harvest_commit: entry.commit }))
+      };
+      throw error;
+    }
     const workspace = this._allocateWorkspace({
       taskId: id,
       requestedCwd: staleWorktreeCwd ? null : requestedCwd,
       workspaceMode,
-      baseRef: dependencyBase.ref
+      baseRef: dependencyBase.ref,
+      readOnly: taskRole === 'reviewer'
     });
     const dir = workspace.cwd;
     try {
@@ -218,7 +286,12 @@ export class Scheduler {
       // Phase 3.2: persisted declarations. JSON text keeps the schema additive
       // (v19) and reversible.
       write_paths_json: declaredWritePaths.length > 0 ? JSON.stringify(declaredWritePaths) : null,
-      depends_on_json: dependencyIds.length > 0 ? JSON.stringify(dependencyIds) : null
+      depends_on_json: dependencyIds.length > 0 ? JSON.stringify(dependencyIds) : null,
+      // Phase 3.3: reviewer role. The verdict lives on the reviewed task; the
+      // reviewer task records who it reviews.
+      review_json: taskRole === 'reviewer'
+        ? JSON.stringify({ role: 'reviewer', review_of: reviewOfId, verdict: null, comment: null })
+        : null
     };
     let run;
     try {
@@ -275,6 +348,28 @@ export class Scheduler {
     } catch (error) {
       if (workspace.mode === 'worktree') this._removeWorktreePath(workspace.worktreePath);
       throw error;
+    }
+
+    // Phase 3.3: creating a reviewer freezes the reviewed task's dependents
+    // until a verdict arrives. This is written after the reviewer row exists so
+    // a failed createTask never leaves the target stuck.
+    if (taskRole === 'reviewer' && reviewOfId) {
+      try {
+        this._setReviewInfo(reviewOfId, {
+          state: 'pending_review',
+          verdict: null,
+          reviewer_task_id: id,
+          comment: null,
+          updated_at: this._now()
+        });
+        this.store.appendLog(reviewOfId, 'system',
+          `review requested by reviewer task ${id} (role=reviewer, read-only); `
+          + 'dependents wait for a verdict');
+      } catch (error) {
+        try {
+          this.store.appendLog(id, 'system', `review state write failed: ${error.message}`);
+        } catch { /* ignore */ }
+      }
     }
 
     // A chat sub-task keeps its own thread but is linked to the group chat, so
@@ -347,7 +442,7 @@ export class Scheduler {
   // when it equals executorWorkspace or root (task_start's operator argument,
   // a rerun of a shared-workspace task). Internal callers that mean "default"
   // pass no cwd at all.
-  _allocateWorkspace({ taskId, requestedCwd, workspaceMode, baseRef = null }) {
+  _allocateWorkspace({ taskId, requestedCwd, workspaceMode, baseRef = null, readOnly = false }) {
     // B2: an explicit cwd is always honoured verbatim. It is outside the
     // worktree/shared-write model, so it never takes the exclusive slot.
     if (requestedCwd) return { cwd: requestedCwd, mode: 'explicit', exclusive: false };
@@ -356,14 +451,14 @@ export class Scheduler {
     // Phase 3.1: an explicit SharedWrite declaration degrades to the global
     // exclusive write slot, whether or not worktrees are enabled.
     if (workspaceMode === 'shared') {
-      return { cwd: fallback, mode: 'shared', exclusive: true, declared: true };
+      return { cwd: fallback, mode: 'shared', exclusive: !readOnly, declared: true, read_only: readOnly };
     }
 
     // Operators can still opt out of worktrees entirely; that restores the
     // legacy shared behaviour (no exclusive slot) rather than serialising every
     // task.
     if (this.config.taskWorktrees === false) {
-      return { cwd: fallback, mode: 'shared', exclusive: false };
+      return { cwd: fallback, mode: 'shared', exclusive: false, read_only: readOnly };
     }
 
     const base = this.config.worktreeBase || this.config.root;
@@ -371,9 +466,10 @@ export class Scheduler {
     if (!repoRoot) {
       // Non-Git (or a base that is not a repository root): a write task cannot
       // be isolated, so it degrades to the shared workspace and must hold the
-      // global exclusive write slot.
+      // global exclusive write slot. A reviewer never writes, so it must not
+      // take that slot (Phase 3.3).
       return {
-        cwd: fallback, mode: 'shared', exclusive: true,
+        cwd: fallback, mode: 'shared', exclusive: !readOnly, read_only: readOnly,
         error: `not a git repository: ${base}`
       };
     }
@@ -386,7 +482,11 @@ export class Scheduler {
     });
     if (!created.ok) {
       // A failed worktree allocation is a degraded shared write: serialise it.
-      return { cwd: fallback, mode: 'shared', exclusive: true, error: created.error };
+      // A reviewer still never takes the slot because it cannot write.
+      return {
+        cwd: fallback, mode: 'shared', exclusive: !readOnly, read_only: readOnly,
+        error: created.error
+      };
     }
     return {
       cwd: created.path,
@@ -395,7 +495,8 @@ export class Scheduler {
       baseRef: created.base_ref,
       baseCommit: created.base_commit,
       repoRoot,
-      exclusive: false
+      exclusive: false,
+      read_only: readOnly
     };
   }
 
@@ -414,41 +515,77 @@ export class Scheduler {
         .filter((value) => typeof value === 'string' && value.trim())
         .map((value) => value.trim())
     )];
-    if (ids.length === 0) return { ref: null, notes: [] };
+    if (ids.length === 0) return { ref: null, notes: [], divergent: false, harvests: [] };
 
     const repoRoot = this.config.worktreeBase || this.config.root;
     const notes = [];
-    let ref = null;
+    const harvests = [];
     for (const depId of ids) {
       const commit = this._latestHarvestCommit(depId, repoRoot);
+      harvests.push({ task_id: depId, commit: commit ?? null });
       if (!commit) {
         notes.push(`dependency ${depId} has no harvest baseline; this chain bases on HEAD`);
-        continue;
-      }
-      if (!ref) {
-        ref = commit;
-        continue;
-      }
-      if (ref === commit) continue;
-      if (isAncestorCommit({ repoRoot, ancestor: ref, descendant: commit })) {
-        ref = commit;
-      } else if (!isAncestorCommit({ repoRoot, ancestor: commit, descendant: ref })) {
-        notes.push(`dependency harvests diverge (${ref} vs ${commit} for ${depId}); `
-          + 'using the first baseline — no automatic merge');
       }
     }
-    return { ref, notes };
+
+    // Phase 3.3 (3.1.x E-3): all dependencies must converge on one baseline.
+    // Linear ancestors are fine (take the descendant); sibling harvest branches
+    // are divergent and must be rejected, never silently reduced to the first.
+    let ref = null;
+    let divergent = false;
+    const divergentCommits = [];
+    for (const entry of harvests) {
+      if (!entry.commit) continue;
+      if (!ref) {
+        ref = entry.commit;
+        continue;
+      }
+      if (ref === entry.commit) continue;
+      const refDescends = isAncestorCommit({ repoRoot, ancestor: ref, descendant: entry.commit });
+      if (refDescends === true) {
+        ref = entry.commit;
+        continue;
+      }
+      const entryDescends = isAncestorCommit({ repoRoot, ancestor: entry.commit, descendant: ref });
+      if (entryDescends === true) continue;
+      // null means git could not answer; err on the side of rejecting a
+      // baseline we cannot prove is linear.
+      divergent = true;
+      if (!divergentCommits.includes(ref)) divergentCommits.push(ref);
+      if (!divergentCommits.includes(entry.commit)) divergentCommits.push(entry.commit);
+    }
+    if (divergent) {
+      notes.push(`dependency harvests diverge (${divergentCommits.join(' vs ')}); `
+        + 'no automatic merge — pick one baseline explicitly');
+    }
+    return { ref: divergent ? null : ref, notes, divergent, harvests };
   }
 
   _latestHarvestCommit(taskId, repoRoot) {
+    let task = null;
+    let runs = [];
     try {
-      const runs = this.store.listRunsForTask(taskId) || [];
-      for (let i = runs.length - 1; i >= 0; i -= 1) {
-        const commit = runs[i]?.harvest_commit;
-        if (commit && resolveCommit({ repoRoot, ref: commit })) return commit;
-      }
+      task = this.store.getTask(taskId);
+      runs = this.store.listRunsForTask(taskId) || [];
     } catch { /* fall through to the branch ref */ }
-    return resolveCommit({ repoRoot, ref: `refs/heads/${harvestBranchName(taskId)}` });
+    for (let i = runs.length - 1; i >= 0; i -= 1) {
+      const commit = runs[i]?.harvest_commit;
+      if (commit && resolveCommit({ repoRoot, ref: commit })) return commit;
+    }
+    // Durable fallback for a crash between the branch update and the DB write.
+    const branch = resolveCommit({ repoRoot, ref: `refs/heads/${harvestBranchName(taskId)}` });
+    if (branch) return branch;
+    // Phase 3.3 (3.1.x E-2): a zero-change middle task has no harvest commit,
+    // but the base commit it started from is still the chain baseline. Use it
+    // only when the dependency actually completed; a failed attempt must not
+    // silently become a baseline.
+    if (task && task.state === ORCH_STATE.COMPLETED) {
+      for (let i = runs.length - 1; i >= 0; i -= 1) {
+        const base = runs[i]?.worktree_base_commit;
+        if (base && resolveCommit({ repoRoot, ref: base })) return base;
+      }
+    }
+    return null;
   }
 
   // -------------------------------------------------------------------------
@@ -487,6 +624,367 @@ export class Scheduler {
 
   _dependencyIdsOf(task) {
     return task ? this._parseJsonArray(task.depends_on_json) : [];
+  }
+
+  // -------------------------------------------------------------------------
+  // Phase 3.3: task DAG / reviewer role.
+  // -------------------------------------------------------------------------
+
+  _reviewInfo(task) {
+    if (!task?.review_json) return null;
+    try {
+      const parsed = JSON.parse(task.review_json);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  _isReviewerTask(task) {
+    return this._reviewInfo(task)?.role === 'reviewer';
+  }
+
+  /** Merge a review patch into a task's review_json and persist it. */
+  _setReviewInfo(taskId, patch) {
+    const task = this.store.getTask(taskId);
+    if (!task) return null;
+    const next = { ...(this._reviewInfo(task) ?? {}), ...patch };
+    this.store.updateTask(taskId, { review_json: JSON.stringify(next) });
+    return next;
+  }
+
+  _dependencyCycle(startIds) {
+    const visiting = new Set();
+    const done = new Set();
+    const path = [];
+    const visit = (id) => {
+      if (visiting.has(id)) {
+        const start = path.indexOf(id);
+        return [...path.slice(start), id];
+      }
+      if (done.has(id)) return null;
+      const task = this.store.getTask(id);
+      if (!task) return null;
+      visiting.add(id);
+      path.push(id);
+      for (const next of this._dependencyIdsOf(task)) {
+        const cycle = visit(next);
+        if (cycle) return cycle;
+      }
+      path.pop();
+      visiting.delete(id);
+      done.add(id);
+      return null;
+    };
+    for (const id of startIds ?? []) {
+      const cycle = visit(id);
+      if (cycle) return cycle;
+    }
+    return null;
+  }
+
+  _validateDependencyGraph({ taskId, dependencyIds }) {
+    if (!dependencyIds || dependencyIds.length === 0) return;
+    if (dependencyIds.includes(taskId)) {
+      const error = new Error(`dependency cycle: ${taskId} -> ${taskId}`);
+      error.code = 'dependency_cycle';
+      error.status = 409;
+      error.details = { cycle: [taskId, taskId] };
+      throw error;
+    }
+    for (const depId of dependencyIds) {
+      if (!this.store.getTask(depId)) {
+        const error = new Error(`dependency not found: ${depId}`);
+        error.code = 'dependency_not_found';
+        error.status = 404;
+        error.details = { dependency_id: depId };
+        throw error;
+      }
+    }
+    // An existing edge that reaches back to the new task would be a cycle, but
+    // the new id is generated here and no stored edge can name it. Keep the
+    // check explicit in case a caller/tests seed the row first.
+    if (this._dependencyChainContains(dependencyIds, taskId)) {
+      const error = new Error(`dependency cycle involves the new task ${taskId}`);
+      error.code = 'dependency_cycle';
+      error.status = 409;
+      error.details = { cycle: [taskId, ...dependencyIds] };
+      throw error;
+    }
+    const cycle = this._dependencyCycle(dependencyIds);
+    if (cycle) {
+      const error = new Error(`dependency cycle: ${cycle.join(' -> ')}`);
+      error.code = 'dependency_cycle';
+      error.status = 409;
+      error.details = { cycle };
+      throw error;
+    }
+  }
+
+  /**
+   * Phase 3.3: why a task's DAG dependencies do not release it.
+   * done = the dependency is COMPLETED and not awaiting a reviewer verdict
+   * (pending_review / changes_requested). A reviewer task is exempt for the
+   * exact task it reviews: it exists to produce that verdict, so waiting on it
+   * would deadlock.
+   */
+  _dependencyGate(task) {
+    const deps = this._dependencyIdsOf(task);
+    if (deps.length === 0) return { status: 'ready', waiting: [], failed: [] };
+    const review = this._reviewInfo(task);
+    const isReviewer = review?.role === 'reviewer';
+    const waiting = [];
+    const failed = [];
+    const missing = [];
+    for (const id of deps) {
+      const dep = this.store.getTask(id);
+      if (!dep) {
+        missing.push(id);
+        continue;
+      }
+      if (dep.state === ORCH_STATE.FAILED || dep.state === ORCH_STATE.CANCELLED) {
+        failed.push({ task_id: id, state: dep.state });
+        continue;
+      }
+      if (dep.state !== ORCH_STATE.COMPLETED) {
+        waiting.push({
+          task_id: id, state: dep.state, review_state: this._reviewInfo(dep)?.state ?? null
+        });
+        continue;
+      }
+      if (isReviewer && id === review.review_of) continue;
+      const reviewState = this._reviewInfo(dep)?.state ?? null;
+      if (reviewState === 'pending_review' || reviewState === 'changes_requested') {
+        waiting.push({ task_id: id, state: dep.state, review_state: reviewState });
+      }
+    }
+    if (missing.length > 0) {
+      return {
+        status: 'failed',
+        failed: missing.map((id) => ({ task_id: id, state: 'missing' })),
+        reason: 'dependency_not_found'
+      };
+    }
+    if (failed.length > 0) return { status: 'failed', failed, reason: 'dependency_failed' };
+    if (waiting.length > 0) return { status: 'waiting', waiting, reason: 'waiting_on_dependency' };
+    return { status: 'ready', waiting: [], failed: [] };
+  }
+
+  _dependencyGateLabel(gate) {
+    if (!gate) return null;
+    if (gate.status === 'waiting') {
+      return gate.waiting.map((entry) => `${entry.task_id} (${entry.review_state || entry.state})`).join(', ');
+    }
+    if (gate.status === 'failed') {
+      return gate.failed.map((entry) => `${entry.task_id} (${entry.state})`).join(', ');
+    }
+    return null;
+  }
+
+  /**
+   * Settle a queued task whose dependency failed (or whose baseline cannot be
+   * derived). The task never starts; its worktree is removed and the reason is
+   * visible in the task row, log and Run event.
+   */
+  _failDependencyTask(task, { failed = [], summary, blocker = BLOCKER.DEPENDENCY_FAILED }) {
+    const index = this.queue.indexOf(task.id);
+    if (index >= 0) this.queue.splice(index, 1);
+    this._dependencyHoldLogged.delete(task.id);
+    this._sessionHoldLogged.delete(task.id);
+    this._writeSlotHoldLogged.delete(task.id);
+    this._writeRangeHoldLogged.delete(task.id);
+    const now = this._now();
+    const text = summary || `dependency failed: ${failed.map((entry) => entry.task_id).join(', ')}`;
+    try {
+      this.store.updateTask(task.id, {
+        state: ORCH_STATE.FAILED,
+        process_state: PROCESS_STATE.EXITED_FAILURE,
+        turn_state: TURN_STATE.FAILED,
+        blocker,
+        summary: text,
+        last_activity_at: now
+      });
+      const run = this.store.getLatestRunForTask(task.id);
+      if (run && !isRunTerminal(run.state)) {
+        this.store.updateRun(run.run_id, {
+          state: RUN_STATE.FAILED,
+          ended_at: now,
+          lease_owner: null,
+          lease_expires_at: null,
+          error: text
+        });
+        this.store.appendRunEvent(run.run_id, {
+          kind: RUN_EVENT.STATE,
+          from: run.state,
+          to: RUN_STATE.FAILED,
+          taskState: ORCH_STATE.FAILED,
+          detail: { reason: 'dependency_failed', dependencies: failed }
+        });
+      }
+      this.store.appendLog(task.id, 'system', text);
+      if (run?.worktree_path) {
+        const result = this._removeWorktreePath(run.worktree_path) || { ok: true };
+        this.store.appendLog(task.id, 'system', result.ok
+          ? `worktree cleaned (${result.method ?? 'removed'})`
+          : `worktree cleanup failed: ${result.error}`);
+      }
+    } catch (error) {
+      try {
+        this.store.appendLog(task.id, 'system', `dependency failure finalize failed: ${error.message}`);
+      } catch { /* ignore */ }
+    }
+    this._notifyTaskFinished(task.id);
+    this._notifyWakeTerminal(task.id, ORCH_STATE.FAILED);
+    cleanupTaskMcpConfig(this.config, task.id);
+  }
+
+  /**
+   * Phase 3.3 (3.2 E-1 / same-plan baseline): a dependent worktree created at
+   * plan time may still be based on HEAD because its dependency had not
+   * harvested yet. Re-cut it at dispatch time, once every dependency is done,
+   * so B sees A's harvest (the original P6b probe). Only a clean, not-yet-run
+   * worktree is re-cut; anything else fails visibly instead of discarding work.
+   */
+  _prepareDependencyBaseline(task) {
+    const deps = this._dependencyIdsOf(task);
+    if (deps.length === 0) return { ok: true };
+    const run = this.store.getLatestRunForTask(task.id);
+    if (!run || run.workspace_mode !== 'worktree' || !run.worktree_path) return { ok: true };
+    if (!existsSync(run.worktree_path)) return { ok: true };
+    const base = this._resolveWorktreeBase(deps);
+    if (base.divergent) {
+      return {
+        ok: false,
+        reason: 'divergent',
+        details: base.harvests.filter((entry) => entry.commit)
+      };
+    }
+    if (!base.ref || base.ref === run.worktree_base_commit) return { ok: true };
+
+    // Never move a worktree backwards: if it already starts from a descendant
+    // of the resolved baseline, it already contains that dependency (for
+    // example a chain that was created after its dependency harvested).
+    const repoRoot = detectRepoRoot(this.config.worktreeBase || this.config.root);
+    if (repoRoot && run.worktree_base_commit) {
+      const currentIsNewer = isAncestorCommit({
+        repoRoot, ancestor: base.ref, descendant: run.worktree_base_commit
+      });
+      if (currentIsNewer === true) return { ok: true };
+    }
+
+    const status = worktreeStatus({ worktreePath: run.worktree_path });
+    if (!status.ok) {
+      return { ok: false, reason: 'worktree_unreadable', error: status.error };
+    }
+    if (status.dirty) {
+      return {
+        ok: false, reason: 'worktree_dirty', changed_files: status.count,
+        error: 'refusing to re-cut a dependent worktree that already has local changes'
+      };
+    }
+    const removed = this._removeWorktreePath(run.worktree_path);
+    if (!removed?.ok) {
+      return { ok: false, reason: 'worktree_remove_failed', error: removed?.error };
+    }
+    const worktreeRoot = this.config.worktreeRoot || join(this.config.dataDir, 'worktrees');
+    const created = createTaskWorktree({
+      repoRoot, worktreeRoot, taskId: task.id, baseRef: base.ref
+    });
+    if (!created.ok) {
+      return { ok: false, reason: 'worktree_recreate_failed', error: created.error };
+    }
+    try {
+      this.store.updateTask(task.id, { cwd: created.path });
+      this.store.updateRun(run.run_id, {
+        cwd: created.path,
+        worktree_path: created.path,
+        worktree_base_ref: created.base_ref,
+        worktree_base_commit: created.base_commit
+      });
+      const dependencyIds = deps.join(', ');
+      this.store.appendLog(task.id, 'system',
+        `worktree re-cut at dispatch on dependency harvest ${String(base.ref).slice(0, 12)} `
+        + `(dependencies ${dependencyIds}); previous base ${String(run.worktree_base_commit ?? 'HEAD').slice(0, 12)}`);
+    } catch (error) {
+      return { ok: false, reason: 'worktree_persist_failed', error: error.message };
+    }
+    return { ok: true, recut: true, base: base.ref };
+  }
+
+  /**
+   * Phase 3.3: record a reviewer verdict. approved releases dependents;
+   * changes_requested leaves them blocked and flips the reviewed task into a
+   * visible changes_requested state. The orchestrator state is untouched;
+   * task_status.review carries the verdict.
+   */
+  submitReview({ taskId, verdict, comment = null, submittedBy = null }) {
+    const reviewer = this.store.getTask(taskId);
+    if (!reviewer) {
+      const error = new Error(`task not found: ${taskId}`);
+      error.code = 'task_not_found';
+      error.status = 404;
+      throw error;
+    }
+    const review = this._reviewInfo(reviewer);
+    if (review?.role !== 'reviewer') {
+      const error = new Error(`task ${taskId} is not a reviewer task`);
+      error.code = 'not_a_reviewer';
+      error.status = 400;
+      throw error;
+    }
+    if (verdict !== 'approved' && verdict !== 'changes_requested') {
+      const error = new Error('verdict must be approved or changes_requested');
+      error.code = 'invalid_review_verdict';
+      error.status = 400;
+      throw error;
+    }
+    const target = this.store.getTask(review.review_of);
+    if (!target) {
+      const error = new Error(`reviewed task not found: ${review.review_of}`);
+      error.code = 'review_target_not_found';
+      error.status = 404;
+      throw error;
+    }
+    if (target.state !== ORCH_STATE.COMPLETED) {
+      const error = new Error(
+        `reviewed task ${target.id} is ${target.state}; only a COMPLETED task can be reviewed`
+      );
+      error.code = 'review_target_not_completed';
+      error.status = 409;
+      error.details = { target_task_id: target.id, target_state: target.state };
+      throw error;
+    }
+    const now = this._now();
+    const note = typeof comment === 'string' && comment.trim() ? comment.trim() : null;
+    this._setReviewInfo(reviewer.id, {
+      verdict, comment: note, submitted_at: now, submitted_by: submittedBy ?? null
+    });
+    this._setReviewInfo(target.id, {
+      state: verdict,
+      verdict,
+      reviewer_task_id: reviewer.id,
+      comment: note,
+      updated_at: now
+    });
+    try {
+      this.store.appendLog(target.id, 'system',
+        `review ${verdict} by reviewer task ${reviewer.id}`
+        + `${note ? `: ${note}` : ''}`
+        + (verdict === 'changes_requested'
+          ? '; dependents stay blocked and the task returns to the author'
+          : '; dependents may proceed'));
+      this.store.appendLog(reviewer.id, 'system',
+        `review verdict submitted: ${verdict} for task ${target.id}`);
+    } catch { /* ignore */ }
+    // A verdict can unblock dependents; pump() is a no-op otherwise.
+    this.pump();
+    return {
+      task_id: reviewer.id,
+      target_task_id: target.id,
+      verdict,
+      review_state: verdict,
+      comment: note
+    };
   }
 
   /** True when `targetId` is reachable from `startIds` through depends-on edges. */
@@ -580,7 +1078,11 @@ export class Scheduler {
             continue;
           }
         }
-        absPaths.push(`abs:${process.platform === 'win32' ? absolute.toLowerCase() : absolute}`);
+        // 3.2 re-review E-1: write-range's prefix comparison splits on '/'.
+        // Normalise the label so Windows backslashes cannot hide containment
+        // (false negative) or make disjoint absolute globs look equal.
+        const label = this._scopePath(absolute);
+        absPaths.push(`abs:${process.platform === 'win32' ? label.toLowerCase() : label}`);
         continue;
       }
       cwdPaths.push(prefix ? `${prefix}/${path}` : path);
@@ -932,9 +1434,16 @@ _queuePolicy() {
       const index = this.queue.indexOf(task.id);
       const limits = this._limits();
       const { queueTimeoutMs } = this._queuePolicy();
+      const dependencyGate = this._dependencyGate(task);
       let pendingReason = 'ready';
       if (index < 0) {
         pendingReason = 'not_queued';
+      } else if (dependencyGate.status === 'failed') {
+        // The scheduler settles this on the next pump; report the DAG reason
+        // even while the task row is still PENDING.
+        pendingReason = 'dependency_failed';
+      } else if (dependencyGate.status === 'waiting') {
+        pendingReason = 'waiting_on_dependency';
       } else if (limits.total >= Number(this.config.maxParallel)) {
         pendingReason = 'max_parallel';
       } else if (task.agent === 'dsh' && limits.dsh >= Number(this.config.dshParallel)) {
@@ -953,6 +1462,9 @@ _queuePolicy() {
         position: index >= 0 ? index + 1 : null,
         ahead: index >= 0 ? index : null,
         pending_reason: pendingReason,
+        pending_on: dependencyGate.status === 'waiting'
+          ? dependencyGate.waiting
+          : (dependencyGate.status === 'failed' ? dependencyGate.failed : null),
         queued_ms: Number.isFinite(created) ? Math.max(0, Date.now() - created) : null,
         timeout_ms: queueTimeoutMs || null
       };
@@ -977,8 +1489,15 @@ _queuePolicy() {
         this._sessionHoldLogged.delete(taskId);
         this._writeSlotHoldLogged.delete(taskId);
         this._writeRangeHoldLogged.delete(taskId);
+        this._dependencyHoldLogged.delete(taskId);
         continue;
       }
+      // Phase 3.3 (3.2 E-2): a DAG wait or an overlapping-write wait is not a
+      // "no execution slot" condition. Killing either with QUEUE_TIMEOUT_MS
+      // would turn serialisation into a timeout failure. They settle when the
+      // dependency/writer reaches a terminal state (or fails) instead.
+      if (this._dependencyGate(task).status === 'waiting') continue;
+      if (this._writeRangeHold(task)) continue;
       const created = Date.parse(task.created_at);
       if (!Number.isFinite(created)) continue;
       if (now - created >= queueTimeoutMs) {
@@ -996,6 +1515,7 @@ _queuePolicy() {
     this._sessionHoldLogged.delete(task.id);
     this._writeSlotHoldLogged.delete(task.id);
     this._writeRangeHoldLogged.delete(task.id);
+    this._dependencyHoldLogged.delete(task.id);
     const now = this._now();
     const reason = `queue timeout after ${queueTimeoutMs}ms: no execution slot available`;
     let run = null;
@@ -1047,6 +1567,24 @@ _queuePolicy() {
     if (this.pumping) return;
     this.pumping = true;
     try {
+      // Phase 3.3: settle dependents whose dependency already failed even when
+      // every execution slot is occupied. This is the "never wait forever"
+      // half of the DAG; waiting tasks stay queued (and are exempt from the
+      // queue timeout, see sweepQueueTimeouts). Iterate to a fixed point so a
+      // failure propagates through a chain regardless of queue order.
+      let dependencyFailureSettled = true;
+      while (dependencyFailureSettled) {
+        dependencyFailureSettled = false;
+        for (const queuedId of [...this.queue]) {
+          const queued = this.store.getTask(queuedId);
+          if (!queued || queued.state !== ORCH_STATE.PENDING) continue;
+          const gate = this._dependencyGate(queued);
+          if (gate.status === 'failed') {
+            this._failDependencyTask(queued, { failed: gate.failed });
+            dependencyFailureSettled = true;
+          }
+        }
+      }
       let index = 0;
       while (index < this.queue.length) {
         const limits = this._limits();
@@ -1058,6 +1596,27 @@ _queuePolicy() {
           this._sessionHoldLogged.delete(taskId);
           this._writeSlotHoldLogged.delete(taskId);
         this._writeRangeHoldLogged.delete(taskId);
+          this._dependencyHoldLogged.delete(taskId);
+          continue;
+        }
+        // Phase 3.3: a task with a DAG dependency may not start until every
+        // dependency is done. A failed/cancelled dependency settles the
+        // dependent FAILED/dependency_failed, naming the failed task.
+        const dependencyGate = this._dependencyGate(task);
+        if (dependencyGate.status === 'failed') {
+          this._failDependencyTask(task, { failed: dependencyGate.failed });
+          continue;
+        }
+        if (dependencyGate.status === 'waiting') {
+          if (!this._dependencyHoldLogged.has(taskId)) {
+            this._dependencyHoldLogged.add(taskId);
+            try {
+              this.store.appendLog(taskId, 'system',
+                `waiting on dependenc${dependencyGate.waiting.length === 1 ? 'y' : 'ies'} `
+                + `${this._dependencyGateLabel(dependencyGate)}; task stays queued`);
+            } catch { /* the store may be the failing component */ }
+          }
+          index += 1;
           continue;
         }
         if (task.agent === 'dsh' && limits.dsh >= this.config.dshParallel) {
@@ -1137,6 +1696,39 @@ _queuePolicy() {
             this.store.appendLog(taskId, 'system',
               'overlapping write range released; starting task');
           } catch { /* the store may be the failing component */ }
+        }
+        if (this._dependencyHoldLogged.has(taskId)) {
+          this._dependencyHoldLogged.delete(taskId);
+          try {
+            this.store.appendLog(taskId, 'system',
+              'dependencies done; starting task');
+          } catch { /* the store may be the failing component */ }
+        }
+        // Phase 3.3 (3.2 E-1): now that every dependency is done, make the
+        // dependent worktree start from the final harvest baseline. A plan-time
+        // worktree may predate the dependency's harvest (same-plan A+B), so
+        // re-cut it here instead of running B on a stale HEAD.
+        let baseline;
+        try {
+          baseline = this._prepareDependencyBaseline(task);
+        } catch (error) {
+          baseline = { ok: false, reason: 'baseline_error', error: error.message };
+        }
+        if (!baseline.ok) {
+          const divergent = baseline.reason === 'divergent';
+          const failed = divergent
+            ? (baseline.details ?? []).map((entry) => ({
+              task_id: entry.task_id, state: `harvest ${String(entry.commit).slice(0, 12)}`
+            }))
+            : [];
+          this._failDependencyTask(task, {
+            failed,
+            blocker: divergent ? BLOCKER.DEPENDENCY_FAILED : BLOCKER.TOOLING,
+            summary: divergent
+              ? `dependency harvests diverge: ${failed.map((entry) => `${entry.task_id}@${entry.state.replace(/^harvest /, '')}`).join(', ')}; no automatic merge`
+              : `dependency baseline preparation failed (${baseline.reason}): ${baseline.error}`
+          });
+          continue;
         }
         // R1: one bad task must not abort the whole pump loop. launch() has
         // its own guard, but keep a last-resort catch here so the slot is
@@ -1765,8 +2357,13 @@ _queuePolicy() {
     // task's edits are applied to the main workspace; a conflict or git error
     // turns the task into a visible FAILED/workspace_merge and the worktree is
     // kept for manual merge. finish() never removes a worktree before this.
+    //
+    // Phase 3.3: a reviewer is read-only. Its worktree exists only to inspect
+    // the dependency's harvest baseline; it is never harvested (no worktree
+    // mutation) and is always removed.
+    const reviewerTask = this._isReviewerTask(task);
     let mergeResult = null;
-    if (state === ORCH_STATE.COMPLETED && entry.worktreePath) {
+    if (!reviewerTask && state === ORCH_STATE.COMPLETED && entry.worktreePath) {
       const run = entry.runId ? this.store.getRun(entry.runId) : null;
       mergeResult = this._harvestWorktree(entry, run);
       if (!mergeResult.ok) {
@@ -1774,6 +2371,13 @@ _queuePolicy() {
         processState = PROCESS_STATE.EXITED_FAILURE;
         blocker = BLOCKER.WORKSPACE_MERGE;
       }
+    }
+    if (reviewerTask) {
+      const reviewerInfo = this._reviewInfo(this.store.getTask(task.id));
+      this.store.appendLog(task.id, 'system', reviewerInfo?.verdict
+        ? `reviewer finished after a ${reviewerInfo.verdict} verdict for ${reviewerInfo.review_of}`
+        : `reviewer finished without a verdict; target ${reviewerInfo?.review_of ?? 'unknown'} `
+          + 'stays pending_review (create or re-run a reviewer to produce a verdict)');
     }
 
     const summary = entry.result?.text?.trim() || null;
@@ -1824,7 +2428,8 @@ _queuePolicy() {
     // releases its worktree; a failed/blocked task keeps it for inspection.
     // stop_unverified never reaches finish(). The harvest above already ran,
     // so this is safe even when it failed (the worktree is then retained).
-    if (state === ORCH_STATE.COMPLETED || state === ORCH_STATE.CANCELLED) {
+    if (reviewerTask || state === ORCH_STATE.COMPLETED || state === ORCH_STATE.CANCELLED) {
+      // A reviewer never mutated its worktree, so it can always be removed.
       this._cleanupWorktree(entry);
     } else if (entry.worktreePath) {
       try {
@@ -1949,6 +2554,7 @@ _queuePolicy() {
       this._sessionHoldLogged.delete(taskId);
       this._writeSlotHoldLogged.delete(taskId);
         this._writeRangeHoldLogged.delete(taskId);
+      this._dependencyHoldLogged.delete(taskId);
       this.store.updateTask(taskId, {
         state: ORCH_STATE.CANCELLED,
         process_state: PROCESS_STATE.CANCELLED,
@@ -2225,6 +2831,24 @@ _queuePolicy() {
       // legacy unrestricted behaviour).
       write_paths: this._declaredWritePaths(task),
       depends_on: this._dependencyIdsOf(task),
+      // Phase 3.3: reviewer role and the verdict that gates dependents.
+      // `state` is pending_review / approved / changes_requested on the
+      // reviewed task; a reviewer task exposes role + review_of.
+      review: (() => {
+        const info = this._reviewInfo(task);
+        if (!info) return null;
+        return {
+          role: info.role ?? null,
+          review_of: info.review_of ?? null,
+          state: info.state ?? null,
+          verdict: info.verdict ?? null,
+          reviewer_task_id: info.reviewer_task_id ?? null,
+          submitted_by: info.submitted_by ?? null,
+          comment: info.comment ?? null,
+          submitted_at: info.submitted_at ?? null,
+          updated_at: info.updated_at ?? null
+        };
+      })(),
       summary: task.summary,
       // Phase 4 (Claude M2): the stored prompt/cwd are the original task
       // inputs, unlike `summary` (the agent's final result text). Retry/rerun

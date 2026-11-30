@@ -288,9 +288,12 @@ test('3.2: an overlapping dependency is serialised behind the dependency', () =>
     scheduler.pump();
     assert.ok(built.contexts[first.task_id], 'the dependency starts first');
     assert.equal(store.getTask(second.task_id).state, 'PENDING');
+    // Phase 3.3 makes the DAG reason precise: an unfinished dependency is
+    // reported as waiting_on_dependency (and is exempt from the queue timeout)
+    // instead of the 3.2 write_overlap label.
     assert.equal(
       scheduler.statusPayload(store.getTask(second.task_id)).queue.pending_reason,
-      'write_overlap'
+      'waiting_on_dependency'
     );
 
     complete(built.contexts, first.task_id);
@@ -416,10 +419,13 @@ test('3.2: schema v19 adds additive, reversible write-range columns', () => {
   let store = null;
   try {
     store = new Store(join(dir, 'workbench.db'), dir);
-    assert.equal(store.schemaVersion(), 19);
+    // Phase 3.3 appends v20 (review_json); the v19 write-range columns and
+    // their executable inverse must remain intact.
+    assert.equal(store.schemaVersion(), 20);
     const columns = store.db.prepare('PRAGMA table_info(tasks)').all().map((column) => column.name);
     assert.ok(columns.includes('write_paths_json'));
     assert.ok(columns.includes('depends_on_json'));
+    assert.ok(columns.includes('review_json'));
     const row = store.db.prepare('SELECT inverse FROM schema_version WHERE version = 19').get();
     assert.ok(String(row?.inverse ?? '').includes('DROP COLUMN write_paths_json'));
   } finally {

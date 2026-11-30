@@ -291,20 +291,26 @@ export function registerTools(server, {
       write_paths: z.union([z.string(), z.array(z.string())]).optional()
         .describe('Phase 3.2: paths/globs this task will write (relative to its workspace). '
           + 'Tasks with overlapping ranges must be ordered with depends_on, otherwise the plan is rejected'),
+      role: z.enum(['author', 'reviewer']).optional()
+        .describe('Phase 3.3: reviewer is read-only. It takes no write slot, never harvests, '
+          + 'and produces a verdict with task_review'),
+      review_of: z.string().optional()
+        .describe('Phase 3.3: task id a reviewer reviews; also becomes its dependency baseline'),
       session_id: z.string().optional().describe('Existing session to continue; omit to start a new one'),
       model: z.string().optional().describe('Optional model for this task; overrides the engine per-agent model'),
       max_turns: z.number().int().min(1).optional().describe('Accepted for compatibility; not enforced'),
       timeout_ms: z.number().int().min(1000).optional().describe('Optional per-task timeout')
     }
   }, async ({
-    agent, prompt, cwd, workspace_mode, depends_on, write_paths, session_id, model, max_turns, timeout_ms
+    agent, prompt, cwd, workspace_mode, depends_on, write_paths, role, review_of,
+    session_id, model, max_turns, timeout_ms
   }) => {
     void max_turns;
     try {
       requireOperator(auth, 'task_start');
       const result = scheduler.createTask({
         agent, prompt, cwd, workspaceMode: workspace_mode, dependsOn: depends_on,
-        writePaths: write_paths,
+        writePaths: write_paths, role, reviewOf: review_of,
         sessionId: session_id, model, timeoutMs: timeout_ms
       });
       return asText(result);
@@ -312,6 +318,40 @@ export function registerTools(server, {
       // E-4: a rejected plan carries code/status/task_id/overlapping_paths.
       // serviceError() expands them through asProtocolError instead of
       // flattening the whole conflict into a plain Error string.
+      return serviceError(error);
+    }
+  });
+
+  register('task_review', {
+    description: 'Submit a verdict for a reviewer task. approved releases that task\'s '
+      + 'dependents; changes_requested keeps them blocked and marks the reviewed task '
+      + 'changes_requested. The reviewer agent token or an operator token may call this.',
+    inputSchema: {
+      task_id: z.string().describe('Reviewer task id (created with role=reviewer)'),
+      verdict: z.enum(['approved', 'changes_requested']).describe('Review verdict'),
+      comment: z.string().optional().describe('Optional verdict message carried on task_status')
+    }
+  }, async ({ task_id, verdict, comment }) => {
+    try {
+      const reviewerTask = store.getTask(task_id);
+      if (!reviewerTask) return asError(`task not found: ${task_id}`);
+      const isOperator = isMaster(auth)
+        || (auth?.role === 'human' && auth.can_operate === true);
+      const ownsTask = auth?.role === 'agent'
+        && (auth.token_kind === 'agent-task'
+          ? auth.task_id === task_id
+          : auth.participant === reviewerTask.agent);
+      if (!isOperator && !ownsTask) {
+        throw new Error('task_review requires the reviewer agent token or an operator token');
+      }
+      const result = scheduler.submitReview({
+        taskId: task_id,
+        verdict,
+        comment,
+        submittedBy: auth?.principal_id ?? auth?.participant ?? null
+      });
+      return asText(result);
+    } catch (error) {
       return serviceError(error);
     }
   });
