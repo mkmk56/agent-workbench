@@ -215,6 +215,28 @@ export function resolveCommit({ repoRoot, ref } = {}) {
   return resolveRef(repoRoot, ref);
 }
 
+/**
+ * Phase 3.2 (E-7): read a retained worktree's uncommitted state before an
+ * operator prunes it. Best-effort: a missing/broken worktree is reported, not
+ * thrown.
+ */
+export function worktreeStatus({ worktreePath, limit = 50 } = {}) {
+  if (!worktreePath || !existsSync(worktreePath)) {
+    return { ok: false, error: `worktree no longer exists: ${worktreePath ?? '(none)'}` };
+  }
+  const result = git(worktreePath, ['status', '--porcelain']);
+  if (result.status !== 0) {
+    return { ok: false, error: detail(result) };
+  }
+  const entries = String(result.stdout ?? '').split('\n').filter(Boolean);
+  return {
+    ok: true,
+    dirty: entries.length > 0,
+    count: entries.length,
+    entries: entries.slice(0, limit)
+  };
+}
+
 /** True/false when git can answer, null when the comparison is impossible. */
 export function isAncestorCommit({ repoRoot, ancestor, descendant } = {}) {
   if (!repoRoot || !ancestor || !descendant) return null;

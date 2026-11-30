@@ -286,20 +286,25 @@ export function registerTools(server, {
       workspace_mode: z.enum(['worktree', 'shared']).optional()
         .describe('Phase 3.1 isolation: worktree (default) or shared (SharedWrite, one write Run at a time)'),
       depends_on: z.union([z.string(), z.array(z.string())]).optional()
-        .describe('Phase 3.1.x: task id(s) whose harvest baseline this worktree should start from'),
+        .describe('Phase 3.1.x/3.2: task id(s) whose harvest baseline this worktree should start '
+          + 'from, and which order overlapping write ranges'),
+      write_paths: z.union([z.string(), z.array(z.string())]).optional()
+        .describe('Phase 3.2: paths/globs this task will write (relative to its workspace). '
+          + 'Tasks with overlapping ranges must be ordered with depends_on, otherwise the plan is rejected'),
       session_id: z.string().optional().describe('Existing session to continue; omit to start a new one'),
       model: z.string().optional().describe('Optional model for this task; overrides the engine per-agent model'),
       max_turns: z.number().int().min(1).optional().describe('Accepted for compatibility; not enforced'),
       timeout_ms: z.number().int().min(1000).optional().describe('Optional per-task timeout')
     }
   }, async ({
-    agent, prompt, cwd, workspace_mode, depends_on, session_id, model, max_turns, timeout_ms
+    agent, prompt, cwd, workspace_mode, depends_on, write_paths, session_id, model, max_turns, timeout_ms
   }) => {
     void max_turns;
     try {
       requireOperator(auth, 'task_start');
       const result = scheduler.createTask({
         agent, prompt, cwd, workspaceMode: workspace_mode, dependsOn: depends_on,
+        writePaths: write_paths,
         sessionId: session_id, model, timeoutMs: timeout_ms
       });
       return asText(result);
@@ -398,6 +403,37 @@ export function registerTools(server, {
     }
   });
 
+  // Phase 3.2 (E-7): retained worktrees used to have no cleanup entry point.
+  // Listing is operator-visible; pruning is deliberate and refuses an
+  // unmerged worktree unless force=true.
+  register('worktree_list', {
+    description: 'List retained task worktrees under data/worktrees with task state, blocker, '
+      + 'harvest baseline and uncommitted-change count. Operator token only.'
+  }, async () => {
+    try {
+      requireOperator(auth, 'worktree_list');
+      return asText({ worktrees: scheduler.listRetainedWorktrees() });
+    } catch (error) {
+      return asError(error.message);
+    }
+  });
+
+  register('worktree_prune', {
+    description: 'Remove one retained task worktree after a manual merge. Refuses a non-terminal '
+      + 'task or a dirty worktree unless force=true. Operator token only.',
+    inputSchema: {
+      task_id: z.string().describe('Task id whose worktree directory should be removed'),
+      force: z.boolean().optional().describe('Remove even when the worktree has uncommitted changes')
+    }
+  }, async ({ task_id, force }) => {
+    try {
+      requireOperator(auth, 'worktree_prune');
+      return asText(scheduler.pruneTaskWorktree(task_id, { force: Boolean(force) }));
+    } catch (error) {
+      return asError(error.message);
+    }
+  });
+
   register('task_list', {
     description: 'List recent tasks, newest first. Agent tokens only see their own tasks.',
     inputSchema: {
@@ -416,6 +452,9 @@ export function registerTools(server, {
         // waiting and where it sits. Both are null for non-pending tasks.
         pending_reason: payload.queue?.pending_reason ?? null,
         queue_position: payload.queue?.position ?? null,
+        // Phase 3.2: an open write range is part of the task's contract.
+        write_paths: payload.write_paths ?? [],
+        depends_on: payload.depends_on ?? [],
         // A queue timeout lands FAILED/queue_timeout; surface the reason in
         // the list too, not only in task_status/logs.
         blocker: payload.blocker ?? null,

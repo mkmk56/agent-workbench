@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import crossSpawn from 'cross-spawn';
 import { BLOCKER, ORCH_STATE, PROCESS_STATE, TURN_STATE, deriveState } from './state.js';
 import { RUN_EVENT, RUN_STATE, isRunTerminal } from './runs.js';
 import { MODEL_SOURCE, normalizeModel, resolveAgentModel, resolveTaskModel } from './models.js';
 import {
   createTaskWorktree, detectRepoRoot, harvestBranchName, harvestTaskWorktree,
-  isAncestorCommit, isUnderWorktreeRoot, removeTaskWorktree, resolveCommit
+  isAncestorCommit, isUnderWorktreeRoot, removeTaskWorktree, resolveCommit,
+  worktreeStatus
 } from './worktree.js';
+import { findWriteOverlap, normalizeWritePaths } from './write-range.js';
 import { claudeExecutor } from './executors/claude.js';
 import { dshExecutor } from './executors/dsh.js';
 import { terminateTree } from './executors/process.js';
@@ -42,6 +44,12 @@ export class Scheduler {
     // global exclusive write slot (SharedWrite / non-Git fallback). Logged once
     // per task, mirroring _sessionHoldLogged.
     this._writeSlotHoldLogged = new Set();
+    // Phase 3.2: task ids held back because a running task declares an
+    // overlapping write range (and no dependency orders them). Logged once.
+    this._writeRangeHoldLogged = new Set();
+    // The repository root is static for a Scheduler's lifetime; overlap checks
+    // run on every pump/status call, so resolve it once.
+    this._repoRootCache = undefined;
     this.pumping = false;
     this.versionCache = null;
     this.sweepTimer = null;
@@ -65,7 +73,7 @@ export class Scheduler {
 
   createTask({
     agent, prompt, cwd, sessionId, model, timeoutMs, threadId, originMessageId, chatId, workspaceMode,
-    dependsOn
+    dependsOn, writePaths
   }) {
     const executor = this.executors[agent];
     if (!executor) throw new Error(`unknown agent: ${agent}`);
@@ -123,10 +131,16 @@ export class Scheduler {
     const priorRun = retrySource ? this.store.getLatestRunForTask(retrySource.id) : null;
     const attempt = priorRun ? Math.max(1, Number(priorRun.attempt) || 1) + 1 : 1;
 
+    // Phase 3.2: the declared write range (paths/globs) and the explicit
+    // dependency ids are persisted with the task. The dependency ids drive
+    // both the harvest baseline (3.1.x) and overlap serialisation (3.2).
+    const dependencyIds = this._normalizeDependencyIds(dependsOn);
+    const declaredWritePaths = normalizeWritePaths(writePaths);
+
     // Phase 3.1.x (E-2): a task that depends on an earlier task bases its
     // worktree on that dependency's latest harvest commit (the harvest/<id>
     // branch), so chained work sees prior results instead of a stale HEAD.
-    const dependencyBase = this._resolveWorktreeBase(dependsOn);
+    const dependencyBase = this._resolveWorktreeBase(dependencyIds);
     const workspace = this._allocateWorkspace({
       taskId: id,
       requestedCwd: staleWorktreeCwd ? null : requestedCwd,
@@ -139,6 +153,24 @@ export class Scheduler {
     } catch {
       if (workspace.mode === 'worktree') this._removeWorktreePath(workspace.worktreePath);
       throw new Error(`cwd does not exist or is not a directory: ${dir}`);
+    }
+
+    // Phase 3.2 (plan-time enforcement): reject a plan whose declared write
+    // ranges overlap a PENDING task with no dependency ordering. A range that
+    // overlaps an already-running task is accepted but parked by the Run-start
+    // gate (defence in depth); the caller must still add a dependency edge to
+    // make the serialisation explicit.
+    let runningWriteOverlaps = [];
+    try {
+      runningWriteOverlaps = this._validateWritePlan({
+        taskId: id,
+        workspace,
+        writePaths: declaredWritePaths,
+        dependencyIds
+      });
+    } catch (error) {
+      if (workspace.mode === 'worktree') this._removeWorktreePath(workspace.worktreePath);
+      throw error;
     }
 
     const timeout = Math.max(1000, Number(timeoutMs) || this.config.taskTimeoutMs);
@@ -168,7 +200,11 @@ export class Scheduler {
       stale_after_ms: this.config.staleAfterMs,
       resume: resume ? 1 : 0,
       model: modelInfo.model,
-      model_source: modelInfo.source
+      model_source: modelInfo.source,
+      // Phase 3.2: persisted declarations. JSON text keeps the schema additive
+      // (v19) and reversible.
+      write_paths_json: declaredWritePaths.length > 0 ? JSON.stringify(declaredWritePaths) : null,
+      depends_on_json: dependencyIds.length > 0 ? JSON.stringify(dependencyIds) : null
     };
     let run;
     try {
@@ -257,6 +293,18 @@ export class Scheduler {
     }
     for (const note of dependencyBase.notes) {
       try { this.store.appendLog(id, 'system', note); } catch { /* ignore */ }
+    }
+    if (declaredWritePaths.length > 0) {
+      try {
+        this.store.appendLog(id, 'system', `write range: ${declaredWritePaths.join(', ')}`);
+      } catch { /* ignore */ }
+    }
+    for (const hit of runningWriteOverlaps) {
+      try {
+        this.store.appendLog(id, 'system',
+          `write range overlaps running task ${hit.task_id} on ${hit.paths.join(', ')}; `
+          + 'task stays queued until that writer finishes (add depends_on to make it explicit)');
+      } catch { /* ignore */ }
     }
     if (workspace.mode === 'worktree' && dependencyBase.ref) {
       try {
@@ -389,6 +437,258 @@ export class Scheduler {
     return resolveCommit({ repoRoot, ref: `refs/heads/${harvestBranchName(taskId)}` });
   }
 
+  // -------------------------------------------------------------------------
+  // Phase 3.2: write-range declarations, overlap detection and ordering.
+  //
+  // A task's range is the union of its declared write_paths. A SharedWrite /
+  // non-Git fallback Run that declares nothing owns the whole shared workspace
+  // and therefore overlaps every declared range. Legacy shared Runs
+  // (taskWorktrees=false, not exclusive) deliberately stay out of 3.2 so the
+  // pre-3.2 opt-out keeps its old behaviour.
+  // -------------------------------------------------------------------------
+
+  _normalizeDependencyIds(dependsOn) {
+    return [...new Set(
+      (Array.isArray(dependsOn) ? dependsOn : [dependsOn])
+        .filter((value) => typeof value === 'string' && value.trim())
+        .map((value) => value.trim())
+    )];
+  }
+
+  _parseJsonArray(value) {
+    if (!value) return [];
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed)
+        ? parsed.filter((entry) => typeof entry === 'string' && entry.trim())
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  _declaredWritePaths(task) {
+    return task ? this._parseJsonArray(task.write_paths_json) : [];
+  }
+
+  _dependencyIdsOf(task) {
+    return task ? this._parseJsonArray(task.depends_on_json) : [];
+  }
+
+  /** True when `targetId` is reachable from `startIds` through depends-on edges. */
+  _dependencyChainContains(startIds, targetId) {
+    if (!targetId) return false;
+    const seen = new Set();
+    const queue = [...startIds];
+    while (queue.length > 0) {
+      const id = queue.shift();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      if (id === targetId) return true;
+      const task = this.store.getTask(id);
+      if (!task) continue;
+      for (const next of this._dependencyIdsOf(task)) queue.push(next);
+    }
+    return false;
+  }
+
+  /** All known (existing) task ids in the dependency closure, cycle-safe. */
+  _dependencyClosure(startIds) {
+    const seen = new Set();
+    const queue = [...startIds];
+    while (queue.length > 0) {
+      const id = queue.shift();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const task = this.store.getTask(id);
+      if (!task) continue;
+      for (const next of this._dependencyIdsOf(task)) queue.push(next);
+    }
+    return [...seen];
+  }
+
+  _repoRoot() {
+    if (this._repoRootCache !== undefined) return this._repoRootCache;
+    try {
+      this._repoRootCache = detectRepoRoot(this.config.worktreeBase || this.config.root);
+    } catch {
+      this._repoRootCache = null;
+    }
+    return this._repoRootCache;
+  }
+
+  _scopePath(value) {
+    return String(value ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
+  }
+
+  // Canonical (scope, paths) pair. Tasks in a worktree of the same repository
+  // and tasks in the repository root share the 'repo' scope, so a path means
+  // the same file in both. An explicit cwd outside the repository gets its own
+  // scope and can never be mistaken for a repository-relative path.
+  _canonicalRange({ cwd, mode, paths }) {
+    const repoRoot = this._repoRoot();
+    let scope = 'repo';
+    let prefix = '';
+    if (!(mode === 'worktree' && repoRoot)) {
+      const cwdAbs = resolve(String(cwd || this.config.executorWorkspace || this.config.root));
+      if (repoRoot) {
+        const rel = this._scopePath(relative(resolve(repoRoot), cwdAbs));
+        if (rel === '') {
+          prefix = '';
+        } else if (rel === '..' || rel.startsWith('../') || isAbsolute(rel)) {
+          scope = `cwd:${process.platform === 'win32' ? cwdAbs.toLowerCase() : cwdAbs}`;
+        } else {
+          prefix = rel;
+        }
+      } else {
+        scope = `cwd:${process.platform === 'win32' ? cwdAbs.toLowerCase() : cwdAbs}`;
+      }
+    }
+
+    const canonical = [];
+    for (const path of paths) {
+      if (isAbsolute(path) || /^[A-Za-z]:\//.test(path)) {
+        const absolute = resolve(path);
+        if (repoRoot) {
+          const rel = this._scopePath(relative(resolve(repoRoot), absolute));
+          if (rel && rel !== '..' && !rel.startsWith('../') && !isAbsolute(rel)) {
+            canonical.push(rel);
+            continue;
+          }
+        }
+        canonical.push(`abs:${process.platform === 'win32' ? absolute.toLowerCase() : absolute}`);
+        continue;
+      }
+      canonical.push(prefix ? `${prefix}/${path}` : path);
+    }
+    return { scope, paths: [...new Set(canonical)] };
+  }
+
+  _rangeForWorkspace({ cwd, mode, exclusive, paths }) {
+    const declared = Array.isArray(paths) ? paths.filter(Boolean) : [];
+    if (declared.length > 0) return this._canonicalRange({ cwd, mode, paths: declared });
+    // SharedWrite / non-Git fallback: no declaration means the whole shared
+    // workspace is in scope.
+    if (mode === 'shared' && exclusive) {
+      return this._canonicalRange({ cwd, mode, paths: ['**'] });
+    }
+    return null;
+  }
+
+  _rangeForTask(task) {
+    if (!task) return null;
+    let run = null;
+    try {
+      run = this.store.getLatestRunForTask(task.id);
+    } catch { /* ignore: no range without a run */ }
+    return this._rangeForWorkspace({
+      cwd: task.cwd,
+      mode: run?.workspace_mode ?? null,
+      exclusive: Boolean(run && Number(run.workspace_exclusive) === 1),
+      paths: this._declaredWritePaths(task)
+    });
+  }
+
+  // Plan-time enforcement. Throws a visible, structured error when the new
+  // task's range overlaps a PENDING task without dependency ordering. A range
+  // overlapping an already-running task is returned so createTask can log it
+  // and let the Run-start gate park the task.
+  _validateWritePlan({ taskId, workspace, writePaths, dependencyIds }) {
+    const self = this._rangeForWorkspace({
+      cwd: workspace.cwd,
+      mode: workspace.mode,
+      exclusive: Boolean(workspace.exclusive),
+      paths: writePaths
+    });
+    if (!self) return [];
+
+    const runningOverlaps = [];
+    let others = [];
+    try {
+      others = this.store.nonTerminalTasks() || [];
+    } catch {
+      // A store error must not turn into a silent overwrite. The normal
+      // launch guards report the failure.
+      return [];
+    }
+
+    for (const other of others) {
+      if (!other || other.id === taskId) continue;
+      const otherRange = this._rangeForTask(other);
+      if (!otherRange || otherRange.scope !== self.scope) continue;
+      const overlaps = findWriteOverlap(self.paths, otherRange.paths);
+      if (overlaps.length === 0) continue;
+
+      const ordered = this._dependencyChainContains(dependencyIds, other.id)
+        || this._dependencyChainContains(this._dependencyIdsOf(other), taskId);
+      if (ordered) continue;
+
+      if (other.state === ORCH_STATE.PENDING) {
+        const error = new Error(
+          `write range conflict: task ${taskId} (${self.paths.join(', ')}) overlaps pending task `
+          + `${other.id} (${otherRange.paths.join(', ')}) on ${overlaps.join(', ')}; `
+          + 'add depends_on to serialise the ranges, or narrow write_paths');
+        error.code = 'write_range_conflict';
+        error.status = 409;
+        error.task_id = other.id;
+        error.overlapping_paths = overlaps;
+        throw error;
+      }
+
+      // Already running/starting: cannot reject the plan retroactively. The
+      // Run-start gate holds the new task with pending_reason=write_overlap.
+      runningOverlaps.push({ task_id: other.id, state: other.state, paths: overlaps });
+    }
+    return runningOverlaps;
+  }
+
+  // Run-start enforcement (defence in depth). Returns the task/range this task
+  // must wait for, or null. Only declared ranges and shared-exclusive Runs
+  // participate; legacy undeclared tasks keep their pre-3.2 behaviour.
+  _writeRangeHold(task) {
+    const self = this._rangeForTask(task);
+    if (!self) return null;
+    const taskDeps = this._dependencyIdsOf(task);
+
+    for (const [id] of this.running) {
+      if (id === task.id) continue;
+      const other = this.store.getTask(id);
+      if (!other) continue;
+      const otherRange = this._rangeForTask(other);
+      if (!otherRange || otherRange.scope !== self.scope) continue;
+      const overlaps = findWriteOverlap(self.paths, otherRange.paths);
+      if (overlaps.length === 0) continue;
+
+      // This task depends on the running task: it must be serialised behind it
+      // (3.3 will schedule the whole DAG; 3.2 only serialises overlaps).
+      if (this._dependencyChainContains(taskDeps, id)) {
+        return { task_id: id, paths: overlaps, reason: 'write_overlap', dependency: true };
+      }
+      // The running task declares this task as its dependency: blocking here
+      // could deadlock (it is already running and will not wait for us).
+      if (this._dependencyChainContains(this._dependencyIdsOf(other), task.id)) {
+        continue;
+      }
+      return { task_id: id, paths: overlaps, reason: 'write_overlap', dependency: false };
+    }
+
+    for (const depId of this._dependencyClosure(taskDeps)) {
+      if (depId === task.id || this.running.has(depId)) continue;
+      const dep = this.store.getTask(depId);
+      if (!dep || TERMINAL.has(dep.state)) continue;
+      // A dependency cycle is 3.3's to reject. Never deadlock the queue on it:
+      // if this task is itself in the dependency's closure, do not serialise.
+      if (this._dependencyChainContains(this._dependencyIdsOf(dep), task.id)) continue;
+      const depRange = this._rangeForTask(dep);
+      if (!depRange || depRange.scope !== self.scope) continue;
+      const overlaps = findWriteOverlap(self.paths, depRange.paths);
+      if (overlaps.length > 0) {
+        return { task_id: depId, paths: overlaps, reason: 'write_overlap', dependency: true };
+      }
+    }
+    return null;
+  }
+
   _isTaskWorktree(cwd) {
     return isUnderWorktreeRoot(cwd, this.config.worktreeRoot);
   }
@@ -407,6 +707,70 @@ export class Scheduler {
       repoRoot: this.config.worktreeBase || this.config.root,
       worktreePath
     });
+  }
+
+  // Phase 3.2 (E-7): retained worktrees (3.1.x keeps them when a harvest
+  // conflicts or the base is unknown) need an operator-visible list and a
+  // deliberate prune after a manual merge. Listing is read-only.
+  listRetainedWorktrees() {
+    const root = this.config.worktreeRoot || join(this.config.dataDir, 'worktrees');
+    if (!existsSync(root)) return [];
+    const entries = [];
+    for (const dirent of readdirSync(root, { withFileTypes: true })) {
+      if (!dirent.isDirectory()) continue;
+      const taskId = dirent.name;
+      const path = join(root, taskId);
+      let task = null;
+      let run = null;
+      try { task = this.store.getTask(taskId); } catch { /* ignore */ }
+      try { run = task ? this.store.getLatestRunForTask(taskId) : null; } catch { /* ignore */ }
+      const status = worktreeStatus({ worktreePath: path });
+      entries.push({
+        task_id: taskId,
+        path,
+        task_state: task?.state ?? null,
+        blocker: task?.blocker ?? null,
+        run_id: run?.run_id ?? null,
+        run_state: run?.state ?? null,
+        harvest_branch: run?.harvest_branch ?? null,
+        harvest_commit: run?.harvest_commit ?? null,
+        dirty: status.ok ? status.dirty : null,
+        changed_files: status.ok ? status.count : null,
+        error: status.ok ? null : status.error
+      });
+    }
+    return entries.sort((a, b) => String(b.task_id).localeCompare(String(a.task_id)));
+  }
+
+  pruneTaskWorktree(taskId, { force = false } = {}) {
+    const id = String(taskId ?? '').trim();
+    if (!id) throw new Error('task_id is required');
+    const root = this.config.worktreeRoot || join(this.config.dataDir, 'worktrees');
+    const path = join(root, id);
+    if (!existsSync(path)) {
+      return { ok: false, task_id: id, path, error: 'worktree not found' };
+    }
+    let task = null;
+    try { task = this.store.getTask(id); } catch { /* tolerate a missing row */ }
+    if (task && !TERMINAL.has(task.state)) {
+      throw new Error(`task ${id} is not terminal (${task.state}); refusing to prune a live worktree`);
+    }
+    if (!force) {
+      const status = worktreeStatus({ worktreePath: path });
+      if (status.ok && status.dirty) {
+        return {
+          ok: false, task_id: id, path, dirty: true, changed_files: status.count,
+          error: 'worktree has uncommitted changes; merge them first or pass force=true'
+        };
+      }
+    }
+    const result = this._removeWorktreePath(path) || { ok: false, error: 'removal returned no result' };
+    try {
+      this.store.appendLog(id, 'system', result.ok
+        ? `worktree pruned by operator (${result.method ?? 'removed'})${force ? ' force=true' : ''}`
+        : `worktree prune failed: ${result.error}`);
+    } catch { /* ignore */ }
+    return { ...result, task_id: id, path };
   }
 
   // Provider/model known at task creation. Claude's env tells us the gateway
@@ -505,6 +869,10 @@ _queuePolicy() {
         pendingReason = 'session_lease';
       } else if (this._exclusiveWriteOwner(task.id)) {
         pendingReason = 'write_slot';
+      } else if (this._writeRangeHold(task)) {
+        // Phase 3.2: an overlapping declared write range with no dependency
+        // ordering that has already been released by the queue gates.
+        pendingReason = 'write_overlap';
       }
       const created = Date.parse(task.created_at);
       return {
@@ -534,6 +902,7 @@ _queuePolicy() {
         if (index >= 0) this.queue.splice(index, 1);
         this._sessionHoldLogged.delete(taskId);
         this._writeSlotHoldLogged.delete(taskId);
+        this._writeRangeHoldLogged.delete(taskId);
         continue;
       }
       const created = Date.parse(task.created_at);
@@ -552,6 +921,7 @@ _queuePolicy() {
     if (index >= 0) this.queue.splice(index, 1);
     this._sessionHoldLogged.delete(task.id);
     this._writeSlotHoldLogged.delete(task.id);
+    this._writeRangeHoldLogged.delete(task.id);
     const now = this._now();
     const reason = `queue timeout after ${queueTimeoutMs}ms: no execution slot available`;
     let run = null;
@@ -613,6 +983,7 @@ _queuePolicy() {
           this.queue.splice(index, 1);
           this._sessionHoldLogged.delete(taskId);
           this._writeSlotHoldLogged.delete(taskId);
+        this._writeRangeHoldLogged.delete(taskId);
           continue;
         }
         if (task.agent === 'dsh' && limits.dsh >= this.config.dshParallel) {
@@ -630,6 +1001,23 @@ _queuePolicy() {
             try {
               this.store.appendLog(taskId, 'system',
                 `global write slot held by task ${writeOwner}; task stays queued`);
+            } catch { /* the store may be the failing component */ }
+          }
+          index += 1;
+          continue;
+        }
+        // Phase 3.2: never launch two writers with overlapping declared
+        // ranges. This is the Run-start half of the plan-time check; a task
+        // that overlaps a running writer (or an unfinished overlapping
+        // dependency) keeps its queue position and pending_reason.
+        const writeRangeOwner = this._writeRangeHold(task);
+        if (writeRangeOwner) {
+          if (!this._writeRangeHoldLogged.has(taskId)) {
+            this._writeRangeHoldLogged.add(taskId);
+            try {
+              this.store.appendLog(taskId, 'system',
+                `write range overlaps task ${writeRangeOwner.task_id} on `
+                + `${writeRangeOwner.paths.join(', ')}; task stays queued`);
             } catch { /* the store may be the failing component */ }
           }
           index += 1;
@@ -663,9 +1051,17 @@ _queuePolicy() {
         // Same release trace for the global write slot.
         if (this._writeSlotHoldLogged.has(taskId)) {
           this._writeSlotHoldLogged.delete(taskId);
+        this._writeRangeHoldLogged.delete(taskId);
           try {
             this.store.appendLog(taskId, 'system',
               'global write slot released; starting task');
+          } catch { /* the store may be the failing component */ }
+        }
+        if (this._writeRangeHoldLogged.has(taskId)) {
+          this._writeRangeHoldLogged.delete(taskId);
+          try {
+            this.store.appendLog(taskId, 'system',
+              'overlapping write range released; starting task');
           } catch { /* the store may be the failing component */ }
         }
         // R1: one bad task must not abort the whole pump loop. launch() has
@@ -1478,6 +1874,7 @@ _queuePolicy() {
       this.queue.splice(queuedIndex, 1);
       this._sessionHoldLogged.delete(taskId);
       this._writeSlotHoldLogged.delete(taskId);
+        this._writeRangeHoldLogged.delete(taskId);
       this.store.updateTask(taskId, {
         state: ORCH_STATE.CANCELLED,
         process_state: PROCESS_STATE.CANCELLED,
@@ -1749,6 +2146,11 @@ _queuePolicy() {
       elapsed_ms: Number.isFinite(created) && Number.isFinite(updated) ? Math.max(0, updated - created) : 0,
       tokens,
       files_modified: filesModified,
+      // Phase 3.2: the declared range and the explicit dependency edges that
+      // make overlapping ranges legal. Empty arrays mean "not declared" (the
+      // legacy unrestricted behaviour).
+      write_paths: this._declaredWritePaths(task),
+      depends_on: this._dependencyIdsOf(task),
       summary: task.summary,
       // Phase 4 (Claude M2): the stored prompt/cwd are the original task
       // inputs, unlike `summary` (the agent's final result text). Retry/rerun

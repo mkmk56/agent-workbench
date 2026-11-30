@@ -106,7 +106,11 @@ const TASK_COLUMNS = [
   // Phase 2.2 / Q13 C: the conclusion card is tracked separately from the task
   // state so "the agent finished but its conclusion never reached the chat"
   // stays queryable instead of living only in a log line.
-  'conclusion_state', 'conclusion_error'
+  'conclusion_state', 'conclusion_error',
+  // Phase 3.2: declared write range (paths/globs) and the explicit dependency
+  // ids used to serialise overlapping ranges. JSON text, additive and
+  // reversible (schema v19).
+  'write_paths_json', 'depends_on_json'
 ];
 
 const UPDATABLE = new Set(TASK_COLUMNS.filter((c) => c !== 'id' && c !== 'created_at'));
@@ -1117,6 +1121,18 @@ export class Store {
       + 'ALTER TABLE runs DROP COLUMN harvest_branch;', () => {
         this._addColumnIfMissing('runs', 'harvest_branch', 'TEXT');
         this._addColumnIfMissing('runs', 'harvest_commit', 'TEXT');
+      });
+
+    // Phase 3.2: tasks declare a write range (paths/globs) and explicit
+    // dependencies. Two overlapping ranges may only run concurrently when a
+    // dependency orders them; the scheduler rejects/closes the gate otherwise.
+    // JSON text columns are additive; existing tasks have no declared range and
+    // keep the legacy behaviour.
+    this._migrate(19, 'phase3-2-write-range',
+      'ALTER TABLE tasks DROP COLUMN depends_on_json; '
+      + 'ALTER TABLE tasks DROP COLUMN write_paths_json;', () => {
+        this._addColumnIfMissing('tasks', 'write_paths_json', 'TEXT');
+        this._addColumnIfMissing('tasks', 'depends_on_json', 'TEXT');
       });
   }
 

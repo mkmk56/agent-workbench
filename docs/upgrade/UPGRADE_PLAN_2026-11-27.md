@@ -515,3 +515,40 @@
 ### 约束（沿用）
 
 - 只在本地分支操作，绝不 push；不重启引擎、不安装 app.asar、不改 `engine.env`/token。
+
+---
+
+## Phase 3.2 实现卡 — 写范围串行 + 重叠校验（2026-11-30 派发，2026-12-01 实现）
+
+> 来源：本计划 §3.2（依赖 3.1 + 3.1.x）。
+> 实现证据：`docs/testing/PHASE3_32_WRITE_RANGE_2026-11-30.md`。
+> 3.3 DAG 仍随后单独实现；本卡不实现全量依赖调度。
+
+### 要求
+
+1. 任务声明 `write_paths`（路径/glob）。计划期校验：两个任务写范围重叠且无依赖排序 →
+   计划被拒，错误点名双方任务与重叠路径；重叠范围必须用依赖串行。绝不静默覆盖。
+2. 重叠检测覆盖同文件、目录包含、glob 展开；`SharedWrite`（shared + exclusive）任务参与。
+3. 双重执行：计划期 + Run 启动期。与运行中的写 Run 重叠且无依赖排序时，任务不启动，
+   `pending_reason=write_overlap`（不出现两个并发写者）。
+4. 不改 3.1 的 harvest/merge 语义；worktree 任务仍按任务隔离。
+
+### 折叠勘误
+
+- E-3（中）：内部 follow-up 复用默认共享目录 → `shared`+exclusive，不再当 `explicit`。
+- E-5（低）：证据文档写明 `_allocateWorkspace` 条件优先级（shared 先于 taskWorktrees=false）。
+- E-6（低）：`git apply --check` 的归因改为"提前给出可读冲突原因"。
+- E-7（低）：提供 `worktree_list` / `worktree_prune`（operator）。
+- 3.1.x 交叉评审 E-1（聊天 follow-up 自动 dependsOn）与 E-2/E-3（空中间任务、多依赖）仍留 3.3；
+  本卡只支持显式 `depends_on`。
+
+### 验收
+
+- 后端 typecheck 0 错；`test/phase3-2-write-range.test.js` 全绿；全树 `npm test` 无新增失败
+  （既有 P0-1 环境项除外）。
+- schema v19：`tasks.write_paths_json` / `tasks.depends_on_json`，增量 + 可逆。
+- 证据提交到本地分支。
+
+### 约束（沿用）
+
+- 只在本地分支操作，绝不 push；不重启引擎、不安装 app.asar、不改 `engine.env`/token。

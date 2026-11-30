@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { estimateTokens, truncateSummary } from './text.js';
 import { buildChatContext, cursorAdvanceTarget, userRequestFromContext } from './context.js';
 import {
@@ -13,6 +13,17 @@ import {
 import { auditEvent } from './audit.js';
 import { buildPtyDeliveryText } from './pty-fallback.js';
 import { aggregateReceiptState, deriveReceiptState } from './receipts.js';
+
+// Phase 3.2 errata E-3: compare two workspace directories without caring about
+// slash style or Windows drive-letter case.
+function sameDirectory(a, b) {
+  if (!a || !b) return false;
+  const left = resolve(String(a));
+  const right = resolve(String(b));
+  return process.platform === 'win32'
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right;
+}
 
 export { estimateTokens, truncateSummary };
 
@@ -1360,13 +1371,27 @@ export class MessageService {
       const followupCwd = this.scheduler.resolveFollowupCwd
         ? this.scheduler.resolveFollowupCwd(sourceTask)
         : (sourceTask?.cwd || this.config.executorWorkspace || this.config.root);
+      // Phase 3.2 errata E-3: an internal follow-up that merely reuses the
+      // default shared directory must NOT be treated as an operator-supplied
+      // explicit cwd (B2). It writes the shared workspace, so classify it as
+      // shared + exclusive and serialise it with other writers.
+      const defaultWorkspace = resolve(String(this.config.executorWorkspace || this.config.root));
+      const reusesDefaultWorkspace = Boolean(followupCwd
+        && sameDirectory(followupCwd, defaultWorkspace));
+      if (reusesDefaultWorkspace) {
+        this._log(message, 'system',
+          'follow-up reuses the default workspace; classified shared+exclusive');
+      }
       const created = this.scheduler.createTask({
         agent: message.to_agent,
         prompt: buildMessagePrompt(message),
-        cwd: followupCwd,
+        cwd: reusesDefaultWorkspace ? undefined : followupCwd,
+        workspaceMode: reusesDefaultWorkspace ? 'shared' : undefined,
         // Phase 3.1.x (E-2): an internal follow-up is a dependent task. When
         // the source task harvested a baseline, the new worktree starts from
         // it so the agent sees the prior result instead of stale HEAD.
+        // NOTE (3.2): only this legacy, non-chat path passes dependsOn. The
+        // chat follow-up wiring lands with 3.3 (DAG).
         dependsOn: sourceTask?.id,
         sessionId: session?.session_id || undefined,
         threadId: message.thread_id,
