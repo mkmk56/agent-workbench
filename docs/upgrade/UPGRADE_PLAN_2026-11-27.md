@@ -477,3 +477,41 @@
 - 小决策 ①（blocked blocker）：按推荐走。status=blocked 保持落 FAILED，新增专用 blocker 值（与 blocker=null 可区分），UI 文案区分“agent 自述被阻塞”；Run result_json 扩为 {summary,status,files}。
 - 小决策 ②（1.5 剩余子项）：按推荐走。同 session 活动任务互斥、setSessionId 同步 sessions 表（R10）在 Run/租约层实现，记为跟踪卡 1.5b/R10，不重开 1.4。
 - 另：dsh 交叉评审 1.4+1.6 的结论为 FAIL（报告 063692a + 068c06e），1.4 本体与 Q-B/Q-C 主路径 PASS，B1/B2/B3/E1 已派 Claude 修复（seq 163），CANCELLING 类型补齐已派 dsh（seq 164）。
+
+---
+
+## Phase 3 插入卡 3.1.x — E-1 + E-2（option ②）harvest 修复（2026-11-30 派发，2026-12-01 实现）
+
+> 来源：`docs/upgrade/XREVIEW_P3_31_WORKTREE_2026-11-30.md` E-1/E-2（3.1 交叉评审 PASS 后的两条 HIGH errata）。
+> 顺序：排在 3.2 之前；dsh 建议先 settle E-1/E-2，再进入写范围串行与 DAG。
+> 实现证据：`docs/testing/PHASE3_31X_E1_E2_2026-12-01.md`。
+
+### E-1（HIGH）重启恢复不得静默删除未回收的 worktree
+
+- 路径：`_reconcileRuns` 孤儿清理、持久化取消恢复、`_finalizeFailedTask` → 原 `_cleanupOrphanWorktree`。
+- 要求：任何 `worktree_base_commit` 非空的 Run，先走 `harvestTaskWorktree()`（正常 harvest 路径）并记录
+  `workspace_merge`；harvest 不可用或失败时**至少保留** worktree、置 `blocker=workspace_merge`、
+  写 run event（“未回收，需人工合并”）。绝不静默删除可能含改动的 worktree。
+- 回归：用真实 scheduler 复现探针 P1（任务 FAILED、worktree 保留/回收、blocker + event、主区状态可解释）。
+
+### E-2（HIGH，用户选 option ②）harvest 自动提交到分支
+
+1. 主工作区 apply 成功后（仍保持未提交，3.1 语义不变），把同一补丁提交到
+   `harvest/<taskId>`（分支起点 = worktree 的 base commit）。
+2. 同一任务重复 harvest 幂等：分支已存在时更新到新结果，不产生重复提交。
+3. 分支名与 commit SHA 记入 Run（增量 schema；本实现为 `runs.harvest_branch`/`harvest_commit`, v18）。
+4. 新任务声明 `dependsOn` 且依赖有 harvest 分支时，worktree 以依赖链最新 harvest commit 为基线；
+   无分支则回退 `HEAD`（现状）。
+5. harvest 失败语义不变：FAILED + `workspace_merge`、worktree 保留。
+6. 证据中确认 P7 仍可见：非依赖的 B 在旧基线上 harvest 冲突 → FAILED/`workspace_merge`，
+   主区保留 A 的改动，绝不静默覆盖。
+
+### 验收
+
+- 后端 typecheck 0 错；新套件 `test/phase3-1x-e1e2.test.js` 全绿；全树 `npm test` 无新增失败
+  （既有 P0-1 环境项除外）。
+- 证据写入 `docs/testing/PHASE3_31X_E1_E2_2026-12-01.md`，提交到本地分支。
+
+### 约束（沿用）
+
+- 只在本地分支操作，绝不 push；不重启引擎、不安装 app.asar、不改 `engine.env`/token。

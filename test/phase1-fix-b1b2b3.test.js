@@ -578,7 +578,8 @@ test('B-1: task_send({task_id}) after setSessionId keeps the second Run queued',
 // and only then removes the worktree.
 // ---------------------------------------------------------------------------
 function seedInflightTask(store, {
-  pid = 999999, images = null, state = 'WORKING', worktreePath = null
+  pid = 999999, images = null, state = 'WORKING', worktreePath = null,
+  worktreeBaseCommit = null
 } = {}) {
   const now = new Date().toISOString();
   const taskId = randomUUID();
@@ -611,6 +612,8 @@ function seedInflightTask(store, {
     cwd,
     workspace_mode: worktreePath ? 'worktree' : 'shared',
     worktree_path: worktreePath,
+    // Phase 3.1.x (E-1): recovery harvest needs the exact base commit.
+    worktree_base_commit: worktreeBaseCommit,
     process_images_json: images ? JSON.stringify(images) : null,
     idempotency_key: `task:${taskId}:attempt:1`,
     created_at: now,
@@ -686,10 +689,19 @@ test('B-2: a confirmed kill (already exited) FAILs the task and removes the work
   let scheduler = null;
   try {
     store = new Store(join(dir, 'workbench.db'), dir);
-    scheduler = new Scheduler(store, schedulerConfig(dir), { executors: {} });
-    const worktree = makeWorktreeDir(dir, 'wt-confirmed');
+    // Phase 3.1.x (E-1): the fixture must be a real git worktree with a base
+    // commit, otherwise recovery cannot prove it is safe to delete and must
+    // retain it with blocker=workspace_merge. The B-2 intent (delete only after
+    // a confirmed kill) is unchanged.
+    const repo = makeTempRepo(dir);
+    const worktree = join(dir, 'worktrees', 'wt-confirmed');
+    runGit(repo, ['worktree', 'add', '--detach', worktree, 'HEAD']);
+    const base = runGit(worktree, ['rev-parse', 'HEAD']).trim();
+    scheduler = new Scheduler(store, schedulerConfig(dir, {
+      worktreeBase: repo, worktreeRoot: join(dir, 'worktrees')
+    }), { executors: {} });
     const { taskId, runId } = seedInflightTask(store, {
-      pid: 999999, images: ['node'], worktreePath: worktree
+      pid: 999999, images: ['node'], worktreePath: worktree, worktreeBaseCommit: base
     });
 
     const summary = scheduler.reconcile({ replay: false, reason: 'test' });

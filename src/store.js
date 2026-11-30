@@ -117,6 +117,8 @@ const RUN_COLUMNS = [
   'run_id', 'task_id', 'agent', 'attempt', 'state', 'parent_run_id', 'session_id',
   'cwd', 'workspace_mode', 'worktree_path', 'worktree_base_ref',
   'worktree_base_commit', 'workspace_exclusive',
+  // Phase 3.1.x (E-2): the harvest baseline this Run produced, if any.
+  'harvest_branch', 'harvest_commit',
   'process_images_json',
   'model', 'model_source', 'provider',
   'idempotency_key', 'stop_unverified', 'stop_reason',
@@ -523,6 +525,10 @@ export class Store {
         -- a shared-write Run that requires the global exclusive write slot.
         worktree_base_commit TEXT,
         workspace_exclusive INTEGER NOT NULL DEFAULT 0,
+        -- Phase 3.1.x (E-2): harvest branch/commit that subsequent dependent
+        -- worktrees can base on. Additive and nullable.
+        harvest_branch TEXT,
+        harvest_commit TEXT,
         -- E1: executable image names accepted for this Run's PID, persisted at
         -- launch so a restarted engine can reject a reused PID before killing.
         process_images_json TEXT,
@@ -1100,6 +1106,17 @@ export class Store {
       + 'ALTER TABLE runs DROP COLUMN worktree_base_commit;', () => {
         this._addColumnIfMissing('runs', 'worktree_base_commit', 'TEXT');
         this._addColumnIfMissing('runs', 'workspace_exclusive', 'INTEGER NOT NULL DEFAULT 0');
+      });
+
+    // Phase 3.1.x (E-2): harvest results become a branch baseline. The Run
+    // records which branch/commit it produced so a dependent task can base its
+    // worktree on the previous harvest instead of HEAD. Additive; existing
+    // Runs have no harvest baseline (they fall back to HEAD).
+    this._migrate(18, 'phase3-1x-harvest-baseline',
+      'ALTER TABLE runs DROP COLUMN harvest_commit; '
+      + 'ALTER TABLE runs DROP COLUMN harvest_branch;', () => {
+        this._addColumnIfMissing('runs', 'harvest_branch', 'TEXT');
+        this._addColumnIfMissing('runs', 'harvest_commit', 'TEXT');
       });
   }
 

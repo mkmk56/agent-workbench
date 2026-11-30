@@ -1364,6 +1364,10 @@ export class MessageService {
         agent: message.to_agent,
         prompt: buildMessagePrompt(message),
         cwd: followupCwd,
+        // Phase 3.1.x (E-2): an internal follow-up is a dependent task. When
+        // the source task harvested a baseline, the new worktree starts from
+        // it so the agent sees the prior result instead of stale HEAD.
+        dependsOn: sourceTask?.id,
         sessionId: session?.session_id || undefined,
         threadId: message.thread_id,
         originMessageId: messageId

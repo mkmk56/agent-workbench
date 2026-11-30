@@ -6,7 +6,8 @@ import { BLOCKER, ORCH_STATE, PROCESS_STATE, TURN_STATE, deriveState } from './s
 import { RUN_EVENT, RUN_STATE, isRunTerminal } from './runs.js';
 import { MODEL_SOURCE, normalizeModel, resolveAgentModel, resolveTaskModel } from './models.js';
 import {
-  createTaskWorktree, detectRepoRoot, harvestTaskWorktree, isUnderWorktreeRoot, removeTaskWorktree
+  createTaskWorktree, detectRepoRoot, harvestBranchName, harvestTaskWorktree,
+  isAncestorCommit, isUnderWorktreeRoot, removeTaskWorktree, resolveCommit
 } from './worktree.js';
 import { claudeExecutor } from './executors/claude.js';
 import { dshExecutor } from './executors/dsh.js';
@@ -63,7 +64,8 @@ export class Scheduler {
   }
 
   createTask({
-    agent, prompt, cwd, sessionId, model, timeoutMs, threadId, originMessageId, chatId, workspaceMode
+    agent, prompt, cwd, sessionId, model, timeoutMs, threadId, originMessageId, chatId, workspaceMode,
+    dependsOn
   }) {
     const executor = this.executors[agent];
     if (!executor) throw new Error(`unknown agent: ${agent}`);
@@ -121,10 +123,15 @@ export class Scheduler {
     const priorRun = retrySource ? this.store.getLatestRunForTask(retrySource.id) : null;
     const attempt = priorRun ? Math.max(1, Number(priorRun.attempt) || 1) + 1 : 1;
 
+    // Phase 3.1.x (E-2): a task that depends on an earlier task bases its
+    // worktree on that dependency's latest harvest commit (the harvest/<id>
+    // branch), so chained work sees prior results instead of a stale HEAD.
+    const dependencyBase = this._resolveWorktreeBase(dependsOn);
     const workspace = this._allocateWorkspace({
       taskId: id,
       requestedCwd: staleWorktreeCwd ? null : requestedCwd,
-      workspaceMode
+      workspaceMode,
+      baseRef: dependencyBase.ref
     });
     const dir = workspace.cwd;
     try {
@@ -248,6 +255,15 @@ export class Scheduler {
       this.store.appendLog(id, 'system',
         `worktree unavailable (${workspace.error}); using shared workspace ${dir}`);
     }
+    for (const note of dependencyBase.notes) {
+      try { this.store.appendLog(id, 'system', note); } catch { /* ignore */ }
+    }
+    if (workspace.mode === 'worktree' && dependencyBase.ref) {
+      try {
+        this.store.appendLog(id, 'system',
+          `worktree based on dependency harvest ${dependencyBase.ref}`);
+      } catch { /* ignore */ }
+    }
     this.queue.push(id);
     this.pump();
     return {
@@ -269,7 +285,7 @@ export class Scheduler {
   // when it equals executorWorkspace or root (task_start's operator argument,
   // a rerun of a shared-workspace task). Internal callers that mean "default"
   // pass no cwd at all.
-  _allocateWorkspace({ taskId, requestedCwd, workspaceMode }) {
+  _allocateWorkspace({ taskId, requestedCwd, workspaceMode, baseRef = null }) {
     // B2: an explicit cwd is always honoured verbatim. It is outside the
     // worktree/shared-write model, so it never takes the exclusive slot.
     if (requestedCwd) return { cwd: requestedCwd, mode: 'explicit', exclusive: false };
@@ -304,7 +320,7 @@ export class Scheduler {
       repoRoot,
       worktreeRoot,
       taskId,
-      baseRef: this.config.worktreeBaseRef || 'HEAD'
+      baseRef: baseRef || this.config.worktreeBaseRef || 'HEAD'
     });
     if (!created.ok) {
       // A failed worktree allocation is a degraded shared write: serialise it.
@@ -319,6 +335,58 @@ export class Scheduler {
       repoRoot,
       exclusive: false
     };
+  }
+
+  // Phase 3.1.x (E-2): a dependent task's worktree starts from its
+  // dependency's latest harvest commit, not HEAD. The Run records
+  // harvest_branch/harvest_commit at finish; the branch ref is the durable
+  // fallback if the engine died between the harvest and the DB write.
+  //
+  // Multiple dependencies: harvest commits are siblings of the same base and
+  // cannot be combined without a three-way merge (out of scope, Q4/D). When one
+  // is a linear ancestor of the other we take the descendant; otherwise the
+  // first is used and a visible log line records the divergence.
+  _resolveWorktreeBase(dependsOn) {
+    const ids = [...new Set(
+      (Array.isArray(dependsOn) ? dependsOn : [dependsOn])
+        .filter((value) => typeof value === 'string' && value.trim())
+        .map((value) => value.trim())
+    )];
+    if (ids.length === 0) return { ref: null, notes: [] };
+
+    const repoRoot = this.config.worktreeBase || this.config.root;
+    const notes = [];
+    let ref = null;
+    for (const depId of ids) {
+      const commit = this._latestHarvestCommit(depId, repoRoot);
+      if (!commit) {
+        notes.push(`dependency ${depId} has no harvest baseline; this chain bases on HEAD`);
+        continue;
+      }
+      if (!ref) {
+        ref = commit;
+        continue;
+      }
+      if (ref === commit) continue;
+      if (isAncestorCommit({ repoRoot, ancestor: ref, descendant: commit })) {
+        ref = commit;
+      } else if (!isAncestorCommit({ repoRoot, ancestor: commit, descendant: ref })) {
+        notes.push(`dependency harvests diverge (${ref} vs ${commit} for ${depId}); `
+          + 'using the first baseline — no automatic merge');
+      }
+    }
+    return { ref, notes };
+  }
+
+  _latestHarvestCommit(taskId, repoRoot) {
+    try {
+      const runs = this.store.listRunsForTask(taskId) || [];
+      for (let i = runs.length - 1; i >= 0; i -= 1) {
+        const commit = runs[i]?.harvest_commit;
+        if (commit && resolveCommit({ repoRoot, ref: commit })) return commit;
+      }
+    } catch { /* fall through to the branch ref */ }
+    return resolveCommit({ repoRoot, ref: `refs/heads/${harvestBranchName(taskId)}` });
   }
 
   _isTaskWorktree(cwd) {
@@ -1000,47 +1068,88 @@ _queuePolicy() {
     }
   }
 
-  // Phase 3.1: apply a completed worktree's changes to the main workspace.
-  // Returns the harvestTaskWorktree() result; the caller turns a failure into
+  // Phase 3.1/3.1.x: apply a worktree's changes to the main workspace and
+  // commit the same result onto harvest/<taskId>. Returns the
+  // harvestTaskWorktree() result; the caller turns a failure into
   // FAILED/workspace_merge and keeps the worktree.
-  _harvestWorktree(entry, run) {
+  //
+  // `purpose` is 'finish' or 'recovery' and only affects log wording.
+  _harvestRunWorktree({ taskId, run, worktreePath, purpose = 'finish' }) {
     const repoRoot = this.config.worktreeBase || this.config.root;
-    const baseCommit = run?.worktree_base_commit || entry.worktreeBaseCommit || null;
+    const baseCommit = run?.worktree_base_commit || null;
+    const branch = harvestBranchName(taskId);
     let result;
     try {
       result = harvestTaskWorktree({
         repoRoot,
-        worktreePath: entry.worktreePath,
-        baseCommit
+        worktreePath,
+        baseCommit,
+        harvestBranch: branch,
+        taskId
       });
     } catch (error) {
       result = { ok: false, error: error.message };
     }
+
+    // Only a real branch commit is a baseline; an empty harvest has nothing to
+    // record (and must not claim a branch that was never created).
+    if (result.ok && result.commit && run?.run_id) {
+      try {
+        this.store.updateRun(run.run_id, {
+          harvest_branch: result.branch ?? branch,
+          harvest_commit: result.commit
+        });
+      } catch { /* ignore */ }
+    }
+
+    const label = purpose === 'recovery' ? 'worktree recovery harvest' : 'worktree harvest';
     try {
       if (result.ok) {
-        this.store.appendLog(entry.taskId, 'system', result.empty
-          ? 'worktree harvest: no changes to merge'
-          : `worktree harvest merged ${result.files?.length ?? 0} file(s) into ${repoRoot}`);
+        const branchNote = result.branch
+          ? `; baseline ${result.branch}@${String(result.commit ?? '').slice(0, 12)}`
+          : '';
+        this.store.appendLog(taskId, 'system', result.empty
+          ? `${label}: no changes to merge`
+          : `${label} merged ${result.files?.length ?? 0} file(s) into ${repoRoot}`
+            + `${result.already_applied ? ' (already present)' : ''}${branchNote}`);
       } else {
-        this.store.appendLog(entry.taskId, 'system',
-          `worktree harvest failed${result.conflict ? ' (conflict)' : ''}: ${result.error}; `
-          + 'task marked FAILED and worktree kept for manual merge');
+        this.store.appendLog(taskId, 'system',
+          `${label} failed${result.conflict ? ' (conflict)' : ''}: ${result.error}; `
+          + '未回收，需人工合并 (worktree kept)');
       }
     } catch { /* ignore */ }
-    if (entry.runId) {
+
+    if (run?.run_id) {
       try {
-        this.store.appendRunEvent(entry.runId, {
+        this.store.appendRunEvent(run.run_id, {
           kind: RUN_EVENT.WORKSPACE_MERGE,
           detail: result.ok
-            ? { ok: true, empty: Boolean(result.empty), files: result.files ?? [], repo_root: repoRoot }
+            ? {
+              ok: true, empty: Boolean(result.empty), files: result.files ?? [],
+              repo_root: repoRoot, branch: result.branch ?? null,
+              commit: result.commit ?? null,
+              already_applied: Boolean(result.already_applied),
+              purpose
+            }
             : {
               ok: false, conflict: Boolean(result.conflict), error: result.error,
-              files: result.files ?? [], repo_root: repoRoot
+              files: result.files ?? [], repo_root: repoRoot, retained: true, purpose
             }
         });
       } catch { /* ignore */ }
     }
     return result;
+  }
+
+  _harvestWorktree(entry, run) {
+    return this._harvestRunWorktree({
+      taskId: entry.taskId,
+      run: run ?? (entry.runId
+        ? { run_id: entry.runId, worktree_base_commit: entry.worktreeBaseCommit }
+        : null),
+      worktreePath: entry.worktreePath,
+      purpose: 'finish'
+    });
   }
 
   // Remove the task worktree once its process is confirmed gone. A frozen
@@ -1667,6 +1776,9 @@ _queuePolicy() {
         workspace_mode: run.workspace_mode ?? null,
         worktree_path: run.worktree_path ?? null,
         worktree_base_commit: run.worktree_base_commit ?? null,
+        // Phase 3.1.x (E-2): the baseline this Run produced, if any.
+        harvest_branch: run.harvest_branch ?? null,
+        harvest_commit: run.harvest_commit ?? null,
         workspace_exclusive: Boolean(run.workspace_exclusive),
         model: run.model ?? null,
         model_source: run.model_source ?? null,
@@ -1853,20 +1965,84 @@ _queuePolicy() {
         // identity was persisted and awaits the kill; only a confirmed kill
         // may remove the worktree. Terminal/orphan tasks are cleaned here.
         const settledByTaskLoop = Boolean(task && !TERMINAL.has(task.state));
-        if (run.worktree_path && !settledByTaskLoop) this._cleanupOrphanWorktree(run, reason);
+        if (run.worktree_path && !settledByTaskLoop) this._recoverOrphanWorktree(run, reason);
       } catch (error) {
         console.error(`reconcile: run ${run.run_id} recovery failed: ${error.message}`);
       }
     }
   }
 
-  _cleanupOrphanWorktree(run, reason) {
-    const result = this._removeWorktreePath(run.worktree_path) || { ok: true };
+  // Phase 3.1.x (E-1): restart recovery must never delete a worktree that may
+  // hold unrecovered changes. E-1 reproduces the old behaviour: a run with a
+  // worktree was removed unconditionally after a restart, losing the agent's
+  // work with only a "cleaned" log line.
+  //
+  // New rule:
+  //   - harvestable (worktree_base_commit known): harvest first, exactly like
+  //     finish() does, and commit the result to harvest/<taskId>; only a
+  //     successful/empty harvest may clean.
+  //   - not harvestable: KEEP the worktree, set blocker=workspace_merge, write
+  //     a workspace_merge run event and log “未回收，需人工合并”.
+  _recoverOrphanWorktree(run, reason) {
+    const worktreePath = run?.worktree_path;
+    const taskId = run?.task_id;
+    if (!worktreePath) return { ok: true, action: 'none' };
+
+    if (!existsSync(worktreePath)) {
+      const result = this._removeWorktreePath(worktreePath) || { ok: true };
+      try {
+        this.store.appendLog(taskId, 'system', result.ok
+          ? `worktree already missing after ${reason}; metadata pruned`
+          : `worktree metadata cleanup failed: ${result.error}`);
+      } catch { /* ignore */ }
+      return { ok: true, action: 'missing' };
+    }
+
+    if (!run.worktree_base_commit) {
+      return this._retainWorktree(run, reason,
+        'worktree base commit unknown; refusing to delete a worktree that may hold changes');
+    }
+
+    const harvested = this._harvestRunWorktree({ taskId, run, worktreePath, purpose: 'recovery' });
+    if (harvested.ok) {
+      const result = this._removeWorktreePath(worktreePath) || { ok: true };
+      try {
+        this.store.appendLog(taskId, 'system', result.ok
+          ? `worktree cleaned after ${reason} (${result.method ?? 'removed'}; harvested)`
+          : `worktree cleanup failed after harvest: ${result.error}`);
+      } catch { /* ignore */ }
+      return { ok: true, action: harvested.empty ? 'cleaned-empty' : 'harvested', harvest: harvested };
+    }
+    // _harvestRunWorktree already logged the failure and wrote the run event.
+    return this._retainWorktree(run, reason,
+      `harvest failed: ${harvested.error ?? 'unknown error'}`, { emitEvent: false });
+  }
+
+  // E-1: visible retention. The worktree stays on disk and the task carries
+  // blocker=workspace_merge so the failure can never be mistaken for a clean
+  // recovery.
+  _retainWorktree(run, reason, detail, { emitEvent = true } = {}) {
+    const taskId = run?.task_id;
     try {
-      this.store.appendLog(run.task_id, 'system', result.ok
-        ? `worktree cleaned after ${reason} (${result.method ?? 'removed'})`
-        : `worktree cleanup failed: ${result.error}`);
+      if (taskId) {
+        this.store.updateTask(taskId, { blocker: BLOCKER.WORKSPACE_MERGE });
+        this.store.appendLog(taskId, 'system',
+          `worktree NOT recovered after ${reason}: ${detail}; `
+          + `未回收，需人工合并 (kept at ${run.worktree_path})`);
+      }
     } catch { /* ignore */ }
+    try {
+      if (emitEvent && run?.run_id) {
+        this.store.appendRunEvent(run.run_id, {
+          kind: RUN_EVENT.WORKSPACE_MERGE,
+          detail: {
+            ok: false, retained: true, reason, error: detail,
+            worktree_path: run.worktree_path ?? null, purpose: 'recovery'
+          }
+        });
+      }
+    } catch { /* ignore */ }
+    return { ok: false, action: 'retained', error: detail };
   }
 
   // Q-C: a CANCELLING task was persisted before the restart. Keep that state
@@ -1923,7 +2099,9 @@ _queuePolicy() {
             detail: { reason, method: result.method ?? null }
           });
         }
-        if (run?.worktree_path) this._cleanupOrphanWorktree(run, reason);
+        // E-1: a cancelled run may still hold recovered work. Harvest it (or
+        // keep the worktree with blocker=workspace_merge) instead of deleting.
+        if (run?.worktree_path) this._recoverOrphanWorktree(run, reason);
         this._notifyTaskFinished(task.id);
         this._notifyWakeTerminal(task.id, ORCH_STATE.CANCELLED);
       } else {
@@ -2063,18 +2241,34 @@ _queuePolicy() {
   }
 
   _finalizeFailedTask(task, reason, summary, { cleanWorktree = true } = {}) {
+    // The Run that owned this task died with the engine. Find it first: E-1
+    // requires the worktree to be harvested (or visibly retained) BEFORE the
+    // task is projected FAILED and before anything is deleted.
+    let run = null;
+    try { run = this.store.getLatestRunForTask(task.id); } catch { /* ignore */ }
+
+    // E-1: recovery harvest runs first. A successful harvest cleans the
+    // worktree; a failure retains it and sets blocker=workspace_merge (already
+    // recorded by _recoverOrphanWorktree/_harvestRunWorktree).
+    let worktreeOutcome = null;
+    if (cleanWorktree && run?.worktree_path) {
+      worktreeOutcome = this._recoverOrphanWorktree(run, reason);
+    }
+    const blocker = worktreeOutcome && !worktreeOutcome.ok
+      ? BLOCKER.WORKSPACE_MERGE
+      : 'tooling';
+
     this.store.updateTask(task.id, {
       state: ORCH_STATE.FAILED,
       process_state: PROCESS_STATE.EXITED_FAILURE,
       turn_state: TURN_STATE.FAILED,
-      blocker: 'tooling',
+      blocker,
       exit_code: null
     });
-    // The Run that owned this task died with the engine. Record it as
-    // INTERRUPTED; this is the audit evidence for the task failure below.
-    let run = null;
+
+    // Record the dead Run as INTERRUPTED; this is the audit evidence for the
+    // task failure. Harvest fields were already written by the recovery step.
     try {
-      run = this.store.getLatestRunForTask(task.id);
       if (run && !isRunTerminal(run.state)) {
         this.store.updateRun(run.run_id, {
           state: RUN_STATE.INTERRUPTED,
@@ -2088,7 +2282,7 @@ _queuePolicy() {
           from: run.state,
           to: RUN_STATE.INTERRUPTED,
           taskState: ORCH_STATE.FAILED,
-          detail: { reason }
+          detail: { reason, worktree: worktreeOutcome?.action ?? 'none' }
         });
       } else if (run) {
         // _reconcileRuns() already settled this Run (it normally reaches a
@@ -2100,16 +2294,12 @@ _queuePolicy() {
           from: run.state,
           to: run.state,
           taskState: ORCH_STATE.FAILED,
-          detail: { reason, projection: 'task_failed' }
+          detail: { reason, projection: 'task_failed', worktree: worktreeOutcome?.action ?? 'none' }
         });
       }
     } catch (error) {
       console.error(`reconcile: run finalize for ${task.id} failed: ${error.message}`);
     }
-    // B-2/E-2: worktree removal happens only here, after the process was
-    // proven gone (no pid, or a confirmed kill). A frozen task passes
-    // cleanWorktree=false and keeps it.
-    if (cleanWorktree && run?.worktree_path) this._cleanupOrphanWorktree(run, reason);
     this.store.appendLog(task.id, 'system', `reconciled after ${reason}; marked FAILED`);
 
     // The originating message cannot be considered delivered: the task died
