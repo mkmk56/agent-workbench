@@ -1,0 +1,450 @@
+/* ------------------------------------------------------------------ *
+ * Phase 3.4 — plan draft confirmation card
+ *
+ * Sits between the chat banners and the reading column. A planning member's
+ * PlanDraft is a server-owned object: this surface only mirrors its state.
+ * Same tokens as the rest of the chat surface; no new palette, no gradients.
+ * ------------------------------------------------------------------ */
+
+.chat-plan-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-height: 46vh;
+  padding: 10px 12px 12px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+}
+
+.chat-plan-banner__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: var(--reading-col);
+  margin-inline: auto;
+  color: var(--text-secondary);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.chat-plan-banner__title {
+  color: var(--text);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.chat-plan-banner__meta {
+  color: var(--text-muted);
+}
+
+.chat-plan-banner__refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.chat-plan-banner__refresh:focus-visible,
+.plan-card__toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.chat-plan-banner__error {
+  color: var(--warning-text);
+}
+
+.chat-plan-banner__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: var(--reading-col);
+  margin-inline: auto;
+}
+
+/* ---------- one card ---------- */
+
+.plan-card {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.plan-card--success {
+  border-left-color: var(--success);
+}
+
+.plan-card--warning {
+  border-left-color: var(--warning);
+}
+
+.plan-card--error {
+  border-left-color: var(--error);
+}
+
+.plan-card__head {
+  display: flex;
+}
+
+.plan-card__toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-card__toggle:hover {
+  background: var(--surface-hover);
+}
+
+.plan-card__icon {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.plan-card__title {
+  overflow: hidden;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-card__counts {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: var(--font-size-meta);
+}
+
+.plan-card__chevron {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.plan-card__body {
+  display: grid;
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+
+/* Author `display: grid` would otherwise beat the UA `[hidden]` rule. */
+.plan-card__body[hidden] {
+  display: none;
+}
+
+.plan-card__hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.plan-card__hint svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.plan-card__hint--warning {
+  color: var(--warning-text);
+}
+
+.plan-card__desc {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: 20px;
+  white-space: pre-wrap;
+}
+
+.plan-card__empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-meta);
+}
+
+/* ---------- draft tasks ---------- */
+
+.plan-card__tasks {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-task {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.plan-task__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.plan-task__key {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plan-task__agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+}
+
+.plan-task__role {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.plan-task__role.is-reviewer {
+  border-color: var(--info);
+  color: var(--info-text);
+}
+
+.plan-task__desc {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.plan-task__prompt {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--font-size-secondary);
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.plan-task__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-muted);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.plan-task__fact {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.plan-task__fact-label {
+  color: var(--text-secondary);
+}
+
+.plan-task__path {
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* ---------- validation ---------- */
+
+.plan-card__validation {
+  padding: 8px 10px;
+  border-left: 2px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.plan-card__validation--error {
+  border-left-color: var(--error);
+  background: var(--error-subtle);
+  color: var(--error-on-subtle);
+}
+
+.plan-card__validation--warning {
+  border-left-color: var(--warning);
+  background: var(--warning-subtle);
+  color: var(--warning-text);
+}
+
+.plan-card__validation-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.plan-card__error-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-card__error {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.plan-card__code {
+  align-self: start;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background: rgb(0 0 0 / 6%);
+  color: inherit;
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* ---------- landed result ---------- */
+
+.plan-card__landed {
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--success-subtle);
+}
+
+.plan-card__landed-title {
+  margin: 0 0 4px;
+  color: var(--success-on-subtle);
+  font-size: var(--font-size-meta);
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.plan-card__landed-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.plan-card__landed-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plan-card__arrow {
+  color: var(--text-muted);
+}
+
+.plan-card__landing-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--error);
+  border-radius: var(--radius-sm);
+  background: var(--error-subtle);
+  color: var(--error-on-subtle);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.plan-card__meta-line {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+/* ---------- confirm step ---------- */
+
+.plan-card__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.plan-card__confirm .plan-card__hint {
+  flex: 1;
+  min-width: 180px;
+}
+
+.plan-card__confirm-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--error);
+  border-radius: var(--radius-sm);
+  background: var(--error-subtle);
+  color: var(--error-on-subtle);
+  font-size: var(--font-size-meta);
+  line-height: 18px;
+}
+
+.plan-card__confirm-error svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+@media (max-width: 720px) {
+  .chat-plan-banner {
+    max-height: 52vh;
+    padding: 8px;
+  }
+
+  .plan-card__toggle {
+    padding: 8px;
+  }
+
+  .plan-card__body {
+    padding: 0 8px 10px;
+  }
+
+  .plan-card__counts {
+    display: none;
+  }
+}

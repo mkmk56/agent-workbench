@@ -21,6 +21,13 @@ import { brandTheme } from './theme/brand-theme.mjs';
 const PreviewReiconPage = lazy(() =>
   import('./pages/PreviewReiconPage').then((module) => ({ default: module.PreviewReiconPage })),
 );
+// Preview-only route for the Phase 3.4 plan confirmation card (same rationale:
+// fixtures render without an engine and stay out of the production chunks).
+const PreviewPlanCardPage = lazy(() =>
+  import('./pages/PreviewPlanCardPage').then((module) => ({
+    default: module.PreviewPlanCardPage,
+  })),
+);
 
 export function App() {
   const route = useRoute();
@@ -66,6 +73,13 @@ export function App() {
       page = (
         <Suspense fallback={<p>正在加载图标预览…</p>}>
           <PreviewReiconPage />
+        </Suspense>
+      );
+      break;
+    case 'preview-plan-card':
+      page = (
+        <Suspense fallback={<p>正在加载计划卡预览…</p>}>
+          <PreviewPlanCardPage />
         </Suspense>
       );
       break;

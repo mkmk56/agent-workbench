@@ -24,6 +24,14 @@ export const QUEUE_REASON_LABELS: Record<string, string> = {
   dsh_parallel: 'dsh 并发已满，等待其他 dsh 任务结束',
   session_lease: '同一会话有任务在跑，等待它结束',
   not_queued: '不在排队队列中',
+  // Phase 3.1 (3.1 review E-4): a shared/non-worktree task must hold the one
+  // exclusive write slot, so later cards wait for it instead of writing over it.
+  write_slot: '等待独占写槽（共享工作区同一时间只允许一个任务写入）',
+  // Phase 3.2: an overlapping declared write range waits for the running owner.
+  write_overlap: '写范围与运行中任务重叠，等待写槽',
+  // Phase 3.3: DAG scheduling — dependents stay PENDING, not failed.
+  waiting_on_dependency: '等待依赖任务完成',
+  dependency_failed: '依赖任务失败，本任务将随之失败',
   // The card's own names, so a future engine that renames the reason still
   // renders something a reader can act on instead of a raw token.
   queue_full: '队列已满',

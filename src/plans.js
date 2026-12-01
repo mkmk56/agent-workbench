@@ -399,7 +399,15 @@ export class PlanService {
       const agent = typeof entry.agent === 'string' ? entry.agent.trim() : '';
       if (!agent) {
         addError('plan_agent_required', `${label}.agent must be a non-empty string`, { index, key: key || null });
-      } else if (executorNames.size > 0 && !executorNames.has(agent)) {
+      } else if (executorNames.size === 0) {
+        // 3.4 review E-4: an empty executor map used to accept *any* agent
+        // string and only fail during landing. With no configured executor
+        // there is nobody this plan could dispatch to, so reject it up front
+        // instead of degrading into `plan_landing_failed`.
+        addError('plan_no_executors',
+          `${label}.agent '${agent}' cannot be validated because no executors are configured`,
+          { index, key: key || null, agent });
+      } else if (!executorNames.has(agent)) {
         addError('plan_member_not_executor',
           `${label}.agent '${agent}' is not a configured executor (${[...executorNames].join(', ')})`,
           { index, key: key || null, agent });

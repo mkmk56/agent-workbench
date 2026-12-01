@@ -891,6 +891,32 @@ export class EngineManager {
     return this.callTool('task_list', { limit });
   }
 
+  /**
+   * Phase 3.4: plan drafts are read through the engine's `plan_*` tools.
+   * `plan_confirm` is the user-only landing step; a 403/409 comes back as a
+   * thrown error carrying the engine's structured JSON body.
+   */
+  async listPlans(input: { chatId?: string; state?: string; limit?: number } = {}): Promise<{
+    plans: Array<Record<string, unknown>>;
+  }> {
+    const args: Record<string, unknown> = { limit: input.limit ?? 10 };
+    if (input.chatId != null && input.chatId !== '') {
+      args.chat_id = input.chatId;
+    }
+    if (input.state != null && input.state !== '') {
+      args.state = input.state;
+    }
+    return this.callTool('plan_list', args);
+  }
+
+  async planStatus(planId: string): Promise<Record<string, unknown>> {
+    return this.callTool('plan_status', { plan_id: planId });
+  }
+
+  async confirmPlan(planId: string): Promise<Record<string, unknown>> {
+    return this.callTool('plan_confirm', { plan_id: planId });
+  }
+
   async listMessages(input: { limit?: number; taskId?: string } = {}): Promise<{
     thread: Record<string, unknown> | null;
     messages: Array<Record<string, unknown>>;

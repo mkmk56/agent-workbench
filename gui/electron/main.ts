@@ -500,6 +500,33 @@ function registerIpc(): void {
     return engineResult(() => engine.listTasks(resolved));
   });
 
+  // Phase 3.4: plan draft reads and the user-only confirmation step. The
+  // renderer never gets a raw engine token: these stay behind IPC like every
+  // other engine call.
+  handle('engine:plan-list', (input) =>
+    engineResult(() => {
+      const value = input == null ? {} : asRecord(input);
+      const chatId =
+        value.chatId == null || value.chatId === ''
+          ? undefined
+          : requireText(value.chatId, '聊天 ID', 200);
+      const state =
+        value.state == null || value.state === ''
+          ? undefined
+          : requireText(value.state, '计划状态', 40);
+      const limit = optionalInteger(value.limit, 1, 100, 10);
+      return engine.listPlans({ chatId, state, limit });
+    }),
+  );
+
+  handle('engine:plan-status', (planId) =>
+    engineResult(() => engine.planStatus(requireText(planId, '计划 ID', 200))),
+  );
+
+  handle('engine:plan-confirm', (planId) =>
+    engineResult(() => engine.confirmPlan(requireText(planId, '计划 ID', 200))),
+  );
+
   handle('engine:message-list', (input) => {
     return engineResult(() => {
       if (input == null) {

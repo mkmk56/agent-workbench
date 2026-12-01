@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgentMentionMenu } from '../components/AgentMentionMenu';
 import { ChatHeader } from '../components/ChatHeader';
 import { ChatMembersDrawer } from '../components/ChatMembersDrawer';
+import { ChatPlanBanner } from '../components/ChatPlanBanner';
 import { Composer } from '../components/Composer';
 import { JoinNoticeBanner } from '../components/JoinNoticeBanner';
 import { MessageList } from '../components/MessageList';
@@ -402,6 +403,8 @@ export function ChatPage({ chatId }: { chatId: string | null }) {
       />
       <JoinNoticeBanner chatId={chatId} />
       <WakeBanner chatId={chatId} />
+      {/* Phase 3.4: validated PlanDrafts wait here for the user's confirmation. */}
+      <ChatPlanBanner chatId={chatId} />
       {/* Phase 2.3: waiting vs. paused delivery counts, from chat_status. */}
       <QueueNoticeBanner participants={statusParticipants} />
       {recallError != null && (

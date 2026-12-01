@@ -788,3 +788,30 @@ test('3.4 schema v21 adds plan_drafts and its inverse is executable', () => {
     cleanup(dir, store);
   }
 });
+
+// ---------------------------------------------------------------------------
+// 8. Fold-in E-4 (3.4 review): an empty executor set must not accept anyone
+// ---------------------------------------------------------------------------
+test('3.4 E-4: no configured executors rejects every member at validation time', () => {
+  const dir = tempDir('p34-e4-exec-');
+  let store = null;
+  let scheduler = null;
+  try {
+    const repo = makeTempRepo(dir);
+    store = new Store(join(dir, 'workbench.db'), dir);
+    const config = schedulerConfig(dir, repo, { maxParallel: 0 });
+    // Deliberately empty: middleware can only hit this in a test-injected
+    // scheduler, and it used to let any agent string through to landing.
+    scheduler = new Scheduler(store, config, { executors: {} });
+    const plans = new PlanService({ store, config, scheduler });
+
+    const plan = plans.submit({ draft: goodDraft() });
+    assert.equal(plan.state, 'rejected');
+    assert.deepEqual(errorCodes(plan), ['plan_no_executors', 'plan_no_executors']);
+    assert.equal(countTasks(store), 0, 'a rejected plan creates no tasks');
+    assert.equal(countSessions(store), 0, 'a rejected plan creates no sessions');
+  } finally {
+    stopTimers(scheduler);
+    cleanup(dir, store);
+  }
+});

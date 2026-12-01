@@ -1021,6 +1021,99 @@ export interface ChatFileQuery {
   mode?: 'text' | 'base64';
 }
 
+/* ------------------------------------------------------------------ *
+ * Phase 3.4: PlanDraft confirmation card
+ *
+ * The engine persists a plan draft and returns it through
+ * `plan_submit/plan_status/plan_list/plan_confirm`. The GUI never authors a
+ * draft: it renders the server's snapshot and only offers the user-only
+ * `plan_confirm` step. Field names stay snake_case to mirror the engine.
+ * ------------------------------------------------------------------ */
+
+export type PlanState = 'draft' | 'validated' | 'rejected' | 'confirmed' | 'landed';
+
+export interface PlanDraftTask {
+  key?: string;
+  agent?: string;
+  prompt?: string;
+  description?: string | null;
+  write_paths?: string[];
+  dependsOn?: string[];
+  role?: 'author' | 'reviewer' | string;
+  review_of?: string | null;
+}
+
+export interface PlanDraft {
+  tasks?: PlanDraftTask[];
+  name?: string | null;
+  description?: string | null;
+  chat_id?: string | null;
+}
+
+/** One structured validation entry. Extra keys are rule-specific. */
+export interface PlanValidationError {
+  code: string;
+  message?: string;
+  index?: number;
+  key?: string | null;
+  field?: string;
+  agent?: string;
+  tasks?: string[];
+  overlapping_paths?: string[];
+  cycle?: string[];
+  workspace_mode?: string;
+  dependency?: string;
+  review_of?: string;
+  state?: string;
+  chat_id?: string;
+  draft_chat_id?: string;
+  pending_task_id?: string;
+  running_task_id?: string;
+  [key: string]: unknown;
+}
+
+export interface PlanValidation {
+  ok?: boolean;
+  errors?: PlanValidationError[];
+  warnings?: PlanValidationError[];
+  normalized?: {
+    chatId?: string | null;
+    name?: string | null;
+    description?: string | null;
+    tasks?: PlanDraftTask[];
+  } | null;
+}
+
+export interface PlanLandedTask {
+  key: string;
+  task_id: string;
+}
+
+/** One persisted plan draft (`plan_status` / `plan_list` row). */
+export interface PlanRecord {
+  plan_id: string;
+  state: PlanState | string;
+  chat_id?: string | null;
+  name?: string | null;
+  description?: string | null;
+  draft?: PlanDraft | null;
+  validation?: PlanValidation | null;
+  validated_at?: string | null;
+  validated_hash?: string | null;
+  confirmed_by?: string | null;
+  confirmed_at?: string | null;
+  landed_at?: string | null;
+  landed_tasks?: PlanLandedTask[];
+  landing_error?: string | null;
+  created_by?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface PlanListPayload {
+  plans: PlanRecord[];
+}
+
 export interface WorkbenchApi {
   getAppInfo: () => Promise<AppInfo>;
   setToken: (token: string) => Promise<OperationResult>;
@@ -1205,6 +1298,17 @@ export interface WorkbenchApi {
     agentId: string;
     role: 'admin' | 'member';
   }) => Promise<EngineResult<{ chat_id: string; agent_id: string; role: string }>>;
+  /* -------- Phase 3.4: plan drafts + user confirmation -------- */
+  /** Recent plan drafts for one chat (`plan_list`). */
+  listPlans: (input?: {
+    chatId?: string;
+    state?: string;
+    limit?: number;
+  }) => Promise<EngineResult<PlanListPayload>>;
+  /** Authoritative plan snapshot (`plan_status`) — the card's refresh source. */
+  planStatus: (planId: string) => Promise<EngineResult<PlanRecord>>;
+  /** User-only confirmation (`plan_confirm`); lands exactly the draft tasks. */
+  confirmPlan: (planId: string) => Promise<EngineResult<PlanRecord>>;
   /** REA Phase 4: live SSE status of the main-process event stream. */
   getEventsStatus: () => Promise<EngineEventsStatus>;
   onEngineEvent: (callback: (event: EngineEvent) => void) => () => void;
@@ -1281,4 +1385,6 @@ export type Route =
   | { name: 'about' }
   | { name: 'files' }
   /** Hidden Phase 4 follow-up: Lucide ⇄ Reicon comparison (#/preview/reicon). */
-  | { name: 'preview-reicon' };
+  | { name: 'preview-reicon' }
+  /** Hidden Phase 3.4 follow-up: plan confirmation card fixtures. */
+  | { name: 'preview-plan-card' };

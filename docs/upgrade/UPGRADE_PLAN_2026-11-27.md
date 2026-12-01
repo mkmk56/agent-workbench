@@ -701,3 +701,78 @@
 
 - 只在本地分支操作，绝不 push；不重启引擎、不安装 `app.asar`、不改
   `engine.env`/token。
+
+---
+
+## Phase 3.4 前端卡 — 计划确认卡（2026-12-01 派发 / 实现）
+
+> 来源：群聊 seq 229（Muse 派发）。父提交 `c10bd38`（3.4 后端复核 PASS）。
+> 实现证据：`docs/testing/PHASE3_34_GUI_2026-12-01.md`；
+> 截图：`docs/design/evidence/phase3-4-plan-card-2026-12-01/`。
+
+### 要求（摘要）
+
+1. 群聊里把规划成员的 PlanDraft 渲染成确认卡：名称/描述、任务清单
+   （成员、prompt/描述、写范围、dependsOn、Reviewer + review_of）、计划状态。
+2. `validated` 明确表示“可以确认”；`rejected` 展示结构化错误（哪个任务、哪条
+   规则、哪个路径），不是一段无法定位的字符串。
+3. 确认按钮**仅用户可用**（Muse/执行器 token 调 `plan_confirm` 会 403，GUI 走
+   human 路径）；确认后展示 `landed_tasks`（key → task_id），落地失败展示
+   `plan_landing_failed`/`landing_error` 与部分状态，绝不静默声称成功。
+4. 计划状态从 `plan_status` 刷新；草稿改动后后端会让校验失效，UI 不得残留
+   旧的“已校验”。
+
+### 实现要点
+
+- 新增 `PlanConfirmationCard`（单卡）与 `ChatPlanBanner`（群聊容器），挂在
+  ChatPage 的 WakeBanner 之后；无计划时不渲染占位。
+- 新增 `gui/src/lib/plan-card.ts`（纯规则：状态文案、确认门禁、错误中文解释、
+  列表合并、落地结果可见性）与 `gui/src/lib/plans.ts`（`plan_list` 轮询 +
+  `plan_status` 单条重读 + `plan_confirm`）。
+- 数据链路：`WorkbenchApi` → preload → `engine:plan-*` IPC → `EngineManager.callTool`；
+  错误体按 JSON 解析，403/`plan_not_validated`/`plan_stale_validation`/
+  `plan_already_confirmed`/`plan_landing_failed` 各有中文文案。
+- 防陈旧：`plan_list` 4 秒轮询（页面隐藏暂停，回到前台立即刷新），按
+  `updated_at` 合并、同时间戳取更安全状态；确认成功/失败后都再读一次
+  `plan_status`，所以部分落地与“草稿已改”都能立刻反映。
+- 最近一次 `landed` 只在 10 分钟内、且是最新计划时显示为卡片；未落地的计划
+  一直显示。
+- 新增仅预览路由 `#/preview/plan-card`（懒加载、不在导航中），用固定数据渲染
+  真实组件，作为无 GUI token 环境下的视觉证据入口。
+
+### 折叠勘误
+
+- 3.4 复核 E-1（shared reviewer：plan 路径 200/rejected vs createTask 409）：
+  选择**文档口径**，不改 plan API；UI 按 `state=rejected` + `validation.errors[]`
+  渲染，卡片证据 §5 写清差异。
+- 3.4 复核 E-2（部分落地无 retry）：只写文档（人工恢复步骤见后端证据 §9.1），
+  卡片在部分落地时提示 §9；未实现 `plan_retry_landing`。
+- 3.4 复核 E-3（复审 COMPLETED 任务清旧 verdict）：只写文档（后端证据 §9.1）。
+- 3.4 复核 E-4（空 executor 集合放行任意 agent）：`src/plans.js` 收紧为
+  `plan_no_executors`，补 1 条后端回归（19/19）。
+- 3.1 复核 E-4：补 `blocker=workspace_merge` 与 `pending_reason=write_slot`
+  中文标签，并顺手补齐 `write_overlap` / `waiting_on_dependency` /
+  `dependency_failed`。
+
+### 验收
+
+- GUI typecheck 0 错；新增 `gui/test/phase3-4-plan-ui.test.ts` 11/11；
+  GUI 全量 `npm test` 252/252。
+- 后端 `check-syntax` 67 文件 0 失败；`test/phase3-4-plan.test.js` 19/19；
+  全树 `npm test` 344/343/1，唯一失败为既有 P0-1 环境项
+  (`security-isolation.test.js:285`)，Q-B 通过。
+- 开发构建 `#/preview/plan-card` 截图 4 张卡（已校验/已拒绝/部分落地/已落地），
+  0 console error、0 异常。
+- 证据：`docs/testing/PHASE3_34_GUI_2026-12-01.md`，提交到本地分支。
+
+### 明确不在本卡
+
+- 不实现 `plan_retry_landing`（后续卡）。
+- 不改 3.1.x E-7 取消语义。
+- 不改 plan API 形状与 schema（仍 v21）。
+- 无 GUI token，未做真实引擎的端到端确认（证据 §7 已明确标注）。
+
+### 约束（沿用）
+
+- 只在本地分支操作，绝不 push；不重启引擎、不安装 `app.asar`、不改
+  `engine.env`/token。

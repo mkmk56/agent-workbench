@@ -49,6 +49,10 @@ export function parseHash(hash: string): Route {
   if (parts[0] === 'preview' && parts[1] === 'reicon') {
     return { name: 'preview-reicon' };
   }
+  // Hidden preview route for the Phase 3.4 plan confirmation card.
+  if (parts[0] === 'preview' && parts[1] === 'plan-card') {
+    return { name: 'preview-plan-card' };
+  }
   return { name: 'chats' };
 }
 

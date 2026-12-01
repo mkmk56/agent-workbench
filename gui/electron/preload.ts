@@ -163,6 +163,11 @@ const workbench = {
   stopEngine: () => ipcRenderer.invoke('engine:stop'),
   getAgentInfo: () => ipcRenderer.invoke('engine:agent-info'),
   listTasks: (limit?: number) => ipcRenderer.invoke('engine:task-list', limit),
+  // Phase 3.4: plan drafts + the user-only confirmation step.
+  listPlans: (input?: { chatId?: string; state?: string; limit?: number }) =>
+    ipcRenderer.invoke('engine:plan-list', input ?? {}),
+  planStatus: (planId: string) => ipcRenderer.invoke('engine:plan-status', planId),
+  confirmPlan: (planId: string) => ipcRenderer.invoke('engine:plan-confirm', planId),
   listMessages: (input?: { limit?: number; taskId?: string }) =>
     ipcRenderer.invoke('engine:message-list', input),
   listChats: (options?: { includeArchived?: boolean }) =>

@@ -57,6 +57,9 @@ const BLOCKER_LABELS: Record<string, string> = {
   onboarding: '待引导',
   // Phase 2.3 (Q12 B): the queue window expired without an execution slot.
   queue_timeout: '排队超时（未获得执行槽位）',
+  // Phase 3.1 (3.1 review E-4): a worktree harvest failed; the worktree is kept
+  // so nothing is overwritten, but a human has to merge it by hand.
+  workspace_merge: '工作区合并失败（worktree 已保留，需手工合并）',
   unknown: '未知原因',
 };
 
