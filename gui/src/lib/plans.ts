@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EngineResult, PlanRecord } from '../types';
-import { mergePlanRows, normalizePlan, upsertPlan } from './plan-card';
+import { MALFORMED_CONFIRM_ERROR, mergePlanRows, normalizePlan, upsertPlan } from './plan-card';
 
 const NO_MAIN = '主进程未连接（浏览器预览）。';
 
@@ -82,7 +82,11 @@ export async function confirmPlanOnce(planId: string): Promise<EngineResult<Plan
     }
     const plan = normalizePlan(result.data);
     if (plan == null) {
-      return { ok: false, error: '确认已提交，但引擎返回了无法识别的计划数据。' };
+      // Phase 3.5 fold-in E-3: a 2xx with an unparseable body is an unknown
+      // outcome, not a success. Wording must never claim the confirmation
+      // landed, because the caller refreshes plan_status immediately after and
+      // a landed snapshot would otherwise sit next to a false success line.
+      return { ok: false, error: MALFORMED_CONFIRM_ERROR };
     }
     return { ok: true, data: plan };
   } catch {
@@ -111,6 +115,11 @@ export function useChatPlans(
   const [loading, setLoading] = useState(true);
   const alive = useRef(true);
   const requestSeq = useRef(0);
+  // Phase 3.5 fold-in E-1: a per-chat generation makes a late response from the
+  // previous chat impossible to apply. Sequence numbers alone could collide
+  // (old request #1 vs new chat's request #1) and paint chat A's plans into
+  // chat B's banner.
+  const generation = useRef(0);
 
   const refresh = useCallback(async () => {
     if (chatId == null) {
@@ -125,8 +134,15 @@ export function useChatPlans(
     }
     requestSeq.current += 1;
     const seq = requestSeq.current;
-    const result = await planListOnce(chatId);
-    if (!alive.current || seq !== requestSeq.current) {
+    const gen = generation.current;
+    const requestedChat = chatId;
+    const result = await planListOnce(requestedChat);
+    if (
+      !alive.current ||
+      gen !== generation.current ||
+      requestedChat !== chatId ||
+      seq !== requestSeq.current
+    ) {
       return;
     }
     if (!result.ok) {
@@ -140,8 +156,9 @@ export function useChatPlans(
   }, [chatId]);
 
   const refreshPlan = useCallback(async (planId: string) => {
+    const gen = generation.current;
     const result = await planStatusOnce(planId);
-    if (!alive.current) {
+    if (!alive.current || gen !== generation.current) {
       return result;
     }
     if (result.ok) {
@@ -157,6 +174,7 @@ export function useChatPlans(
   useEffect(() => {
     alive.current = true;
     requestSeq.current = 0;
+    generation.current += 1;
     setPlans([]);
     setError(null);
     setLoading(true);

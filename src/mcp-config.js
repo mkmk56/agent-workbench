@@ -32,23 +32,41 @@ function writeRestrictedFile(path, doc) {
   return path;
 }
 
-export function writeTaskMcpConfig(config, { agent, taskId, token, chatId = null } = {}) {
+export function writeTaskMcpConfig(config, {
+  agent, taskId, token, chatId = null, bridge = null
+} = {}) {
   if (agent !== 'claude' && agent !== 'dsh') throw new Error(`unknown agent: ${agent}`);
   if (!taskId) throw new Error('taskId is required for a task MCP config');
   if (!token) throw new Error(`no per-task token available for agent ${agent}`);
   const path = join(taskConfigDir(config, taskId), `${agent}.json`);
-  return writeRestrictedFile(path, {
-    mcpServers: {
-      'agent-workbench': {
-        type: 'http',
-        url: config.mcpUrl,
-        headers: { Authorization: `Bearer ${token}` },
-        // The client may read this marker to know which task the credential
-        // belongs to; it is not a secret.
-        _workbench: { agent, task_id: taskId, chat_id: chatId || null, token_kind: 'agent-task' }
-      }
+  const servers = {
+    'agent-workbench': {
+      type: 'http',
+      url: config.mcpUrl,
+      headers: { Authorization: `Bearer ${token}` },
+      // The client may read this marker to know which task the credential
+      // belongs to; it is not a secret.
+      _workbench: { agent, task_id: taskId, chat_id: chatId || null, token_kind: 'agent-task' }
     }
-  });
+  };
+  // Phase 3.5: the Run-scoped bridge is a second server, not a replacement.
+  // Its token reaches the executor only through this private file and is
+  // revoked and forgotten when the Run ends.
+  if (bridge?.url && bridge?.token) {
+    servers['workbench-run'] = {
+      type: 'http',
+      url: bridge.url,
+      headers: { Authorization: `Bearer ${bridge.token}` },
+      _workbench: {
+        agent,
+        task_id: taskId,
+        run_id: bridge.run_id ?? null,
+        chat_id: chatId || null,
+        token_kind: 'run-bridge'
+      }
+    };
+  }
+  return writeRestrictedFile(path, { mcpServers: servers });
 }
 
 export function cleanupTaskMcpConfig(config, taskId) {

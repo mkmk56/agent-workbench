@@ -1214,6 +1214,28 @@ export class Store {
           CREATE INDEX IF NOT EXISTS idx_plan_drafts_state ON plan_drafts(state);
         `);
       });
+
+    // Phase 3.5: structured artifacts written through a Run's bridge. One row
+    // per (run, name); content is small structured text (a diff, a report, a
+    // findings list), never an unbounded file dump. Additive table only.
+    this._migrate(22, 'phase3-5-run-artifacts',
+      'DROP TABLE IF EXISTS run_artifacts;', () => {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS run_artifacts (
+            artifact_id TEXT PRIMARY KEY,
+            run_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            mime TEXT,
+            content TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(run_id, name)
+          );
+          CREATE INDEX IF NOT EXISTS idx_run_artifacts_task ON run_artifacts(task_id);
+        `);
+      });
   }
 
   _migrate(version, name, inverse, fn) {
@@ -1517,6 +1539,45 @@ export class Store {
     return this.db.prepare(
       'SELECT * FROM run_events WHERE task_id = ? ORDER BY created_at ASC, seq ASC'
     ).all(taskId);
+  }
+
+  // ---------------------------------------------------------- Phase 3.5 artifacts
+  // Artifacts are addressed by (run_id, name). Reads always take a run id, so a
+  // bridge token for Run A cannot reach Run B's artifact even by guessing the
+  // name; an explicit artifact_id lookup still verifies the owning run.
+  upsertRunArtifact({ artifact_id = randomUUID(), run_id, task_id, name, mime = null, content }) {
+    const now = this._now();
+    const size = Buffer.byteLength(String(content ?? ''), 'utf8');
+    this.db.prepare(
+      `INSERT INTO run_artifacts
+         (artifact_id, run_id, task_id, name, mime, content, size_bytes, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(run_id, name) DO UPDATE SET
+         mime = excluded.mime,
+         content = excluded.content,
+         size_bytes = excluded.size_bytes,
+         updated_at = excluded.updated_at`
+    ).run(artifact_id, run_id, task_id, name, mime, String(content ?? ''), size, now, now);
+    return this.getRunArtifactByName(run_id, name);
+  }
+
+  getRunArtifact(artifactId) {
+    return this.db.prepare('SELECT * FROM run_artifacts WHERE artifact_id = ?').get(artifactId) ?? null;
+  }
+
+  getRunArtifactByName(runId, name) {
+    return this.db.prepare(
+      'SELECT * FROM run_artifacts WHERE run_id = ? AND name = ?'
+    ).get(runId, name) ?? null;
+  }
+
+  listRunArtifacts(runId, { withContent = false } = {}) {
+    const columns = withContent
+      ? '*'
+      : 'artifact_id, run_id, task_id, name, mime, size_bytes, created_at, updated_at';
+    return this.db.prepare(
+      `SELECT ${columns} FROM run_artifacts WHERE run_id = ? ORDER BY name ASC`
+    ).all(runId);
   }
 
   nonTerminalRuns() {

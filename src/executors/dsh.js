@@ -261,7 +261,8 @@ export const dshExecutor = {
         agent: 'dsh',
         taskId: task.id,
         token: task.auth_token,
-        chatId: task.chat_id || null
+        chatId: task.chat_id || null,
+        bridge: task.bridge ?? null
       });
       env = {
         ...env,
@@ -269,6 +270,13 @@ export const dshExecutor = {
         WORKBENCH_MCP_URL: ctx.config.mcpUrl,
         WORKBENCH_MCP_TOKEN: task.auth_token
       };
+      // Phase 3.5: dsh has no built-in MCP client today, but the bridge URL is
+      // exported (with the token in its private config file) for the same
+      // future client wiring the engine token already anticipates.
+      if (task.bridge?.url) {
+        env.WORKBENCH_RUN_BRIDGE_URL = task.bridge.url;
+        env.WORKBENCH_RUN_BRIDGE_TOKEN = task.bridge.token;
+      }
       ctx.log('system', `dsh task-bound mcp config=${mcpConfigPath} (token injected via env)`);
     } catch (error) {
       ctx.log('system', `dsh mcp config unavailable: ${error.message}`);

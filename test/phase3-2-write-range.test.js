@@ -419,10 +419,10 @@ test('3.2: schema v19 adds additive, reversible write-range columns', () => {
   let store = null;
   try {
     store = new Store(join(dir, 'workbench.db'), dir);
-    // Phase 3.3 appends v20 (review_json) and Phase 3.4 appends v21
-    // (plan_drafts); the v19 write-range columns and their executable inverse
-    // must remain intact.
-    assert.equal(store.schemaVersion(), 21);
+    // Phase 3.3 appends v20 (review_json), Phase 3.4 v21 (plan_drafts) and
+    // Phase 3.5 v22 (run_artifacts); the v19 write-range columns and their
+    // executable inverse must remain intact.
+    assert.ok(store.schemaVersion() >= 21);
     const columns = store.db.prepare('PRAGMA table_info(tasks)').all().map((column) => column.name);
     assert.ok(columns.includes('write_paths_json'));
     assert.ok(columns.includes('depends_on_json'));

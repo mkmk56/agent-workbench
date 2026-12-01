@@ -776,3 +776,58 @@
 
 - 只在本地分支操作，绝不 push；不重启引擎、不安装 `app.asar`、不改
   `engine.env`/token。
+
+## Phase 3.5 卡 — per-Run MCP 桥（2026-12-01 派发 / 实现）
+
+> 来源：群聊 seq 233（Muse 派发）。父提交 `893e282`（3.4 前端复核 PASS）。
+> 验收：桥只暴露本 Run 作用域；token 过期/泄漏可回收；Review/Artifact/审批可结构化提交。
+
+### 实现
+
+- 新增 `src/run-bridge.js`：每个 Run 一个 `127.0.0.1:0` HTTP MCP 端点，每 Run
+  32 字节随机 Bearer token（内存只存 SHA-256），7 个工具全部隐式绑定该 Run：
+  `run_task_read` / `run_review_submit` / `run_artifact_write` /
+  `run_artifact_read` / `run_artifact_list` / `run_approval_request` /
+  `run_approval_status`。
+- Scheduler：Run 启动时建桥（失败则 fail-closed），`finish`、启动失败、
+  stop_unverified、shutdown 全部撤销并关闭；无桥路径保持同步语义
+  （`_startExecutor` 拆分）。
+- Schema v22 `run_artifacts`（additive + reversible）。Artifact 内容存 SQLite。
+- 每任务私有 MCP 配置增加第二个 server `workbench-run`，不替换原工具面。
+- 开关：`RUN_BRIDGE=0` 可整体关闭。
+
+### 安全
+
+- 仅 `127.0.0.1`；每次请求重新认证；token 绑定监听器（A 的 token 打到 B 端口 401）。
+- 非 POST 405、错误路径 404、非法 JSON 400/-32700、超大 body 413、带 Origin 403；
+  不发任何 CORS 头。
+- Token 不进任务行、任务时间线或日志；用例断言时间线不含明文。
+
+### 折叠勘误（3.4 前端复核）
+
+- E-1：`useChatPlans` 增加 per-chat generation + 捕获 chatId + 序号三重判定；
+  `refreshPlan` 同样受 generation 保护。
+- E-2：重拍 `docs/design/evidence/phase3-4-plan-card-2026-12-01/`（含完整结构化
+  错误明细与全页图）。
+- E-3：无法解析的 2xx 确认响应改为未知结果（`MALFORMED_CONFIRM_ERROR`），
+  不再与成功提示同屏。
+
+### 验收
+
+- 后端 `check-syntax` 68 文件 0 失败；新增套件 10/10；
+  全树 `npm test` **354/353/1**，唯一失败为既有 P0-1 环境项
+  (`security-isolation.test.js:285`)。
+- GUI typecheck 0 错；GUI 全量 **254/254**（16 layout + 238 chat）。
+- 4 项变异检查均被对应用例捕获，恢复后全绿。
+- 证据：`docs/testing/PHASE3_35_BRIDGE_2026-12-01.md`。
+
+### 明确不在本卡 / 收口项
+
+- 不实现 `plan_retry_landing`；不改 3.1.x E-7 取消语义；不改 plan API 形状。
+- 未做真实 claude/dsh CLI 经桥的端到端调用（协议面与生命周期已分别覆盖）；
+  与 3.4 真实 plan_confirm E2E 一并在 Phase 3 收口时补跑。
+
+### 约束（沿用）
+
+- 只在本地分支操作，绝不 push；不重启引擎、不安装 `app.asar`、不改
+  `engine.env`/token。

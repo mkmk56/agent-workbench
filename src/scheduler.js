@@ -16,6 +16,7 @@ import { dshExecutor } from './executors/dsh.js';
 import { terminateTree } from './executors/process.js';
 import { issueAgentToken } from './auth.js';
 import { cleanupTaskMcpConfig } from './mcp-config.js';
+import { RunBridgeManager } from './run-bridge.js';
 
 const TERMINAL = new Set([ORCH_STATE.COMPLETED, ORCH_STATE.FAILED, ORCH_STATE.CANCELLED]);
 
@@ -65,6 +66,12 @@ export class Scheduler {
     // Phase 3 WakeService. Optional so scheduler-only tests keep working; when
     // present it is told about every terminal state of a tracked wake task.
     this.wake = null;
+    // Phase 3.5: one loopback MCP endpoint per live Run. Disabled unless the
+    // installation opts in (production config enables it; scheduler-only test
+    // configs leave the flag unset so no listener is created).
+    this.runBridge = config.runBridgeEnabled
+      ? new RunBridgeManager({ store, config, scheduler: this })
+      : null;
     // reconcile() is called explicitly by server.js after MessageService is
     // wired (P1-1). Running it in the constructor would mark tasks failed
     // before the message layer exists, so pending deliveries could not replay.
@@ -1849,8 +1856,18 @@ _queuePolicy() {
       finished: false
     };
     this.running.set(task.id, entry);
+    // _launch is async only because the per-Run bridge binds an ephemeral port
+    // (a genuinely async operation). With the bridge disabled the body still
+    // runs to completion synchronously, so scheduler-only tests keep their old
+    // ordering; a rejection is still settled exactly like a synchronous throw.
+    // Calling the async function directly still runs its whole body
+    // synchronously until the first await (the bridge bind), so a run without
+    // a bridge keeps the pre-3.5 ordering that scheduler tests rely on.
     try {
-      this._launch(task, entry);
+      const launched = this._launch(task, entry);
+      if (launched && typeof launched.catch === 'function') {
+        launched.catch((error) => this._failLaunch(entry, error));
+      }
     } catch (error) {
       this._failLaunch(entry, error);
     }
@@ -1957,6 +1974,51 @@ _queuePolicy() {
     }
     if (!authToken) throw new Error(`no credential available for agent ${task.agent}`);
 
+    const launchContext = { threadId, taskChatId, authToken, tokenKind };
+
+    // Phase 3.5: bind this Run's loopback MCP endpoint before the executor
+    // starts. The bridge token is a separate credential from the engine token
+    // and is handed to the executor only through its private config file. If
+    // the listener cannot start, the Run fails closed: it must never execute
+    // with a silently missing tool face.
+    //
+    // Binding a port is the only asynchronous step in launch. Returning this
+    // chain keeps the bridge-less path fully synchronous, which R1's
+    // settle-immediately contract and scheduler-only tests rely on.
+    if (this.runBridge && entry.runId) {
+      return this.runBridge.start({
+        runId: entry.runId,
+        taskId: task.id,
+        agent: task.agent,
+        chatId: taskChatId,
+        expiresAt: Date.now() + ttlMs
+      }).then(
+        (bridge) => {
+          if (entry.finished) return;
+          entry.bridgeRunId = entry.runId;
+          // No token material: run id and loopback port only.
+          this.store.appendLog(task.id, 'system',
+            `run bridge listening on 127.0.0.1:${bridge.port} run=${entry.runId}`);
+          this._startExecutor(task, entry, ctx, launchContext,
+            { url: bridge.url, token: bridge.token });
+        },
+        (error) => {
+          this.store.appendLog(task.id, 'system', `run bridge unavailable: ${error.message}`);
+          this.finish(entry, {
+            code: null,
+            signal: null,
+            error: new Error(`run bridge unavailable: ${error.message}`)
+          }, ORCH_STATE.FAILED, BLOCKER.TOOLING);
+        }
+      );
+    }
+    this._startExecutor(task, entry, ctx, launchContext, null);
+  }
+
+  // Continuation of _launch after the credential (and, when enabled, the Run
+  // bridge) is ready. Kept separate so the bridge bind can be asynchronous
+  // without making every other launch path asynchronous.
+  _startExecutor(task, entry, ctx, { threadId, taskChatId, authToken, tokenKind }, runBridgeCredential) {
     const gateBlock = this.approvals?.promptBlock(task) || '';
     const combinedPrompt = gateBlock
       ? `${gateBlock}\n\n---\n\n${String(task.prompt)}`
@@ -1979,7 +2041,8 @@ _queuePolicy() {
         thread_id: threadId,
         chat_id: taskChatId,
         auth_token: authToken,
-        auth_token_kind: tokenKind
+        auth_token_kind: tokenKind,
+        bridge: runBridgeCredential
       }, ctx);
       entry.cancel = started.cancel;
       // E1: persist the PID's accepted image names on the Run before the state
@@ -2171,6 +2234,23 @@ _queuePolicy() {
     }
   }
 
+  // Phase 3.5: revoke and close the Run's loopback bridge. Called from every
+  // path that ends or freezes a Run (finish, launch abort, stop_unverified,
+  // engine shutdown). stop() is async only because close() waits for the
+  // listener; revocation is synchronous and immediate.
+  _stopRunBridge(entry) {
+    if (!this.runBridge || !entry) return;
+    const runId = entry.bridgeRunId || entry.runId;
+    entry.bridgeRunId = null;
+    if (!runId) return;
+    try {
+      const stopping = this.runBridge.stop(runId);
+      if (stopping && typeof stopping.catch === 'function') {
+        stopping.catch(() => { /* listener teardown is best effort */ });
+      }
+    } catch { /* manager already gone */ }
+  }
+
   _finishRun(entry, state, { exitCode = null, summary = null, error = null, result = null } = {}) {
     if (!entry.runId) return;
     try {
@@ -2340,6 +2420,7 @@ _queuePolicy() {
       clearTimeout(entry.timeoutTimer);
       clearInterval(entry.heartbeatTimer);
       try { entry.cancel?.(); } catch { /* ignore */ }
+      this._stopRunBridge(entry);
       this.running.delete(taskId);
     }
     if (error) {
@@ -2375,6 +2456,9 @@ _queuePolicy() {
     entry.finished = true;
     clearTimeout(entry.timeoutTimer);
     clearInterval(entry.heartbeatTimer);
+    // Phase 3.5: no bridge outlives the Run. Revocation happens before the
+    // listener closes, so an in-flight token cannot be reused during teardown.
+    this._stopRunBridge(entry);
     this.running.delete(entry.taskId);
 
     const task = this.store.getTask(entry.taskId);
@@ -2806,6 +2890,10 @@ _queuePolicy() {
     if (entry.finished) return;
     clearTimeout(entry.timeoutTimer);
     clearInterval(entry.heartbeatTimer);
+    // The Run is frozen, not ended, but its agent may still be alive. Revoke
+    // the tool channel now so a cancel attempt cannot leave an authorised
+    // endpoint behind.
+    this._stopRunBridge(entry);
     try {
       this.store.appendLog(taskId, 'system',
         `stop unverified: ${reason}; run frozen, slot held for manual retry`);
@@ -3663,6 +3751,7 @@ _queuePolicy() {
       entry.finished = true;
       clearTimeout(entry.timeoutTimer);
       clearInterval(entry.heartbeatTimer);
+      this._stopRunBridge(entry);
       try { entry.cancel?.(); } catch { /* ignore */ }
       const task = this.store.getTask(entry.taskId);
       if (task?.blocker === BLOCKER.STOP_UNVERIFIED) {
@@ -3689,6 +3778,10 @@ _queuePolicy() {
     }
     this.running.clear();
     this.queue = [];
+    // Any bridge that never had a running entry (or whose stop was skipped
+    // above) is closed here; the process is going away, so a listener must not
+    // survive it.
+    try { void this.runBridge?.stopAll(); } catch { /* best effort */ }
     console.log(
       `shutdown reconcile(${reason}): failed_tasks=${summary.failed_tasks.length}`
       + ` origin_messages_failed=${summary.origin_messages_failed.length}`

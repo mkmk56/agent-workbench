@@ -18,7 +18,8 @@ export function buildClaudeArgs(task, config) {
     agent: 'claude',
     taskId: task.id,
     token: task.auth_token,
-    chatId: task.chat_id || null
+    chatId: task.chat_id || null,
+    bridge: task.bridge ?? null
   });
   args.push('--mcp-config', mcpConfig);
   return args;

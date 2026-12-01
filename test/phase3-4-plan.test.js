@@ -770,7 +770,9 @@ test('3.4 schema v21 adds plan_drafts and its inverse is executable', () => {
   let store = null;
   try {
     store = new Store(join(dir, 'workbench.db'), dir);
-    assert.equal(store.schemaVersion(), 21);
+    // Later phases add their own migrations; this test only requires that v21
+    // itself applied (max >= 21).
+    assert.ok(store.schemaVersion() >= 21);
     const tables = () => store.db.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table'"
     ).all().map((row) => row.name);
@@ -782,7 +784,7 @@ test('3.4 schema v21 adds plan_drafts and its inverse is executable', () => {
     store.db.prepare('DELETE FROM schema_version WHERE version = 21').run();
     store.close();
     store = new Store(join(dir, 'workbench.db'), dir);
-    assert.equal(store.schemaVersion(), 21);
+    assert.ok(store.schemaVersion() >= 21);
     assert.ok(tables().includes('plan_drafts'), 'the table is re-created by the migration');
   } finally {
     cleanup(dir, store);

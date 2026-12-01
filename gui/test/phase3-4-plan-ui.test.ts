@@ -19,6 +19,7 @@ import { test } from 'node:test';
 import {
   canConfirmPlan,
   describePlanConfirmFailure,
+  MALFORMED_CONFIRM_ERROR,
   mergePlanRows,
   newerPlan,
   normalizePlan,
@@ -323,6 +324,47 @@ test('3.4 GUI: 3.1 review E-4 tokens are labelled in Chinese', () => {
   // Unknown values still fall through to the raw token instead of disappearing.
   assert.equal(blockerLabel('brand_new_blocker'), 'brand_new_blocker');
   assert.equal(queueReasonLabel('brand_new_reason'), 'brand_new_reason');
+});
+
+test('3.5 fold-in E-1: a late plan response from the previous chat is dropped', () => {
+  const plans = source('src/lib/plans.ts');
+  // A per-chat generation plus the captured chat id, not just a sequence
+  // number: old request #1 and new request #1 must not be treated as the same
+  // request when the chat changed in between.
+  assert.match(plans, /const generation = useRef\(0\)/);
+  assert.match(plans, /requestedChat !== chatId/);
+  assert.match(plans, /generation\.current \+= 1/);
+  const refreshBody = plans.slice(
+    plans.indexOf('const refresh = useCallback'),
+    plans.indexOf('const refreshPlan = useCallback'),
+  );
+  assert.match(refreshBody, /gen !== generation\.current/);
+  assert.match(refreshBody, /requestedChat !== chatId/);
+  // Single-plan refresh is guarded by the same generation.
+  const refreshPlanBody = plans.slice(
+    plans.indexOf('const refreshPlan = useCallback'),
+    plans.indexOf('const applyPlan = useCallback'),
+  );
+  assert.match(refreshPlanBody, /gen !== generation\.current/);
+});
+
+test('3.5 fold-in E-3: a malformed success body is an unknown outcome, not success', () => {
+  assert.match(MALFORMED_CONFIRM_ERROR, /无法识别/);
+  assert.match(MALFORMED_CONFIRM_ERROR, /以卡片当前状态为准/);
+  // It must not claim the landing succeeded while showing an error.
+  assert.doesNotMatch(MALFORMED_CONFIRM_ERROR, /确认已提交|已成功创建|成功落地/);
+
+  const plans = source('src/lib/plans.ts');
+  // The malformed branch returns ok:false and never applies a plan snapshot.
+  const confirmStart = plans.indexOf('export async function confirmPlanOnce');
+  assert.ok(confirmStart >= 0);
+  const body = plans.slice(
+    plans.indexOf('const plan = normalizePlan(result.data)', confirmStart),
+    plans.indexOf('return { ok: true, data: plan }', confirmStart),
+  );
+  assert.match(body, /ok: false/);
+  assert.match(body, /MALFORMED_CONFIRM_ERROR/);
+  assert.doesNotMatch(body, /applyPlan/);
 });
 
 test('3.4 GUI: chat page mounts the banner and the IPC path is wired', () => {

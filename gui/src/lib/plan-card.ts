@@ -465,6 +465,14 @@ export interface PlanConfirmFailure {
   detail: string;
 }
 
+/**
+ * Phase 3.5 fold-in E-3: a 2xx confirmation whose body cannot be parsed is an
+ * unknown outcome. The copy must say so and point at the refreshed snapshot --
+ * never "确认已提交" beside an error, because that reads as a success prompt.
+ */
+export const MALFORMED_CONFIRM_ERROR =
+  '引擎返回了无法识别的确认结果，无法确认任务是否已创建；已重新读取计划状态，请以卡片当前状态为准。';
+
 const CONFIRM_FAILURE_TEXT: Record<string, { title: string; detail: string }> = {
   forbidden: {
     title: '只有用户可以确认',

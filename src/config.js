@@ -237,6 +237,10 @@ export const config = {
   // main tree's uncommitted changes and gitignored directories (node_modules)
   // are not visible inside it.
   taskWorktrees: boolEnv('WORKBENCH_TASK_WORKTREES', true),
+  // Phase 3.5 (Q16=B): each Run gets its own 127.0.0.1 MCP bridge with a
+  // short-lived bearer token. On by default; RUN_BRIDGE=0 disables it (the
+  // pre-3.5 tool face is unchanged either way).
+  runBridgeEnabled: boolEnv('RUN_BRIDGE', true),
   worktreeBase: resolve(process.env.WORKBENCH_WORKTREE_BASE || root),
   worktreeRoot: resolve(process.env.WORKBENCH_WORKTREE_DIR || join(dataDir, 'worktrees')),
   worktreeBaseRef: process.env.WORKBENCH_WORKTREE_BASE_REF || 'HEAD',
