@@ -185,8 +185,10 @@ export class Scheduler {
     this._validateDependencyGraph({ taskId: id, dependencyIds });
 
     // Validate the session before touching the filesystem: a bad session id
-    // must not leave an allocated worktree behind. It also writes a session
-    // row, so it runs only after the plan-time DAG check rejected nothing.
+    // must not leave an allocated worktree behind. The session ROW is created
+    // later (3.4 fold-in E-1): a plan rejected for divergent harvests, a
+    // non-worktree reviewer or a write-range conflict must leave no session
+    // row, and those checks run below.
     let resume = false;
     let sessionIdFinal = sessionId || null;
     if (sessionIdFinal) {
@@ -197,7 +199,6 @@ export class Scheduler {
     } else {
       sessionIdFinal = randomUUID();
     }
-    this.store.ensureSession(sessionIdFinal, agent);
 
     // Phase 3.1.x (E-2): a task that depends on an earlier task bases its
     // worktree on that dependency's latest harvest commit (the harvest/<id>
@@ -312,6 +313,11 @@ export class Scheduler {
         ? JSON.stringify({ role: 'reviewer', review_of: reviewOfId, verdict: null, comment: null })
         : null
     };
+    // Phase 3.4 fold-in E-1: every plan-time rejection (unknown/cyclic
+    // dependency, divergent harvest baseline, non-worktree reviewer, write-range
+    // conflict) has now passed. Only here does the session row get written, so
+    // a rejected plan leaves no task, Run, worktree or session behind.
+    this.store.ensureSession(sessionIdFinal, agent);
     let run;
     try {
       this.store.insertTask(task);
@@ -698,6 +704,28 @@ export class Scheduler {
     const next = { ...(this._reviewInfo(task) ?? {}), ...patch };
     this.store.updateTask(taskId, { review_json: JSON.stringify(next) });
     return next;
+  }
+
+  /**
+   * Phase 3.3.x (E-3) / 3.4 fold-in E-2: a reviewer that ends without a verdict
+   * must explain itself on the TARGET's timeline, not only in its own log.
+   * Every ending path calls this: finish(), cancel()'s queued/never-started
+   * branches, queue timeout, and restart recovery's _finalizeFailedTask().
+   * A reviewer that already submitted a verdict returns false: the target is
+   * no longer silently waiting on it.
+   */
+  _noteReviewerWithoutVerdict(task, detail = null) {
+    const info = this._reviewInfo(task);
+    if (!info || info.role !== 'reviewer' || info.verdict) return false;
+    if (!info.review_of) return false;
+    try {
+      this.store.appendLog(info.review_of, 'system',
+        `reviewer task ${task.id} ended without a verdict${detail ? ` (${detail})` : ''}; `
+        + 'this task stays pending_review and its dependents keep waiting until a reviewer produces one');
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   _dependencyCycle(startIds) {
@@ -1603,6 +1631,9 @@ _queuePolicy() {
         this.store.appendLog(task.id, 'system', `queue timeout finalize failed: ${error.message}`);
       } catch { /* ignore */ }
     }
+    // 3.4 fold-in E-2: a reviewer that times out while queued never reaches
+    // finish(); the target timeline must say why its verdict will not arrive.
+    this._noteReviewerWithoutVerdict(task, 'queue timeout');
     // The message layer must see the terminal state so the origin message is
     // marked "结论未送达" and queued deliveries stop (Q12 failure stop).
     this._notifyTaskFinished(task.id);
@@ -2428,14 +2459,9 @@ _queuePolicy() {
           + 'stays pending_review (create or re-run a reviewer to produce a verdict)');
       // Phase 3.3.x (E-3): a reviewer that ends without a verdict leaves the
       // target's dependents waiting. The explanation must be on the TARGET's
-      // timeline too, not only in the reviewer's own log.
-      if (withoutVerdict && reviewerInfo?.review_of) {
-        try {
-          this.store.appendLog(reviewerInfo.review_of, 'system',
-            `reviewer task ${task.id} ended without a verdict; this task stays pending_review `
-            + 'and its dependents keep waiting until a reviewer produces one');
-        } catch { /* ignore */ }
-      }
+      // timeline too, not only in the reviewer's own log. The same helper is
+      // used by cancel(), queue timeout and restart recovery (3.4 E-2).
+      if (withoutVerdict) this._noteReviewerWithoutVerdict(task);
     }
 
     const summary = entry.result?.text?.trim() || null;
@@ -2611,7 +2637,7 @@ _queuePolicy() {
       this.queue.splice(queuedIndex, 1);
       this._sessionHoldLogged.delete(taskId);
       this._writeSlotHoldLogged.delete(taskId);
-        this._writeRangeHoldLogged.delete(taskId);
+      this._writeRangeHoldLogged.delete(taskId);
       this._dependencyHoldLogged.delete(taskId);
       this.store.updateTask(taskId, {
         state: ORCH_STATE.CANCELLED,
@@ -2620,6 +2646,9 @@ _queuePolicy() {
         blocker: null
       });
       this.store.appendLog(taskId, 'system', 'cancelled while queued');
+      // 3.4 fold-in E-2: a cancelled reviewer never reaches finish(); the
+      // target's dependents must still learn why the verdict will not arrive.
+      this._noteReviewerWithoutVerdict(task, 'cancelled while queued');
       // Phase 1.4: the Run reaches a terminal state here too; no process was
       // ever started, so its worktree can be removed immediately.
       this._cancelQueuedRun(taskId, 'cancelled while queued');
@@ -2676,6 +2705,9 @@ _queuePolicy() {
       state: ORCH_STATE.CANCELLED,
       process_state: PROCESS_STATE.CANCELLED
     });
+    // 3.4 fold-in E-2: the fallback cancellation path also never reaches
+    // finish(); the review target must not stay silent.
+    this._noteReviewerWithoutVerdict(task, 'cancelled before dispatch');
     this._cancelQueuedRun(taskId, 'cancelled before dispatch');
     this._failTaskDeliveries(taskId, 'task cancelled before dispatch');
     this._notifyTaskFinished(taskId);
@@ -3459,6 +3491,9 @@ _queuePolicy() {
       console.error(`reconcile: run finalize for ${task.id} failed: ${error.message}`);
     }
     this.store.appendLog(task.id, 'system', `reconciled after ${reason}; marked FAILED`);
+    // 3.4 fold-in E-2: restart recovery projects a reviewer FAILED without
+    // reaching finish(); its target must learn that no verdict is coming.
+    this._noteReviewerWithoutVerdict(task, `recovered after ${reason}`);
 
     // The originating message cannot be considered delivered: the task died
     // with the engine. Record the failure and the attempt so the chat history

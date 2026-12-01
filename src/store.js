@@ -120,6 +120,18 @@ const TASK_COLUMNS = [
 
 const UPDATABLE = new Set(TASK_COLUMNS.filter((c) => c !== 'id' && c !== 'created_at'));
 
+// Phase 3.4: persisted plan drafts. `plan_id`/`created_at` are immutable;
+// landing columns are written once by plan_confirm.
+const PLAN_COLUMNS = [
+  'plan_id', 'chat_id', 'name', 'description', 'draft_json', 'state',
+  'validation_json', 'validated_at', 'validated_hash',
+  'confirmed_by', 'confirmed_at', 'landed_at', 'landed_task_ids_json',
+  'landing_error', 'created_by', 'created_at', 'updated_at'
+];
+const PLAN_UPDATABLE = new Set(
+  PLAN_COLUMNS.filter((c) => c !== 'plan_id' && c !== 'created_at' && c !== 'updated_at')
+);
+
 // Phase 1.4: Run columns. A Run is one execution attempt of a Task; it owns
 // state, lease, heartbeat, workspace and outcome. Tasks keep identity/inputs.
 const RUN_COLUMNS = [
@@ -664,6 +676,30 @@ export class Store {
         value TEXT NOT NULL,
         updated_at INTEGER NOT NULL
       );
+      -- Phase 3.4: a plan draft is a proposed task DAG that must be validated
+      -- and explicitly confirmed before any task/Run/worktree is allocated.
+      -- JSON text columns keep the schema additive and reversible; state is
+      -- one of draft/validated/rejected/confirmed/landed.
+      CREATE TABLE IF NOT EXISTS plan_drafts (
+        plan_id TEXT PRIMARY KEY,
+        chat_id TEXT,
+        name TEXT,
+        description TEXT,
+        draft_json TEXT NOT NULL,
+        state TEXT NOT NULL,
+        validation_json TEXT,
+        validated_at TEXT,
+        validated_hash TEXT,
+        confirmed_by TEXT,
+        confirmed_at TEXT,
+        landed_at TEXT,
+        landed_task_ids_json TEXT,
+        landing_error TEXT,
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_plan_drafts_state ON plan_drafts(state);
     `);
     this.migrateMessagesForChats();
     this.migrateGroupChat();
@@ -1149,6 +1185,35 @@ export class Store {
       'ALTER TABLE tasks DROP COLUMN review_json;', () => {
         this._addColumnIfMissing('tasks', 'review_json', 'TEXT');
       });
+
+    // Phase 3.4: plan drafts and their confirmation lifecycle. Additive table;
+    // the inverse drops it (no existing row is rewritten). A rejected plan is
+    // a persisted row, which is why this must survive a restart.
+    this._migrate(21, 'phase3-4-plan-drafts',
+      'DROP TABLE IF EXISTS plan_drafts;', () => {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS plan_drafts (
+            plan_id TEXT PRIMARY KEY,
+            chat_id TEXT,
+            name TEXT,
+            description TEXT,
+            draft_json TEXT NOT NULL,
+            state TEXT NOT NULL,
+            validation_json TEXT,
+            validated_at TEXT,
+            validated_hash TEXT,
+            confirmed_by TEXT,
+            confirmed_at TEXT,
+            landed_at TEXT,
+            landed_task_ids_json TEXT,
+            landing_error TEXT,
+            created_by TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_plan_drafts_state ON plan_drafts(state);
+        `);
+      });
   }
 
   _migrate(version, name, inverse, fn) {
@@ -1246,6 +1311,48 @@ export class Store {
     return this.db.prepare(
       "SELECT * FROM tasks WHERE state IN ('PENDING','STARTING','WORKING','WAITING','CANCELLING','BLOCKED','STALE')"
     ).all();
+  }
+
+  // -------------------------------------------------------------------------
+  // Phase 3.4: plan drafts. A draft is persisted before validation so a
+  // rejected plan is visible and can be fixed and re-validated. Landing a plan
+  // is a separate, explicit confirmation step.
+  // -------------------------------------------------------------------------
+
+  insertPlan(plan) {
+    const columns = PLAN_COLUMNS.filter((column) => column in plan);
+    this.db.prepare(
+      `INSERT INTO plan_drafts (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`
+    ).run(...columns.map((column) => plan[column] ?? null));
+    return this.getPlan(plan.plan_id);
+  }
+
+  updatePlan(planId, patch) {
+    const keys = Object.keys(patch).filter((key) => PLAN_UPDATABLE.has(key));
+    if (keys.length === 0) return this.getPlan(planId);
+    const sets = keys.map((key) => `${key} = ?`).join(', ');
+    this.db.prepare(`UPDATE plan_drafts SET ${sets}, updated_at = ? WHERE plan_id = ?`).run(
+      ...keys.map((key) => patch[key] ?? null),
+      this._now(),
+      planId
+    );
+    return this.getPlan(planId);
+  }
+
+  getPlan(planId) {
+    return this.db.prepare('SELECT * FROM plan_drafts WHERE plan_id = ?').get(planId) ?? null;
+  }
+
+  listPlans({ state = null, chatId = null, limit = 50 } = {}) {
+    const n = Math.max(1, Math.min(500, Number(limit) || 50));
+    const clauses = [];
+    const params = [];
+    if (state) { clauses.push('state = ?'); params.push(state); }
+    if (chatId) { clauses.push('chat_id = ?'); params.push(chatId); }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    return this.db.prepare(
+      `SELECT * FROM plan_drafts ${where} ORDER BY created_at DESC LIMIT ?`
+    ).all(...params, n);
   }
 
   // -------------------------------------------------------------------------

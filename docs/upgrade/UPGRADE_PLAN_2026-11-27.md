@@ -641,3 +641,63 @@
 ### 约束（沿用）
 
 - 只在本地分支操作，绝不 push；不重启引擎、不安装 app.asar、不改 `engine.env`/token。
+
+---
+
+## Phase 3.4 卡 — 计划确认卡后端（2026-12-01 派发 / 实现）
+
+> 来源：群聊 seq 225（Muse 派发）。父提交 `6523228`（3.3.x 复核 PASS）。
+> 实现证据：`docs/testing/PHASE3_34_PLAN_2026-12-01.md`。
+
+### 要求（摘要）
+
+1. 规划成员输出 JSON `PlanDraft`（tasks / name / description / chat_id）；
+   每个 task 含 `key`、`agent`、`prompt`、`description?`、`write_paths?`、
+   `dependsOn?`、`role?`、`review_of?`。
+2. 后端 `plan_*` 工具在创建任何东西之前纯校验：成员、写范围、依赖、
+   Reviewer、循环；被拒计划不留 task/Run/worktree/session。
+3. 计划生命周期：`draft → validated → confirmed → landed`，被拒为 `rejected`；
+   未校验不落地、未确认不创建任务；确认只创建草稿中恰好那些任务；被拒计划可修后重提。
+4. 确认是独立步骤：记录确认人/时间；验证后草稿变更必须重新验证，过期验证不能落地。
+
+### 实现要点
+
+- 新增 `src/plans.js`（`PlanService`）与 `plan_submit` / `plan_update` /
+  `plan_validate` / `plan_confirm` / `plan_status` / `plan_list` 工具。
+- 校验复用 scheduler 的 canonical write range、DAG/环与 reviewer worktree 规则；
+  reviewer 的 `review_of` 自动成为依赖边。
+- 草稿持久化于 `plan_drafts`，schema **v21**，增量 + 可逆（inverse `DROP TABLE`）。
+- `plan_confirm` 仅 human/master 可调用；提交/校验允许 human/Muse/master。
+- 确认时重新校验并比对规范化内容 SHA-256；过期验证返回
+  `plan_stale_validation`（状态退回 draft）。
+- 落地按依赖拓扑创建任务并记录 `landed_tasks:[{key,task_id}]`；中途失败尽力回滚并
+  保留 `landing_error`，返回 `plan_landing_failed`，不静默成功。
+
+### 折叠勘误（3.3.x 复核）
+
+- E-1：`ensureSession()` 后移到 divergence/write-range/reviewer workspace 拒绝之后，
+  被拒计划不再留 session 行。
+- E-2：`_noteReviewerWithoutVerdict()` 统一写入目标时间线；覆盖 `finish()`、
+  `cancel()` queued/未启动、queue timeout、重启 `_finalizeFailedTask()`。
+- E-3：3.3 证据 §6 补 shared/non-Git 无法强制 reviewer 只读的说明。
+- E-4：`cancel()` 中 `_writeRangeHoldLogged.delete` 缩进对齐。
+- E-5：Q-B 固定 `wait(800)` 改为状态轮询，消除并行全树 flake。
+
+### 验收
+
+- typecheck 0 错；`test/phase3-4-plan.test.js` 18/18；关联 5 套件 60/60；
+  全树 `npm test` 343/342/1，唯一失败为既有 P0-1 环境项
+  (`security-isolation.test.js:285`)，Q-B 通过。
+- schema v21：`plan_drafts`，增量 + 可逆。
+- 证据：`docs/testing/PHASE3_34_PLAN_2026-12-01.md`，提交到本地分支。
+
+### 明确不在本卡
+
+- 不做 GUI 确认卡（后续 dsh 前端任务）。
+- 不改 3.1.x E-7 取消语义。
+- 不改 engine 重启 / `app.asar` / `engine.env` / token；不 push。
+
+### 约束（沿用）
+
+- 只在本地分支操作，绝不 push；不重启引擎、不安装 `app.asar`、不改
+  `engine.env`/token。

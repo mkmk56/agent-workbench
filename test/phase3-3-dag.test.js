@@ -872,7 +872,8 @@ test('3.3 schema v20 adds review_json and its inverse is executable', () => {
   let store = null;
   try {
     store = new Store(join(dir, 'workbench.db'), dir);
-    assert.equal(store.schemaVersion(), 20);
+    // Phase 3.4 appends v21 (plan_drafts); v20's column and inverse remain.
+    assert.equal(store.schemaVersion(), 21);
     let columns = store.db.prepare('PRAGMA table_info(tasks)').all().map((row) => row.name);
     assert.ok(columns.includes('review_json'));
     const inverse = store.db.prepare('SELECT inverse FROM schema_version WHERE version = 20').get();
@@ -884,7 +885,7 @@ test('3.3 schema v20 adds review_json and its inverse is executable', () => {
     store.db.prepare('DELETE FROM schema_version WHERE version = 20').run();
     store.close();
     store = new Store(join(dir, 'workbench.db'), dir);
-    assert.equal(store.schemaVersion(), 20);
+    assert.equal(store.schemaVersion(), 21);
     columns = store.db.prepare('PRAGMA table_info(tasks)').all().map((row) => row.name);
     assert.ok(columns.includes('review_json'));
   } finally {

@@ -110,7 +110,7 @@ function summarizeResult(result, redactText = identity) {
 
 export function registerTools(server, {
   scheduler, store, messages, approvals, chats, files, config, agents = null, wake = null,
-  community = null
+  community = null, plans = null
 }, auth = { master: true, participant: 'user', token_kind: 'master' }) {
   const master = isMaster(auth);
   const readAll = isReadAll(auth);
@@ -170,6 +170,23 @@ export function registerTools(server, {
       });
       throw new Error(`${action} requires a human or master token`);
     }
+  };
+
+  // Phase 3.4: a planning member may submit/update/validate a PlanDraft. Muse
+  // is the normal planner; the human/master may also plan. Executor tokens are
+  // scoped to their own tasks and cannot author a plan.
+  const requirePlanner = (action) => {
+    if (isReadAll(auth)) return;
+    throw new ProtocolError('forbidden', 403,
+      `${action} requires a human, Muse or master token`);
+  };
+
+  // Confirmation is deliberately narrower than planning: only the user (or the
+  // legacy master) may turn a validated draft into real tasks.
+  const requirePlanConfirmer = (action) => {
+    if (isMaster(auth) || auth?.role === 'human') return;
+    throw new ProtocolError('forbidden', 403,
+      `${action} requires a human or master token; a plan lands only on user confirmation`);
   };
 
   // Phase 5 narrowed role helper (design D5/S2). human/master pass; an
@@ -515,6 +532,137 @@ export function registerTools(server, {
       };
     });
     return asText({ tasks });
+  });
+
+  // -------------------------------------------------------------------------
+  // Phase 3.4: plan drafts and confirmation.
+  //
+  // A planning member submits a JSON PlanDraft; plan_submit persists it and
+  // validates it. Validation never allocates a task, Run, worktree or session
+  // row. plan_confirm is the explicit user step that lands exactly the
+  // validated tasks. A draft edited after validation must be re-validated.
+  // -------------------------------------------------------------------------
+
+  const requirePlanService = () => {
+    if (!plans) throw new Error('plan service is not configured on this server');
+    return plans;
+  };
+
+  const planChatId = (chatId, draft) => {
+    const fromDraft = draft && typeof draft === 'object' && !Array.isArray(draft)
+      && typeof draft.chat_id === 'string'
+      ? draft.chat_id.trim()
+      : null;
+    return chatId ? String(chatId).trim() : (fromDraft || null);
+  };
+
+  register('plan_submit', {
+    description: 'Submit a PlanDraft (JSON) for validation. Persists the draft with state '
+      + 'validated or rejected; never creates tasks. A planning member (human/Muse/master) '
+      + 'may submit. PlanDraft = { tasks: [{ key, agent, prompt, description?, write_paths?, '
+      + 'dependsOn?, role?, review_of? }], name?, description?, chat_id? }. Unknown fields, '
+      + 'missing members, bad dependencies/cycles, overlapping write ranges without ordering, '
+      + 'and shared-mode reviewers are rejected with structured errors.',
+    inputSchema: {
+      draft: z.any().describe('PlanDraft JSON object'),
+      chat_id: z.string().optional().describe('Optional chat scope; must match draft.chat_id when both are set')
+    }
+  }, async ({ draft, chat_id }) => {
+    try {
+      requirePlanner('plan_submit');
+      const chatId = planChatId(chat_id, draft);
+      if (chatId) requireChatAccess(chatId, 'plan_submit');
+      return asText(requirePlanService().submit({
+        draft,
+        chatId,
+        createdBy: auth?.principal_id ?? auth?.participant ?? null
+      }));
+    } catch (error) {
+      return serviceError(error);
+    }
+  });
+
+  register('plan_update', {
+    description: 'Replace a plan draft that has not landed. The state returns to draft and '
+      + 'any earlier validation is cleared; call plan_validate again before plan_confirm.',
+    inputSchema: {
+      plan_id: z.string().describe('Plan id returned by plan_submit'),
+      draft: z.any().describe('Replacement PlanDraft JSON object'),
+      chat_id: z.string().optional().describe('Optional chat scope; omitted keeps the current one')
+    }
+  }, async ({ plan_id, draft, chat_id }) => {
+    try {
+      requirePlanner('plan_update');
+      const chatId = planChatId(chat_id, draft);
+      if (chatId) requireChatAccess(chatId, 'plan_update');
+      return asText(requirePlanService().update({ planId: plan_id, draft, chatId }));
+    } catch (error) {
+      return serviceError(error);
+    }
+  });
+
+  register('plan_validate', {
+    description: 'Re-run pure validation on a persisted plan draft. Returns state validated or '
+      + 'rejected with structured errors. No tasks are created.',
+    inputSchema: {
+      plan_id: z.string().describe('Plan id returned by plan_submit')
+    }
+  }, async ({ plan_id }) => {
+    try {
+      requirePlanner('plan_validate');
+      return asText(requirePlanService().validate({ planId: plan_id }));
+    } catch (error) {
+      return serviceError(error);
+    }
+  });
+
+  register('plan_confirm', {
+    description: 'Confirm a validated plan and create exactly its tasks. Human/master only: '
+      + 'this is the user confirmation step. Records who confirmed and when, re-validates the '
+      + 'draft, and refuses a stale validation or an unvalidated plan.',
+    inputSchema: {
+      plan_id: z.string().describe('Plan id returned by plan_submit')
+    }
+  }, async ({ plan_id }) => {
+    try {
+      requirePlanConfirmer('plan_confirm');
+      return asText(requirePlanService().confirm({
+        planId: plan_id,
+        confirmedBy: auth?.principal_id ?? auth?.participant ?? null
+      }));
+    } catch (error) {
+      return serviceError(error);
+    }
+  });
+
+  register('plan_status', {
+    description: 'Read one plan draft: state, validation result, confirmation and landed tasks.',
+    inputSchema: {
+      plan_id: z.string().describe('Plan id returned by plan_submit')
+    }
+  }, async ({ plan_id }) => {
+    try {
+      requirePlanner('plan_status');
+      return asText(requirePlanService().get({ planId: plan_id }));
+    } catch (error) {
+      return serviceError(error);
+    }
+  });
+
+  register('plan_list', {
+    description: 'List recent plan drafts, newest first. Filter by state or chat.',
+    inputSchema: {
+      state: z.string().optional().describe('draft, validated, rejected, confirmed or landed'),
+      chat_id: z.string().optional().describe('Optional chat filter'),
+      limit: z.number().int().min(1).max(500).optional()
+    }
+  }, async ({ state, chat_id, limit }) => {
+    try {
+      requirePlanner('plan_list');
+      return asText(requirePlanService().list({ state, chatId: chat_id, limit }));
+    } catch (error) {
+      return serviceError(error);
+    }
   });
 
   register('send_message', {

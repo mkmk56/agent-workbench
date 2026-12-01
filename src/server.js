@@ -8,6 +8,7 @@ import { config } from './config.js';
 import { identifyToken, extractBearer } from './auth.js';
 import { Store } from './store.js';
 import { Scheduler } from './scheduler.js';
+import { PlanService } from './plans.js';
 import { MessageService } from './messages.js';
 import { PtyFallbackService } from './pty-fallback.js';
 import { ChatService } from './chats.js';
@@ -33,6 +34,9 @@ registerAuditSecrets(logSecrets);
 
 const store = new Store(config.dbPath, config.dataDir);
 const scheduler = new Scheduler(store, config);
+// Phase 3.4: plan drafts are validated by the same scheduler rules that will
+// create the tasks, so the confirmation cannot drift from the landing.
+const plans = new PlanService({ store, config, scheduler });
 const files = new FileService({ store, config });
 const agents = new AgentService({ store, config });
 // Phase 3: WakeService records every @/reply/owner event and wakes the two
@@ -173,7 +177,7 @@ function createMcpServer(auth) {
     { capabilities: { logging: {} } }
   );
   registerTools(server, {
-    scheduler, store, messages, approvals, chats, files, config, agents, wake, community
+    scheduler, store, messages, approvals, chats, files, config, agents, wake, community, plans
   }, auth);
   return server;
 }
@@ -475,4 +479,6 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 // Exported for the isolated verification harness (scripts/verify-upgrade.mjs).
 // Importing this module still starts the listener; callers close `server` and
 // `store` when finished.
-export { server, store, scheduler, messages, chats, approvals, files, agents, wake, community, config };
+export {
+  server, store, scheduler, plans, messages, chats, approvals, files, agents, wake, community, config
+};

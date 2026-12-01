@@ -20,6 +20,18 @@ function cleanup(dir, ...stores) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Q-B (3.4 fold-in E-5): a fixed wait is load-sensitive. Poll the state the
+// test actually asserts instead, so a parallel full-tree run cannot race the
+// CANCELLING -> BLOCKED confirmation.
+async function waitForCondition(predicate, timeoutMs = 5000, stepMs = 25) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (predicate()) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+  }
+}
+
 function schedulerConfig(dir, overrides = {}) {
   return makeConfig(dir, {
     maxParallel: 1,
@@ -357,7 +369,11 @@ test('Q-B: stop_unverified immediately marks the origin message 结论未送达'
     store.updateDelivery(origin.message_id, 'claude', { status: 'delivered', task_id: created.task_id });
 
     assert.equal(scheduler.cancel(created.task_id).status, 'CANCELLING');
-    await wait(800); // attempt 1, 500ms backoff, attempt 2, freeze
+    // attempt 1, 500ms backoff, attempt 2, freeze — poll instead of a fixed wait.
+    assert.ok(
+      await waitForCondition(() => store.getTask(created.task_id).state === 'BLOCKED'),
+      'cancel confirmation settles to BLOCKED under parallel load'
+    );
 
     const task = store.getTask(created.task_id);
     assert.equal(task.state, 'BLOCKED');
