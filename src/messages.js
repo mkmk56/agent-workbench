@@ -765,6 +765,16 @@ export class MessageService {
     // Action recipients are explicit. For old Muse->agent callers that only
     // set `to`, keep the legacy behaviour by expanding it to one action, but
     // never dispatch to a visible recipient that was not listed in act.
+    // Phase P.4 (ADR-0001 D6 Track 1): explicit Muse human-relay. When Muse
+    // forwards an instruction from the human operator's iPhone, the message
+    // carries `relay_for: 'human'` so it is auditable and clearly distinguished
+    // from Muse's own peer messages without granting Muse orchestrator status.
+    const relayFor = input.relay_for === 'human' && from === 'muse' ? 'human' : null;
+    if (input.relay_for && !relayFor) {
+      throw new ProtocolError('invalid_relay', 400,
+        "relay_for='human' is only permitted on messages sent by 'muse'");
+    }
+
     let actRecipients = normalizeActRecipients(input.act_recipients ?? input.act);
     if (actRecipients === null) {
       // A private message never dispatches, even from Muse, unless the caller
@@ -780,9 +790,9 @@ export class MessageService {
       throw new ProtocolError('invalid_visibility', 400,
         'a private message cannot start sub-tasks');
     }
-    if (actRecipients.length > 0 && !canDispatch(auth)) {
+    if (actRecipients.length > 0 && !canDispatch(auth) && !relayFor) {
       throw new Error(this.config.peerMode === true
-        ? 'starting peer member tasks requires an operator token'
+        ? 'starting peer member tasks requires an operator token (or explicit human relay)'
         : 'dispatching sub-tasks requires an orchestrator (Muse) token');
     }
 

@@ -2645,6 +2645,15 @@ _queuePolicy() {
     } catch (error) {
       this.store.appendLog(task.id, 'system', `wake accounting failed: ${error.message}`);
     }
+    try {
+      this.conversation?.onTaskSettled(task.id, {
+        state,
+        summary: task.summary,
+        text: entry.result?.text ?? ''
+      });
+    } catch (error) {
+      this.store.appendLog(task.id, 'system', `conversation round advance failed: ${error.message}`);
+    }
     cleanupTaskMcpConfig(this.config, task.id);
   }
 

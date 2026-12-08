@@ -110,7 +110,7 @@ function summarizeResult(result, redactText = identity) {
 
 export function registerTools(server, {
   scheduler, store, messages, approvals, chats, files, config, agents = null, wake = null,
-  community = null, plans = null
+  community = null, plans = null, conversation = null
 }, auth = { master: true, participant: 'user', token_kind: 'master' }) {
   const master = isMaster(auth);
   const readAll = isReadAll(auth);
@@ -175,10 +175,14 @@ export function registerTools(server, {
   // Phase 3.4: a planning member may submit/update/validate a PlanDraft. Muse
   // is the normal planner; the human/master may also plan. Executor tokens are
   // scoped to their own tasks and cannot author a plan.
+  // Phase P.3 (ADR-0001 D3): in peerMode, ANY authenticated peer member
+  // (human/master/muse/claude/dsh/agy/paired) may submit/validate a PlanDraft;
+  // only plan_confirm stays strictly restricted to human/master operators.
   const requirePlanner = (action) => {
     if (isReadAll(auth)) return;
+    if (config?.peerMode === true && auth?.role === 'agent') return;
     throw new ProtocolError('forbidden', 403,
-      `${action} requires a human, Muse or master token`);
+      `${action} requires an authenticated peer member or operator token`);
   };
 
   // Confirmation is deliberately narrower than planning: only the user (or the
@@ -919,6 +923,8 @@ export function registerTools(server, {
       visibility: z.enum(['public', 'private']).optional()
         .describe('public (default) is the group conversation; private is a side channel that never enters '
           + 'the group context and cannot mention or dispatch'),
+      relay_for: z.literal('human').optional()
+        .describe('Phase P.4: explicit Muse human-relay tag for instructions forwarded from the operator mobile device'),
       author: z.object({
         id: z.string().optional(), human: z.boolean().optional(), kind: z.string().optional()
       }).passthrough().optional().describe('Echo of the server-derived author; a mismatch is rejected')
@@ -926,6 +932,76 @@ export function registerTools(server, {
   }, async (args) => {
     try {
       return asText(chats.send({ ...args, request_id: auth?.request_id, auth }));
+    } catch (error) {
+      return serviceError(error);
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Phase P.2 (ADR-0001 D2): Three-mode peer conversation controls
+  // -------------------------------------------------------------------------
+  register('conversation_start', {
+    description: 'Start a peer group conversation round in parallel, discussion, or exchange mode '
+      + '(with hard turn/time ceilings and human interrupt support).',
+    inputSchema: {
+      chat_id: z.string().min(1).describe('Chat id'),
+      mode: z.enum(['parallel', 'discussion', 'exchange']).optional()
+        .describe('Conversation mode (default: parallel)'),
+      prompt: z.string().min(1).describe('Topic or instruction for the peer conversation round'),
+      participants: z.array(z.enum(LOCAL_EXECUTOR_PARTICIPANTS)).optional()
+        .describe('Optional subset of local peer members; defaults to active members in the chat'),
+      max_rounds: z.number().int().min(0).max(8).optional()
+        .describe('Exchange mode round cap (total turns capped at min(members*(max_rounds+1), 24))'),
+      timeout_ms: z.number().int().min(5000).max(3600000).optional()
+        .describe('Hard wall-clock timeout for the round (default: 600000 ms)')
+    }
+  }, async ({ chat_id, mode, prompt, participants, max_rounds, timeout_ms }) => {
+    try {
+      if (!conversation) throw new Error('conversation supervisor is not configured on this server');
+      requireChatAccess(chat_id, 'conversation_start');
+      return asText(conversation.startRound({
+        chatId: chat_id,
+        mode: mode || 'parallel',
+        prompt,
+        participants: participants ?? null,
+        initiatedBy: auth?.participant || 'user',
+        maxRounds: max_rounds ?? 2,
+        timeoutMs: timeout_ms
+      }));
+    } catch (error) {
+      return serviceError(error);
+    }
+  });
+
+  register('conversation_interrupt', {
+    description: 'Immediately interrupt an active peer conversation round and cancel its in-flight turns.',
+    inputSchema: {
+      chat_id: z.string().min(1).describe('Chat id'),
+      reason: z.string().max(200).optional().describe('Optional interruption reason')
+    }
+  }, async ({ chat_id, reason }) => {
+    try {
+      if (!conversation) throw new Error('conversation supervisor is not configured on this server');
+      requireChatAccess(chat_id, 'conversation_interrupt');
+      return asText(conversation.interrupt(chat_id, {
+        reason: reason || 'human_interrupt',
+        by: auth?.participant || 'user'
+      }));
+    } catch (error) {
+      return serviceError(error);
+    }
+  });
+
+  register('conversation_status', {
+    description: 'Inspect the active or most recent peer conversation round for a chat.',
+    inputSchema: {
+      chat_id: z.string().min(1).describe('Chat id')
+    }
+  }, async ({ chat_id }) => {
+    try {
+      if (!conversation) throw new Error('conversation supervisor is not configured on this server');
+      requireChatAccess(chat_id, 'conversation_status');
+      return asText({ chat_id, round: conversation.status(chat_id) });
     } catch (error) {
       return serviceError(error);
     }

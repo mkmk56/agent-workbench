@@ -9,6 +9,8 @@ import { identifyToken, extractBearer } from './auth.js';
 import { Store } from './store.js';
 import { Scheduler } from './scheduler.js';
 import { PlanService } from './plans.js';
+import { ConversationSupervisor } from './conversation.js';
+import { handleMobileRoute } from './mobile.js';
 import { MessageService } from './messages.js';
 import { PtyFallbackService } from './pty-fallback.js';
 import { ChatService } from './chats.js';
@@ -60,9 +62,11 @@ const chats = new ChatService({ store, messages, config });
 // survives across requests (createMcpServer runs per request).
 const community = new CommunityService({ store, config, agents, messages });
 const approvals = new ApprovalService({ store, config, messages, scheduler });
+const conversation = new ConversationSupervisor({ store, scheduler, config, messages });
 scheduler.messages = messages;
 scheduler.approvals = approvals;
 scheduler.wake = wake;
+scheduler.conversation = conversation;
 // P1-1 reconciliation also repairs the Phase 2 tables (agents/chat_members/
 // inbox_cursors) before any pending delivery is replayed.
 scheduler.agents = agents;
@@ -177,7 +181,7 @@ function createMcpServer(auth) {
     { capabilities: { logging: {} } }
   );
   registerTools(server, {
-    scheduler, store, messages, approvals, chats, files, config, agents, wake, community, plans
+    scheduler, store, messages, approvals, chats, files, config, agents, wake, community, plans, conversation
   }, auth);
   return server;
 }
@@ -274,9 +278,26 @@ const server = http.createServer(async (req, res) => {
       service: 'agent-workbench',
       version: '0.1.0',
       uptime_s: Math.floor((Date.now() - startedAt) / 1000),
+      peer_mode: config.peerMode === true,
       wake: wake.status()
     });
     return;
+  }
+
+  // Phase P.4 (ADR-0001 D6 Track 2): lightweight mobile/iPhone H5 entry and
+  // operator-only REST endpoints reusing the same HTTPS tunnel & Bearer auth.
+  if (url.pathname === '/mobile' || url.pathname.startsWith('/mobile/api/')) {
+    if (isRateLimited(req)) {
+      sendJson(res, 429, { error: 'rate limited' });
+      return;
+    }
+    const credential = extractBearer(req);
+    const auth = enrichAuth(
+      identifyToken(credential, config) || agents.identifyAccessToken(credential), req);
+    const handled = await handleMobileRoute({
+      req, res, url, auth, readBody, sendJson, chats, messages, conversation, plans
+    });
+    if (handled) return;
   }
 
   // Phase 3 event stream and pull fallback. Both authenticate exactly like
@@ -459,6 +480,7 @@ function shutdown(signal) {
   if (closing) return;
   closing = true;
   console.log(`received ${signal}; shutting down`);
+  try { conversation.shutdown(); } catch { /* ignore */ }
   try { wake.stop(); } catch { /* ignore */ }
   try { ptyFallback.shutdown(); } catch { /* ignore */ }
   scheduler.shutdown();
@@ -480,5 +502,5 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 // Importing this module still starts the listener; callers close `server` and
 // `store` when finished.
 export {
-  server, store, scheduler, plans, messages, chats, approvals, files, agents, wake, community, config
+  server, store, scheduler, plans, messages, chats, approvals, files, agents, wake, community, conversation, config
 };

@@ -643,7 +643,7 @@ export function Composer({
           <Paperclip size={16} aria-hidden="true" />
         </button>
         <label className="sr-only" htmlFor="chat-composer-input">
-          发消息给 Muse
+          在群聊中发送消息
         </label>
         <textarea
           id="chat-composer-input"
@@ -651,7 +651,7 @@ export function Composer({
           className="chat-composer__input"
           value={text}
           rows={1}
-          placeholder="发消息给 Muse，描述你想让 Agent 做的事…（@ 可指定成员，Tab 排队）"
+          placeholder="在群聊中平等发言，或 @claude / @dsh / @agy / @muse…（Tab 排队）"
           onChange={(event) =>
             onChange(event.target.value, event.target.selectionStart ?? event.target.value.length)
           }
