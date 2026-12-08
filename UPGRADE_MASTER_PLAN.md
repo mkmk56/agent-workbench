@@ -1,10 +1,10 @@
 # Agent Workbench 升级总控计划（UPGRADE_MASTER_PLAN）
 
-> 版本：v0.1（骨架 + 阶段 2 审计结论）
-> 日期：2026-11-27
-> 负责人：Muse（总控）· 第二阶段审计：dsh · 第一阶段研究：Claude
-> 状态：**阶段 1 进行中（Claude）· 阶段 2 完成（dsh）· 阶段 3 未开始**
-> 基线：`gui/group-chat-upgrade` @ `76e1194`（审计基线；产品代码此后未变）。文档提交时 HEAD `007625f`，仅新增 Claude 的研究文档与本审计文档。
+> 版本：v2.0（平权对话架构修订，依据 [`docs/decisions/ADR-0001-peer-conversation-architecture.md`](docs/decisions/ADR-0001-peer-conversation-architecture.md)）
+> 日期：2026-11-27（初版）· 2026-12-08（v2 重大修订）
+> 治理模式：**平权协作（老大拍板验收；Claude / dsh / Antigravity / Muse 均为平等协作成员，取消“Muse 总控派单”）**
+> 状态：**阶段 1–4 完成 · 阶段 5 实施中（Phase 1–3.5 已完成 @ `0916f42`，下一最高优阶段：Phase P 平权对话与移动双轨）**
+> 基线：`gui/group-chat-upgrade` @ `0916f42`（schema v22）
 
 ---
 
@@ -142,7 +142,7 @@
 | `docs/research/` | CrewVela 研究（Claude） | ✅ 已完成（报告已落地） |
 | `docs/architecture/` | 系统架构与模块图 | ✅ 已建 |
 | `docs/upgrade/` | 审计报告与升级方案 | ✅ 审计已建 |
-| `docs/decisions/` | ADR | ⬜ 模板已建 |
+| `docs/decisions/` | ADR | ✅ 已建（含 `ADR-0001` 平权架构决策） |
 | `docs/testing/` | 测试证据与验收 | ✅ 审计证据已建 |
 | `docs/progress/` | 进度日志 | ✅ 已建 |
 | `docs/design/` | 既有 GUI 设计/证据 | 已有，勿动 |
@@ -169,13 +169,13 @@
 | 2026-11-27 | 完成 Claude 第一阶段研究的交叉评审（16 项逐项 verdict，总 PASS），写入 `docs/upgrade/` 并补索引；v2 用 GitHub API 补验 git tree 聚合计数，新增 1 处模块名前缀勘误 | dsh |
 | 2026-11-27 | Phase 1.4（Run 一等公民，schema v10）+ 1.6（每 task git worktree）+ Q-B/Q-C 落地；本地验证 182/183（唯一失败为既有 P0-1 环境项），待 dsh 交叉评审。证据：`docs/testing/PHASE1_RUN_WORKTREE_2026-11-27.md` | claude |
 | 2026-11-27 | Phase 1.5（dsh 结构化结束标记，Q1=B）落地：dsh 提示词附结果契约、只认 `<<<WORKBENCH_RESULT>>>` 块、无块判 `FAILED/no_result` 且不自动回复；本地 typecheck 62/0，全量 198/197/1 连跑 8 次（唯一失败恒为既有 P0-1），待 Claude 交叉评审。证据：`docs/testing/PHASE1_15_DSH_RESULT_2026-11-27.md` | dsh |
+| 2026-12-08 | **v2 重大架构修订（ADR-0001）**：按老大第一目标彻底取消“Muse 总控派单”范式，确立平权多 Agent 对话架构（D1–D6）：在 Phase 3.5 后插入最高优先级 **Phase P（P.1–P.5：统一 Member 模型 + CrewVela 三模式平等对话 + 双通道干活与 agy 接入 + iPhone 双轨控制 + 动态成员 HUD）**；废止 Q3-B/4.4（为 Muse 建本地 runtime），修订 Q8-v2（Operator + Member 两层权限），将 Q17-v2（共识触发式全自动托管）调整至 Phase 4–5 之后。同步更新 `UPGRADE_PLAN_2026-11-27.md`（定稿 v2）与 `antigravity-executor-plan.md`。 | antigravity |
 
 ---
 
-## 定稿索引（2026-11-27）
+## 定稿索引（v2 · 2026-12-08 更新）
 
-- 定稿：`docs/upgrade/UPGRADE_PLAN_2026-11-27.md`（对比 + 升级计划 + 决策清单，定稿 v1）
-- 18 条决策（Q1–Q18）已由老大 2026-11-27 确认：Q1=B、Q2=C、Q3=B、Q4=C、Q5=C+90天保留、Q6=B、Q7=A、Q8=C、Q9=A、Q10=A、Q11=B、Q12=B、Q13=B+C、Q14=B、Q15=B、Q16=B、Q17=B、Q18=B
-- Phase 1 P0（1.1 R1 / 1.2 R2 / 1.3 R3-R4）已派 Claude 执行，dsh 随后交叉评审。
-- Phase 1.5（dsh 结构化结果，Q1=B）已由 dsh 完成并本地验证，待 Claude 交叉评审；
-  证据 `docs/testing/PHASE1_15_DSH_RESULT_2026-11-27.md`。
+- **架构决策（ADR）**：[`docs/decisions/ADR-0001-peer-conversation-architecture.md`](docs/decisions/ADR-0001-peer-conversation-architecture.md)（平权多 Agent 对话架构，D1–D6 已由老大确认）
+- **升级计划定稿 v2**：[`docs/upgrade/UPGRADE_PLAN_2026-11-27.md`](docs/upgrade/UPGRADE_PLAN_2026-11-27.md)（Phase 1–3.5 已完成；下一阶段 **Phase P.1–P.5** → Phase 4–5 → **Q17-v2 全自动托管** → Phase 6–7）
+- **决策状态**：v1 原 18 条（Q1–Q18）中，**Q3 / Q8 / Q17 已由 ADR-0001 修订**（Q3-v2 统一 Member 抽象、Q8-v2 两层权限、Q17-v2 共识触发托管排在 Phase 4–5 后），其余 15 条继续有效。
+- **当前已完成里程碑**：Phase 1–3.5 全部落地并经异人交叉评审 PASS（`0916f42`，schema v22：Run 一等公民、Worktree、DAG、PlanDraft 确认卡、per-Run MCP 桥）。
