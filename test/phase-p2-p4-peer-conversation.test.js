@@ -8,7 +8,9 @@ import { Scheduler } from '../src/scheduler.js';
 import {
   ConversationSupervisor, computeExchangeCap, extractPeerMentions
 } from '../src/conversation.js';
-import { MOBILE_HTML, handleMobileRoute, isMobileOperator } from '../src/mobile.js';
+import {
+  MOBILE_HTML, handleMobileRoute, identifyCfAccessOperator, isMobileOperator
+} from '../src/mobile.js';
 
 function makeTempDir() {
   return mkdtempSync(join(tmpdir(), 'workbench-p2-p4-'));
@@ -242,4 +244,17 @@ test('P.4 mobile route serves H5 HTML and enforces Operator-only auth on /mobile
   });
   assert.equal(responses[2].status, 200);
   assert.equal(JSON.parse(responses[2].body).chats[0].name, 'Peer Room');
+
+  // Cloudflare Access email allow-list (fail-closed by default, passes over loopback with JWT + email)
+  assert.equal(identifyCfAccessOperator({
+    socket: { remoteAddress: '127.0.0.1' },
+    headers: { 'cf-access-jwt-assertion': 'jwt', 'cf-access-authenticated-user-email': 'boss@example.com' }
+  }, { cfAccessAllowedEmails: [] }), null);
+  const cfAuth = identifyCfAccessOperator({
+    socket: { remoteAddress: '127.0.0.1' },
+    headers: { 'cf-access-jwt-assertion': 'jwt', 'cf-access-authenticated-user-email': 'Boss@Example.com' }
+  }, { cfAccessAllowedEmails: ['boss@example.com'] });
+  assert.ok(cfAuth);
+  assert.equal(cfAuth.token_kind, 'cf-access');
+  assert.equal(isMobileOperator(cfAuth), true);
 });

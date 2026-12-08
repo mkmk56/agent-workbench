@@ -214,6 +214,14 @@ export const config = {
   // can directly address/trigger any peer member and Muse is an equal member
   // without exclusive orchestrator dispatch privilege. Set WORKBENCH_PEER_MODE=0
   // only for deliberate rollback.
+  // Phase P.4: optional Cloudflare Access email allow-list for zero-token
+  // `/mobile` access. Empty by default (fail-closed): only requests arriving
+  // over loopback from cloudflared with both `Cf-Access-Jwt-Assertion` and a
+  // matching `Cf-Access-Authenticated-User-Email` are accepted.
+  cfAccessAllowedEmails: String(process.env.WORKBENCH_CF_ACCESS_ALLOWED_EMAILS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
   peerMode: boolEnv('WORKBENCH_PEER_MODE', true),
   maxParallel: intEnv('MAX_PARALLEL_TASKS', 4),
   dshParallel: intEnv('WORKBENCH_DSH_MAX_PARALLEL_TASKS', 2),
@@ -227,6 +235,10 @@ export const config = {
   taskTimeoutMs: intEnv('TASK_TIMEOUT_MS', 30 * 60 * 1000),
   staleAfterMs: intEnv('STALE_AFTER_MS', 10 * 60 * 1000),
   heartbeatMs: intEnv('HEARTBEAT_MS', 15 * 1000),
+  // Phase 4.1 (Q5-C): how long per-task log archives are kept before the
+  // startup sweep removes them. Only the archive is pruned; SQLite is never
+  // VACUUMed while the engine is live (that stays an offline maintenance step).
+  logRetentionDays: intEnv('WORKBENCH_LOG_RETENTION_DAYS', 90),
   // Phase 1.4: a Run claims a lease on launch and refreshes it on every
   // heartbeat. Recovery treats a non-terminal Run owned by another engine
   // instance as INTERRUPTED; it is never re-executed. `lease_expires_at` is

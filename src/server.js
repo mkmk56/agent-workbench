@@ -35,6 +35,17 @@ installConsoleRedaction(logSecrets);
 registerAuditSecrets(logSecrets);
 
 const store = new Store(config.dbPath, config.dataDir);
+// Phase 4.1 (Q5-C): once per boot, expire log archives older than the retention
+// window. The sweep never VACUUMS a live database; reclaiming file space is an
+// offline operator step documented in docs/testing/PHASE4_1_LOG_ARCHIVE_2026-12-09.md.
+try {
+  const retention = store.pruneExpiredLogs({ retentionDays: config.logRetentionDays });
+  if (retention.deleted_log_rows || retention.deleted_summaries || retention.deleted_archive_files) {
+    console.log(`log retention: ${JSON.stringify(retention)}`);
+  }
+} catch (error) {
+  console.log(`log retention sweep failed: ${error.message}`);
+}
 const scheduler = new Scheduler(store, config);
 // Phase 3.4: plan drafts are validated by the same scheduler rules that will
 // create the tasks, so the confirmation cannot drift from the landing.
@@ -295,7 +306,7 @@ const server = http.createServer(async (req, res) => {
     const auth = enrichAuth(
       identifyToken(credential, config) || agents.identifyAccessToken(credential), req);
     const handled = await handleMobileRoute({
-      req, res, url, auth, readBody, sendJson, chats, messages, conversation, plans
+      req, res, url, auth, config, readBody, sendJson, chats, messages, conversation, plans
     });
     if (handled) return;
   }

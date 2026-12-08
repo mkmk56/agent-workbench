@@ -82,10 +82,9 @@ let mode = 'parallel';
 
 const $ = (id) => document.getElementById(id);
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    ...opts,
-    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token, ...(opts.headers || {}) }
-  });
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  const res = await fetch(path, { ...opts, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
   return data;
@@ -177,7 +176,8 @@ $('sendBtn').onclick = async () => {
     await loadState();
   } finally { $('sendBtn').disabled = false; }
 };
-if (token) { loadChats().then(() => showApp(true)).catch(() => showApp(false)); }
+// Try Cloudflare Access session (or saved Bearer token) automatically on load.
+loadChats().then(() => showApp(true)).catch(() => showApp(false));
 </script>
 </body>
 </html>`;
@@ -186,8 +186,40 @@ export function isMobileOperator(auth) {
   return Boolean(auth) && (isMaster(auth) || auth.role === 'human');
 }
 
+function isLoopbackAddress(addr) {
+  const ip = String(addr || '').trim();
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+// Phase P.4: accept Cloudflare Access authenticated operator requests on
+// `/mobile/api/*` ONLY when `WORKBENCH_CF_ACCESS_ALLOWED_EMAILS` is explicitly
+// configured, the connection arrives over loopback (from cloudflared), and
+// both `Cf-Access-Jwt-Assertion` and an allow-listed email header are present.
+export function identifyCfAccessOperator(req, config = {}) {
+  const allowed = Array.isArray(config?.cfAccessAllowedEmails) ? config.cfAccessAllowedEmails : [];
+  if (allowed.length === 0) return null;
+  if (!isLoopbackAddress(req?.socket?.remoteAddress)) return null;
+  const headers = req?.headers || {};
+  const jwt = String(headers['cf-access-jwt-assertion'] || '').trim();
+  const email = String(headers['cf-access-authenticated-user-email'] || '').trim().toLowerCase();
+  if (!jwt || !email || !allowed.includes(email)) return null;
+  return {
+    role: 'human',
+    member_tier: 'operator',
+    master: false,
+    participant: 'user',
+    principal_id: 'user',
+    token_kind: 'cf-access',
+    cf_email: email,
+    can_post_as: ['user'],
+    can_dispatch: true,
+    can_operate: true,
+    deprecated: false
+  };
+}
+
 export async function handleMobileRoute({
-  req, res, url, auth, readBody, sendJson, chats, messages, conversation, plans
+  req, res, url, auth, config = {}, readBody, sendJson, chats, messages, conversation, plans
 }) {
   if (url.pathname === '/mobile' && req.method === 'GET') {
     res.writeHead(200, {
@@ -200,12 +232,14 @@ export async function handleMobileRoute({
 
   if (!url.pathname.startsWith('/mobile/api/')) return false;
 
-  if (!isMobileOperator(auth)) {
-    sendJson(res, auth ? 403 : 401, {
-      error: auth ? 'mobile API requires a human or master operator token' : 'unauthorized'
+  const effectiveAuth = auth || identifyCfAccessOperator(req, config);
+  if (!isMobileOperator(effectiveAuth)) {
+    sendJson(res, effectiveAuth ? 403 : 401, {
+      error: effectiveAuth ? 'mobile API requires a human or master operator token' : 'unauthorized'
     });
     return true;
   }
+  auth = effectiveAuth;
 
   try {
     if (url.pathname === '/mobile/api/chats' && req.method === 'GET') {
