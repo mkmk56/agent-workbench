@@ -50,6 +50,7 @@ export const BUILTIN_AGENT_IDS: readonly string[] = Object.freeze([
   'agent_muse',
   'agent_claude',
   'agent_dsh',
+  'agent_agy',
 ]);
 
 /** Statuses that mean "this token is already gone" — nothing left to revoke. */
@@ -57,7 +58,10 @@ const REVOKED_STATUSES = new Set(['revoked', 'disabled', 'inactive', 'deactivate
 
 const PLATFORM_LABELS: Record<string, string> = {
   claude: 'Claude Code',
+  'claude-code': 'Claude Code',
   dsh: 'dsh',
+  agy: 'Antigravity',
+  antigravity: 'Antigravity',
   muse: 'Muse',
 };
 

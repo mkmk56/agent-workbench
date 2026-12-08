@@ -7,6 +7,7 @@ import {
   authKindFor, canDispatch, principalIdFor, resolveSender
 } from './auth.js';
 import {
+  BUILTIN_PARTICIPANTS, LOCAL_EXECUTOR_PARTICIPANTS,
   ProtocolError, agentIdForParticipant, describeAuthor, isAgentParticipant, isKnownParticipant,
   isThirdPartyAgentId
 } from './agents.js';
@@ -27,7 +28,7 @@ function sameDirectory(a, b) {
 
 export { estimateTokens, truncateSummary };
 
-const AGENTS = new Set(['claude', 'dsh']);
+const AGENTS = new Set(LOCAL_EXECUTOR_PARTICIPANTS);
 const ACTIVE_TASK_STATES = new Set(['PENDING', 'STARTING', 'WORKING', 'WAITING', 'BLOCKED']);
 export const RECALLED_PLACEHOLDER = '（此消息已撤回）';
 
@@ -93,7 +94,9 @@ function normalizeActRecipients(act) {
   const out = [];
   for (const entry of act) {
     const value = String(entry ?? '').trim().toLowerCase();
-    if (!AGENTS.has(value)) throw new Error(`act_recipients may only contain claude or dsh, got: ${entry}`);
+    if (!AGENTS.has(value)) {
+      throw new Error(`act_recipients may only contain ${LOCAL_EXECUTOR_PARTICIPANTS.join(', ')}, got: ${entry}`);
+    }
     if (!out.includes(value)) out.push(value);
   }
   return out;
@@ -766,7 +769,10 @@ export class MessageService {
     if (actRecipients === null) {
       // A private message never dispatches, even from Muse, unless the caller
       // explicitly asks for it (which is rejected below).
-      actRecipients = (visibility === 'public' && chatId && AGENTS.has(to) && from === 'muse')
+      // Phase P.1 (ADR-0001): in peerMode, Muse does not implicitly auto-dispatch
+      // sub-tasks just by setting `to` — all members are peers.
+      actRecipients = (visibility === 'public' && chatId && AGENTS.has(to)
+        && from === 'muse' && this.config.peerMode !== true)
         ? [to]
         : [];
     }
@@ -774,11 +780,10 @@ export class MessageService {
       throw new ProtocolError('invalid_visibility', 400,
         'a private message cannot start sub-tasks');
     }
-    // Only the Muse principal may fan a message out into sub-tasks. The legacy
-    // master, the human token and executors can never dispatch, even when the
-    // request body carries act_recipients.
     if (actRecipients.length > 0 && !canDispatch(auth)) {
-      throw new Error('dispatching sub-tasks requires an orchestrator (Muse) token');
+      throw new Error(this.config.peerMode === true
+        ? 'starting peer member tasks requires an operator token'
+        : 'dispatching sub-tasks requires an orchestrator (Muse) token');
     }
 
     // Idempotency is resolved before the epoch bump: retrying the same
@@ -873,7 +878,7 @@ export class MessageService {
           .map((participant) => participant.participant_id)
           .filter((id) => isAgentParticipant(id));
         const count = this.store.countChatAgentMessages(
-          chatId, epoch, agentIds.length > 0 ? agentIds : ['claude', 'dsh']);
+          chatId, epoch, agentIds.length > 0 ? agentIds : [...LOCAL_EXECUTOR_PARTICIPANTS]);
         if (count >= budget) {
           // Q13 B: a task's conclusion card may bypass the epoch budget. The
           // bypass is one per task (enforced by counting the task's existing
@@ -922,7 +927,7 @@ export class MessageService {
       });
       // Built-in handles keep the pre-Phase-2 behaviour for owner/Muse and
       // built-in senders; a paired agent must already be a member.
-      const isBuiltinHandle = (id) => ['user', 'muse', 'claude', 'dsh'].includes(id);
+      const isBuiltinHandle = (id) => id === 'user' || BUILTIN_PARTICIPANTS.includes(id);
       const mayJoinImplicitly = (id) => isBuiltinHandle(id) && allowBuiltinAutoJoin;
       for (const mentioned of mentions) {
         if (!mayJoinImplicitly(mentioned) && !this.store.isChatParticipant(chatId, mentioned)) {

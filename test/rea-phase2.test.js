@@ -87,7 +87,7 @@ test('Phase 2 migration adds the tables, backfills built-ins/members/cursors and
     assert.ok(first.schema_version >= 11, 'the schema ledger is append-only; later phases add versions');
     assert.ok(existsSync(first.backup_path), 'a consistent pre-migration snapshot exists');
     assert.deepEqual(first.tables, ['agents', 'chat_members', 'inbox_cursors', 'pairing_code_uses', 'pairing_codes']);
-    assert.equal(first.counts.agents, 3, 'muse/claude/dsh built-ins are seeded');
+    assert.equal(first.counts.agents, 4, 'muse/claude/dsh/agy built-ins are seeded');
     assert.ok(first.counts.chat_members >= 3, 'user + muse + claude membership rows');
     assert.ok(first.counts.inbox_cursors >= 3);
 
@@ -541,9 +541,9 @@ test('profiles are limited to 300 characters and readable through the tool', asy
 
 test('membership caps, owner-only administration and third-party sending', async () => {
   const dir = tempDir();
-  // Three built-ins already count against the owner quota; leave room for one
-// paired agent (the member cap is the constraint under test here).
-  const services = makeServices(dir, { config: { chatMaxMembers: 3, ownerMaxAgents: 4 } });
+  // Four built-ins already count against the owner quota; leave room for one
+  // paired agent (the member cap is the constraint under test here).
+  const services = makeServices(dir, { config: { chatMaxMembers: 3, ownerMaxAgents: 5 } });
   const { store, agents, chats } = services;
   try {
     agents.ensureBuiltins();
@@ -707,7 +707,7 @@ test('P1-1 reconciliation repairs missing membership and inbox rows', () => {
     assert.equal(store.listChatMembers(chatId).length, 0);
 
     const summary = agents.reconcile();
-    assert.equal(summary.builtins_inserted, 3);
+    assert.equal(summary.builtins_inserted, 4);
     assert.ok(summary.memberships_inserted >= 3);
     assert.ok(summary.cursors_inserted >= 3);
     assert.equal(store.getChatMember(chatId, 'user').role, 'owner');

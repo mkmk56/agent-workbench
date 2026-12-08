@@ -53,6 +53,7 @@ const UPLOADER_LABELS: Record<string, string> = {
   muse: 'Muse',
   claude: 'Claude',
   dsh: 'dsh',
+  agy: 'Antigravity',
 };
 
 /**

@@ -174,7 +174,7 @@ test('built-in identities and the human owner are read-only, so revoke is never 
     member({ agent_id: 'agent_reviewer', participant_id: 'agent_reviewer', platform: 'custom' }),
   );
 
-  assert.deepEqual([...BUILTIN_AGENT_IDS], ['agent_muse', 'agent_claude', 'agent_dsh']);
+  assert.deepEqual([...BUILTIN_AGENT_IDS], ['agent_muse', 'agent_claude', 'agent_dsh', 'agent_agy']);
   assert.equal(isExternalAgent(museById!), true);
   assert.equal(isExternalAgent(museByPlatform!), true);
   assert.equal(isOwnerAgent(owner!), true);

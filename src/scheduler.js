@@ -13,14 +13,17 @@ import {
 import { findWriteOverlap, normalizeWritePaths } from './write-range.js';
 import { claudeExecutor } from './executors/claude.js';
 import { dshExecutor } from './executors/dsh.js';
+import { agyExecutor } from './executors/agy.js';
 import { terminateTree } from './executors/process.js';
 import { issueAgentToken } from './auth.js';
+import { BUILTIN_PARTICIPANTS } from './agents.js';
+import { resolveAgyCommand } from './config.js';
 import { cleanupTaskMcpConfig } from './mcp-config.js';
 import { RunBridgeManager } from './run-bridge.js';
 
 const TERMINAL = new Set([ORCH_STATE.COMPLETED, ORCH_STATE.FAILED, ORCH_STATE.CANCELLED]);
 
-const EXECUTORS = { claude: claudeExecutor, dsh: dshExecutor };
+const EXECUTORS = { claude: claudeExecutor, dsh: dshExecutor, agy: agyExecutor };
 
 function summaryText(value, max = 300) {
   const text = String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -1449,8 +1452,12 @@ export class Scheduler {
 
   _limits() {
     let dsh = 0;
-    for (const entry of this.running.values()) if (entry.agent === 'dsh') dsh += 1;
-    return { total: this.running.size, dsh };
+    let agy = 0;
+    for (const entry of this.running.values()) {
+      if (entry.agent === 'dsh') dsh += 1;
+      else if (entry.agent === 'agy') agy += 1;
+    }
+    return { total: this.running.size, dsh, agy };
   }
 
   // 1.5b/R10 session lease: another task's Run in the same session is already
@@ -1530,6 +1537,8 @@ _queuePolicy() {
         pendingReason = 'max_parallel';
       } else if (task.agent === 'dsh' && limits.dsh >= Number(this.config.dshParallel)) {
         pendingReason = 'dsh_parallel';
+      } else if (task.agent === 'agy' && limits.agy >= Number(this.config.agyParallel ?? 1)) {
+        pendingReason = 'agy_parallel';
       } else if (this._sessionLeaseBusy(task)) {
         pendingReason = 'session_lease';
       } else if (this._exclusiveWriteOwner(task.id)) {
@@ -1705,6 +1714,10 @@ _queuePolicy() {
           continue;
         }
         if (task.agent === 'dsh' && limits.dsh >= this.config.dshParallel) {
+          index += 1;
+          continue;
+        }
+        if (task.agent === 'agy' && limits.agy >= Number(this.config.agyParallel ?? 1)) {
           index += 1;
           continue;
         }
@@ -3666,6 +3679,8 @@ _queuePolicy() {
 
     const claudeVersion = this._version(this.config.claudeBin);
     const dshVersion = this._version(this.config.dshBin);
+    const agyResolved = resolveAgyCommand();
+    const agyVersion = agyResolved.found ? this._version(agyResolved.command) : this._version(this.config.agyBin || 'agy');
     const claudeEnv = this.config.claudeEnv || {};
     const claudeGateway = claudeEnv.ANTHROPIC_BASE_URL
       ? { base_url: claudeEnv.ANTHROPIC_BASE_URL, model: claudeEnv.ANTHROPIC_MODEL || null }
@@ -3688,9 +3703,10 @@ _queuePolicy() {
         auto_deliver: this.config.agentAutoDeliver
       },
       chat_protocol: {
-        senders: ['user', 'muse', 'claude', 'dsh'],
+        senders: ['user', ...BUILTIN_PARTICIPANTS],
         agent_statuses: ['idle', 'pending', 'working', 'waiting', 'blocked', 'completed', 'failed', 'cancelled'],
         exchange_limit_per_subtask_thread: this.config.agentMessageLimit,
+        peer_mode: this.config.peerMode !== false,
         needs_muse: 'derived: a user message exists with no Muse message at or after it'
       },
       approval_gate: this.approvals?.info() ?? {
@@ -3723,6 +3739,17 @@ _queuePolicy() {
           resume_supported: false,
           ...this._agentModelFields('dsh'),
           notes: 'Headless one-shot only; multi-turn is server-side history stitching.'
+        },
+        {
+          name: 'agy',
+          version: agyVersion ? (agyVersion.match(/\d+\.\d+\.\d+/) || [agyVersion])[0] : null,
+          available: Boolean(agyVersion),
+          capabilities: ['print_json', 'resume', 'multi_turn', 'bypass_permissions'],
+          resume_supported: true,
+          ...this._agentModelFields('agy'),
+          notes: agyVersion
+            ? 'Antigravity CLI (google-antigravity) peer member with native --resume and worktree isolation.'
+            : 'agy CLI not found; install Antigravity CLI or set WORKBENCH_AGY_ENTRY.'
         }
       ]
     };

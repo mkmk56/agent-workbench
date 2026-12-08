@@ -15,12 +15,14 @@ const MARKS: Record<ChatAgentId, string> = {
   muse: museMark,
   claude: claudeMark,
   dsh: dshMark,
+  agy: museMark,
 };
 
 const NAMES: Record<ChatAgentId, string> = {
   muse: 'Muse',
   claude: 'Claude',
   dsh: 'dsh',
+  agy: 'Antigravity',
 };
 
 /**

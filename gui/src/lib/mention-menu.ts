@@ -17,10 +17,11 @@ export const MENTION_HANDLES: Record<ChatAgentId, string> = {
   muse: 'muse',
   claude: 'claude',
   dsh: 'dsh',
+  agy: 'agy',
 };
 
 /** Stable picker order (the same order the composer's mention list uses). */
-export const MENTION_AGENT_IDS: readonly ChatAgentId[] = ['muse', 'claude', 'dsh'];
+export const MENTION_AGENT_IDS: readonly ChatAgentId[] = ['muse', 'claude', 'dsh', 'agy'];
 
 const HANDLE_TO_AGENT = new Map<string, ChatAgentId>(
   MENTION_AGENT_IDS.map((id) => [MENTION_HANDLES[id], id]),

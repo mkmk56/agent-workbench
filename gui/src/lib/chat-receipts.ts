@@ -379,7 +379,7 @@ export interface ChatReceiptSummary {
   total: number;
 }
 
-const AGENT_ORDER = ['claude', 'dsh', 'muse'];
+const AGENT_ORDER = ['claude', 'dsh', 'agy', 'muse'];
 
 function emptyCounts(): Record<ReceiptState, number> {
   return { queued: 0, delivered: 0, read: 0, replied: 0 };
@@ -453,6 +453,7 @@ export const RECEIPT_AGENT_LABELS: Record<string, string> = {
   muse: 'Muse',
   claude: 'Claude',
   dsh: 'dsh',
+  agy: 'Antigravity',
   user: '你',
   unknown: '未知接收方',
 };

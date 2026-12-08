@@ -26,6 +26,7 @@ const AGENT_NAMES: Record<ChatAgentId, string> = {
   muse: 'Muse',
   claude: 'Claude',
   dsh: 'dsh',
+  agy: 'Antigravity',
 };
 
 /**

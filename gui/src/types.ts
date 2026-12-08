@@ -369,14 +369,14 @@ export interface TaskLogsInput {
   limit?: number;
 }
 
-export type ChatAgentId = 'muse' | 'claude' | 'dsh';
+export type ChatAgentId = 'muse' | 'claude' | 'dsh' | 'agy';
 
 /**
  * Built-in participant handles. A chat can also contain paired agents whose
  * participant id is `agent_<id>`; membership is authoritative in `chat_members`
  * (REA Phase 4 §6.1), so this union only covers the shipped identities.
  */
-export type ChatParticipantId = 'user' | 'muse' | 'claude' | 'dsh';
+export type ChatParticipantId = 'user' | 'muse' | 'claude' | 'dsh' | 'agy';
 
 export interface ChatAgentState {
   status: string;
@@ -432,7 +432,7 @@ export interface ChatSummary {
   unread?: number;
   participants?: ChatParticipant[];
   /** Engine returns plain status strings per agent (CHAT_BACKEND §3.2). */
-  agents: Record<ChatAgentId, string>;
+  agents: Partial<Record<ChatAgentId, string>>;
   /**
    * Canonical live state per agent (P1-10). Present on engines that expose
    * `agent_states`; absent on older engines, which fall back to `agents`.
@@ -595,7 +595,7 @@ export interface ChatStatusPayload {
   chat_id: string;
   needs_muse: boolean;
   /** Older engines send status words; current engines send full state objects. */
-  agents: Record<ChatAgentId, string | ChatAgentLiveState>;
+  agents: Partial<Record<ChatAgentId, string | ChatAgentLiveState>>;
   participants?: ChatParticipant[];
   /**
    * Phase 2.5: strong receipt counts per agent, e.g.

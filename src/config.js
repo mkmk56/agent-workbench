@@ -166,6 +166,7 @@ const dshModelOverride = String(process.env.WORKBENCH_DSH_MODEL ?? '').trim() ||
 const dshProviderOverride = String(process.env.WORKBENCH_DSH_PROVIDER ?? '').trim() || null;
 const dshModel = dshModelOverride || dshProfileDefaults.model || null;
 const dshProvider = dshProviderOverride || dshProfileDefaults.provider || null;
+const agyModelOverride = String(process.env.WORKBENCH_AGY_MODEL ?? '').trim() || null;
 
 export const config = {
   root,
@@ -209,8 +210,14 @@ export const config = {
   dataDir,
   dbPath: resolve(root, process.env.MCP_DB_PATH || join(process.env.MCP_DATA_DIR || 'data', 'workbench.db')),
   logDir: resolve(root, process.env.MCP_LOG_DIR || 'logs'),
+  // Phase P.1 (ADR-0001): peer multi-agent mode. Default ON so human operators
+  // can directly address/trigger any peer member and Muse is an equal member
+  // without exclusive orchestrator dispatch privilege. Set WORKBENCH_PEER_MODE=0
+  // only for deliberate rollback.
+  peerMode: boolEnv('WORKBENCH_PEER_MODE', true),
   maxParallel: intEnv('MAX_PARALLEL_TASKS', 4),
   dshParallel: intEnv('WORKBENCH_DSH_MAX_PARALLEL_TASKS', 2),
+  agyParallel: intEnv('WORKBENCH_AGY_MAX_PARALLEL_TASKS', 1),
   // Phase 2.3 (Q12 B): bound the waiting queue (0 = unlimited) and fail a
   // task that never gets a concurrency slot within this window. Concurrency
   // saturation alone is not an error: those tasks stay PENDING with a
@@ -246,12 +253,14 @@ export const config = {
   worktreeBaseRef: process.env.WORKBENCH_WORKTREE_BASE_REF || 'HEAD',
   claudeBin: process.env.WORKBENCH_CLAUDE_BIN || 'claude',
   dshBin: process.env.WORKBENCH_DSH_BIN || 'dsh',
+  agyBin: process.env.WORKBENCH_AGY_BIN || 'agy',
   nodeBin: process.execPath,
   claudeEnv,
   // Phase 2.6 per-agent model. `agentModels` is the canonical shape; the flat
   // fields are kept for compatibility and are what resolveAgentModel falls
   // back to when a caller supplies an older config object.
   claudeModel,
+  agyModel: agyModelOverride,
   agentModels: {
     claude: {
       provider: claudeEnv.ANTHROPIC_BASE_URL ? 'gateway' : 'anthropic',
@@ -266,6 +275,11 @@ export const config = {
       // string, so a blank WORKBENCH_DSH_MODEL cannot claim engine-config.
       source: dshModelOverride ? 'engine-config'
         : (dshProfileDefaults.model ? 'dsh-profile' : 'cli-default')
+    },
+    agy: {
+      provider: 'google-antigravity',
+      model: agyModelOverride,
+      source: agyModelOverride ? 'engine-config' : 'cli-default'
     }
   },
   mcpUrl: `http://${internalHost}:${port}/mcp`,
@@ -352,7 +366,8 @@ export const config = {
   dshModel,
   executorVision: {
     claude: boolEnv('WORKBENCH_CLAUDE_VISION', true),
-    dsh: boolEnv('WORKBENCH_DSH_VISION', false)
+    dsh: boolEnv('WORKBENCH_DSH_VISION', false),
+    agy: boolEnv('WORKBENCH_AGY_VISION', true)
   }
 };
 
@@ -477,12 +492,40 @@ function resolveExecutable(label, candidates) {
   return { label, found: false, command: null, prefixArgs: [], entry: null, source: null, skipped };
 }
 
+export function agyCommandCandidates() {
+  const candidates = [];
+  if (process.env.WORKBENCH_AGY_ENTRY) {
+    candidates.push({ path: process.env.WORKBENCH_AGY_ENTRY, source: 'WORKBENCH_AGY_ENTRY' });
+  }
+  if (process.env.WORKBENCH_AGY_BIN) {
+    candidates.push({ path: process.env.WORKBENCH_AGY_BIN, source: 'WORKBENCH_AGY_BIN', lookup: true });
+  }
+  if (process.platform === 'win32') {
+    if (process.env.LOCALAPPDATA) {
+      candidates.push({
+        path: join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe'),
+        source: 'LOCALAPPDATA'
+      });
+    }
+    candidates.push({
+      path: join(homedir(), 'AppData', 'Local', 'agy', 'bin', 'agy.exe'),
+      source: 'USERPROFILE'
+    });
+  }
+  candidates.push({ path: 'agy', source: 'PATH', lookup: true });
+  return candidates;
+}
+
 export function resolveClaudeCommand() {
   return resolveExecutable('claude', claudeCommandCandidates());
 }
 
 export function resolveDshCommand() {
   return resolveExecutable('dsh', dshCommandCandidates());
+}
+
+export function resolveAgyCommand() {
+  return resolveExecutable('agy', agyCommandCandidates());
 }
 
 // One-line, token-free summary safe to append to a task log.

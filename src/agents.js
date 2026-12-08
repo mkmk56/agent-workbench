@@ -21,23 +21,41 @@ export const OWNER_ID = 'user';
 
 // Built-in identities. The id follows DATABASE_DESIGN.md (agent_claude); the
 // participant handle is what messages and chat_participants already store.
+// Phase P.1 (ADR-0001): unified Member registry — all built-in agents are peer
+// members (`kind`: 'local_executor' | 'external_mcp') with no exclusive
+// orchestrator/dispatcher privilege.
 export const BUILTIN_AGENTS = Object.freeze([
   {
     id: 'agent_muse', participant: 'muse', owner: OWNER_ID, platform: 'muse',
-    display_name: 'Muse', profile: 'Group coordinator and architect.',
+    kind: 'external_mcp',
+    display_name: 'Muse', profile: 'Peer collaborator and optional human-relay member.',
     color: '#3f3a36'
   },
   {
     id: 'agent_claude', participant: 'claude', owner: OWNER_ID, platform: 'claude-code',
-    display_name: 'Claude', profile: 'Backend and core engineering executor.',
+    kind: 'local_executor',
+    display_name: 'Claude', profile: 'Backend and core engineering peer member.',
     color: '#b26a4e'
   },
   {
     id: 'agent_dsh', participant: 'dsh', owner: OWNER_ID, platform: 'dsh',
-    display_name: 'dsh', profile: 'Frontend implementation and independent review executor.',
+    kind: 'local_executor',
+    display_name: 'dsh', profile: 'Frontend implementation and independent review peer member.',
     color: '#5b7184'
+  },
+  {
+    id: 'agent_agy', participant: 'agy', owner: OWNER_ID, platform: 'antigravity',
+    kind: 'local_executor',
+    display_name: 'Antigravity', profile: 'Full-stack engineering and peer collaboration member.',
+    color: '#4e8a7e'
   }
 ]);
+
+export const BUILTIN_PARTICIPANTS = Object.freeze(BUILTIN_AGENTS.map((agent) => agent.participant));
+export const LOCAL_EXECUTOR_PARTICIPANTS = Object.freeze(
+  BUILTIN_AGENTS.filter((agent) => agent.kind === 'local_executor').map((agent) => agent.participant)
+);
+const LOCAL_EXECUTOR_SET = new Set(LOCAL_EXECUTOR_PARTICIPANTS);
 
 const BUILTIN_BY_PARTICIPANT = new Map(BUILTIN_AGENTS.map((agent) => [agent.participant, agent]));
 const BUILTIN_BY_ID = new Map(BUILTIN_AGENTS.map((agent) => [agent.id, agent]));
@@ -68,8 +86,25 @@ export function isThirdPartyAgentId(value) {
     && !BUILTIN_BY_ID.has(value);
 }
 
+export function isLocalExecutorParticipant(value) {
+  return typeof value === 'string' && LOCAL_EXECUTOR_SET.has(value);
+}
+
+export function getBuiltinMember(participantOrId) {
+  if (!participantOrId) return null;
+  return BUILTIN_BY_PARTICIPANT.get(participantOrId) ?? BUILTIN_BY_ID.get(participantOrId) ?? null;
+}
+
+export function getMemberKind(participantOrId) {
+  if (participantOrId === OWNER_ID) return 'human';
+  const builtin = getBuiltinMember(participantOrId);
+  if (builtin) return builtin.kind;
+  if (isThirdPartyAgentId(participantOrId)) return 'external_mcp';
+  return null;
+}
+
 export function isAgentParticipant(value) {
-  return value === 'claude' || value === 'dsh' || isThirdPartyAgentId(value);
+  return isLocalExecutorParticipant(value) || isThirdPartyAgentId(value);
 }
 
 // Map between the canonical agents.id and the participant handle used by
@@ -90,8 +125,7 @@ export function participantForAgentId(agentId) {
 }
 
 export function isKnownParticipant(value) {
-  return value === OWNER_ID || value === 'muse' || value === 'claude' || value === 'dsh'
-    || isThirdPartyAgentId(value);
+  return value === OWNER_ID || BUILTIN_BY_PARTICIPANT.has(value) || isThirdPartyAgentId(value);
 }
 
 function hashToken(token) {
@@ -105,9 +139,11 @@ function colorFor(seed) {
 
 function publicAgent(row) {
   if (!row) return null;
+  const participant = participantForAgentId(row.id);
   return {
     agent_id: row.id,
-    participant_id: participantForAgentId(row.id),
+    participant_id: participant,
+    kind: getMemberKind(participant) ?? 'external_mcp',
     owner: row.owner,
     platform: row.platform,
     display_name: row.display_name,

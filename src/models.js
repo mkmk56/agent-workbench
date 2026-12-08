@@ -32,6 +32,7 @@ function providerFor(config, agent) {
     return config.claudeEnv?.ANTHROPIC_BASE_URL ? 'gateway' : 'anthropic';
   }
   if (agent === 'dsh') return normalizeProvider(config.dshProvider);
+  if (agent === 'agy') return 'google-antigravity';
   return null;
 }
 
@@ -59,6 +60,15 @@ export function resolveAgentModel(config, agent) {
     if (configured) {
       const source = normalizeModel(perAgent?.source)
         ?? (normalizeModel(config.dshModel) ? MODEL_SOURCE.ENGINE : MODEL_SOURCE.DSH_PROFILE);
+      return { provider, model: configured, source };
+    }
+    return { provider, model: null, source: MODEL_SOURCE.CLI_DEFAULT };
+  }
+
+  if (agent === 'agy') {
+    const configured = normalizeModel(perAgent?.model) ?? normalizeModel(config.agyModel);
+    if (configured) {
+      const source = normalizeModel(perAgent?.source) ?? MODEL_SOURCE.ENGINE;
       return { provider, model: configured, source };
     }
     return { provider, model: null, source: MODEL_SOURCE.CLI_DEFAULT };

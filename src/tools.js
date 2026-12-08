@@ -5,7 +5,7 @@ import {
   requireMaster, requireOperator
 } from './auth.js';
 import {
-  AgentService, ProtocolError, agentIdForParticipant, participantForAgentId
+  AgentService, LOCAL_EXECUTOR_PARTICIPANTS, ProtocolError, agentIdForParticipant, participantForAgentId
 } from './agents.js';
 import { auditEvent } from './audit.js';
 import { computeCheckin } from './events.js';
@@ -290,14 +290,14 @@ export function registerTools(server, {
   };
 
   register('agent_info', {
-    description: 'List available executors (claude, dsh) with version, capabilities and resume support.'
+    description: `List available local executors (${LOCAL_EXECUTOR_PARTICIPANTS.join(', ')}) with version, capabilities and resume support.`
   }, async () => asText(scheduler.agentInfo()));
 
   register('task_start', {
     description: 'Start a task on a local executor. Returns immediately with task_id and session_id. '
       + 'Operator token only (legacy master, or a human token with WORKBENCH_HUMAN_OPERATE=1).',
     inputSchema: {
-      agent: z.enum(['claude', 'dsh']).describe('Executor to use'),
+      agent: z.enum(LOCAL_EXECUTOR_PARTICIPANTS).describe('Executor to use'),
       prompt: z.string().min(1).describe('Task text'),
       cwd: z.string().optional().describe('Working directory; defaults to the workbench directory'),
       workspace_mode: z.enum(['worktree', 'shared']).optional()
@@ -906,8 +906,8 @@ export function registerTools(server, {
       files: z.array(z.string()).max(50).optional().describe('file_id values belonging to this chat'),
       mentions: z.array(z.string()).max(50).optional()
         .describe('Participants mentioned (@); increments their mentions_you count'),
-      act_recipients: z.array(z.enum(['claude', 'dsh'])).max(2).optional()
-        .describe('Executors to start sub-tasks for; omitted means no action (legacy Muse->agent still dispatches)'),
+      act_recipients: z.array(z.enum(LOCAL_EXECUTOR_PARTICIPANTS)).max(LOCAL_EXECUTOR_PARTICIPANTS.length).optional()
+        .describe('Local peer members to start tasks for; omitted means visibility-only'),
       question: z.string().optional().describe('Question the recipient must answer'),
       task_id: z.string().optional().describe('Owned task id; required when from is claude or dsh'),
       reply_to: z.string().optional().describe('message_id this message answers'),
@@ -1989,7 +1989,7 @@ export function registerTools(server, {
     description: 'Ask the user, in chat, before a critical operation. Only active when AGENT_APPROVAL_GATE=1. '
       + 'An executor token may only ask for its own task; session grants are scoped to (chat, agent, category).',
     inputSchema: {
-      agent: z.enum(['claude', 'dsh']).describe('Agent asking; must match the task owner'),
+      agent: z.enum(LOCAL_EXECUTOR_PARTICIPANTS).describe('Agent asking; must match the task owner'),
       task_id: z.string().min(1).describe('Task asking for approval; {{task_id}} is rendered into agent prompts'),
       category: z.enum(['merge', 'delete', 'dependencies']).describe('Critical-operation category'),
       action: z.string().min(1).describe('Who wants to do what, in one or two sentences'),

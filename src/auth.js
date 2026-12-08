@@ -1,5 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
+  LOCAL_EXECUTOR_PARTICIPANTS,
   identifyAccessTokenWithStore, isAgentParticipant, isKnownParticipant
 } from './agents.js';
 
@@ -30,7 +31,7 @@ import {
 // ---------------------------------------------------------------------------
 
 export const MASTER_PARTICIPANT = 'muse';
-export const AGENT_PARTICIPANTS = Object.freeze(['claude', 'dsh']);
+export const AGENT_PARTICIPANTS = LOCAL_EXECUTOR_PARTICIPANTS;
 
 export function deriveAgentToken(masterToken, agent) {
   if (!masterToken) throw new Error('master token is required to derive agent tokens');
@@ -162,18 +163,21 @@ export function verifyAgentToken(token, masterToken, now = Date.now()) {
 export function identifyToken(provided, config, store = null) {
   if (!provided) return null;
 
+  const peerMode = config?.peerMode === true;
+
   // Legacy master (one compatibility version).
   if (safeEqual(provided, config.token)) {
     if (config.legacyMasterEnabled === false) return null;
     const allowMuse = config.legacyMasterAllowMuse === true;
     return {
       role: 'master',
+      member_tier: 'operator',
       master: true,
       participant: 'user',
       principal_id: 'user',
       token_kind: 'master',
       can_post_as: allowMuse ? ['user', 'muse'] : ['user'],
-      can_dispatch: false,
+      can_dispatch: peerMode,
       can_operate: true,
       deprecated: true
     };
@@ -183,12 +187,13 @@ export function identifyToken(provided, config, store = null) {
   if (humanToken && safeEqual(provided, humanToken)) {
     return {
       role: 'human',
+      member_tier: 'operator',
       master: false,
       participant: 'user',
       principal_id: 'user',
       token_kind: 'human',
       can_post_as: ['user'],
-      can_dispatch: false,
+      can_dispatch: peerMode,
       can_operate: config.humanCanOperate === true,
       deprecated: false
     };
@@ -196,14 +201,18 @@ export function identifyToken(provided, config, store = null) {
 
   const museToken = configuredPrincipalToken(config, 'muse');
   if (museToken && safeEqual(provided, museToken)) {
+    // Phase P.1 (ADR-0001): in peerMode, Muse is an equal peer member
+    // (external_mcp) and loses exclusive orchestrator dispatch privilege.
     return {
       role: 'muse',
+      member_tier: 'member',
+      member_kind: 'external_mcp',
       master: false,
       participant: 'muse',
       principal_id: 'muse',
       token_kind: 'muse',
       can_post_as: ['muse'],
-      can_dispatch: true,
+      can_dispatch: !peerMode,
       can_operate: false,
       deprecated: false
     };
@@ -240,6 +249,20 @@ export function identifyToken(provided, config, store = null) {
 
 export function isMaster(auth) {
   return Boolean(auth?.master);
+}
+
+// Phase P.1 (ADR-0001): two-tier authorization model — 'operator' (human /
+// legacy master) vs 'member' (all AI agents including muse/claude/dsh/agy).
+export function memberTier(auth) {
+  if (!auth) return null;
+  if (auth.member_tier) return auth.member_tier;
+  if (auth.master || auth.role === 'human') return 'operator';
+  if (auth.role === 'muse' || auth.role === 'agent') return 'member';
+  return null;
+}
+
+export function isPeerMember(auth) {
+  return memberTier(auth) === 'member';
 }
 
 // Read scope: the legacy master, the human and Muse are all full collaborators

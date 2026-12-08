@@ -77,6 +77,7 @@ export interface ChatAgentStatuses {
   claude?: string;
   dsh?: string;
   muse?: string;
+  agy?: string;
 }
 
 export interface ChatAgentState {
@@ -92,6 +93,7 @@ export interface ChatStatus {
   muse: ChatAgentState;
   claude: ChatAgentState;
   dsh: ChatAgentState;
+  agy?: ChatAgentState;
   participants: ChatParticipant[];
   /**
    * Phase 2.5: strong receipt counts per agent (`receipt_state -> count`).
@@ -219,14 +221,14 @@ function readStringArray(value: unknown): string[] {
 }
 
 function normalizeSender(value: unknown): ChatSender {
-  if (value === 'user' || value === 'muse' || value === 'claude' || value === 'dsh') {
+  if (value === 'user' || value === 'muse' || value === 'claude' || value === 'dsh' || value === 'agy') {
     return value;
   }
   return 'unknown';
 }
 
 function toParticipantId(value: unknown): ChatParticipantId | null {
-  if (value === 'user' || value === 'muse' || value === 'claude' || value === 'dsh') {
+  if (value === 'user' || value === 'muse' || value === 'claude' || value === 'dsh' || value === 'agy') {
     return value;
   }
   return null;
@@ -253,7 +255,7 @@ export function normalizeChat(raw: unknown): ChatSummary | null {
   }
   const agents = asRecord(record.agents);
   const agentsStatuses: ChatAgentStatuses = {};
-  for (const id of ['muse', 'claude', 'dsh'] as const) {
+  for (const id of ['muse', 'claude', 'dsh', 'agy'] as const) {
     const value = agents[id];
     if (typeof value === 'string') {
       agentsStatuses[id] = value;
@@ -269,7 +271,7 @@ export function normalizeChat(raw: unknown): ChatSummary | null {
   // read one status vocabulary instead of reinterpreting the `agents` words.
   const rawAgentStates = asRecord(record.agent_states ?? record.agentStates);
   const agentStates: Partial<Record<ChatAgentId, ChatAgentState>> = {};
-  for (const id of ['muse', 'claude', 'dsh'] as const) {
+  for (const id of ['muse', 'claude', 'dsh', 'agy'] as const) {
     const value = rawAgentStates[id];
     if (value != null) {
       agentStates[id] = readAgentState(value);
@@ -311,7 +313,7 @@ export function normalizeChat(raw: unknown): ChatSummary | null {
 export function normalizeParticipant(raw: unknown): ChatParticipant | null {
   const record = asRecord(raw);
   const id = readString(record, 'id', 'participant_id', 'agent', 'role_id');
-  if (id !== 'user' && id !== 'muse' && id !== 'claude' && id !== 'dsh') {
+  if (id !== 'user' && id !== 'muse' && id !== 'claude' && id !== 'dsh' && id !== 'agy') {
     return null;
   }
   const state = readString(record, 'state', 'engine_state');
@@ -757,6 +759,8 @@ export function defaultParticipantName(id: ChatParticipantId): string {
       return 'Claude';
     case 'dsh':
       return 'dsh';
+    case 'agy':
+      return 'Antigravity';
   }
 }
 
@@ -772,19 +776,22 @@ const MENTION_ALIASES: Record<string, ChatParticipantId> = {
   muse: 'muse',
   claude: 'claude',
   dsh: 'dsh',
+  agy: 'agy',
+  antigravity: 'agy',
   user: 'user',
   你: 'user',
 };
 
-/** Candidate list for Muse's @picker; `id` is what the wire contract carries. */
+/** Candidate list for @picker; `id` is what the wire contract carries. */
 export const MENTION_CANDIDATES: Array<{ id: ChatParticipantId; label: string }> = [
   { id: 'muse', label: 'Muse' },
   { id: 'claude', label: 'Claude' },
   { id: 'dsh', label: 'dsh' },
+  { id: 'agy', label: 'Antigravity' },
   { id: 'user', label: '你' },
 ];
 
-const MENTION_PATTERN = /@(muse|claude|dsh|user|你)(?![A-Za-z0-9_])/gi;
+const MENTION_PATTERN = /@(muse|claude|dsh|agy|antigravity|user|你)(?![A-Za-z0-9_])/gi;
 
 /**
  * Parse `@muse` / `@claude` / `@dsh` / `@你` out of the draft.

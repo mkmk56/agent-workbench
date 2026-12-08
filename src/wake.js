@@ -5,6 +5,7 @@ import { chatThreadId } from './messages.js';
 import { appendAuditFile } from './audit.js';
 import { ORCH_STATE } from './state.js';
 import {
+  LOCAL_EXECUTOR_PARTICIPANTS,
   agentIdForParticipant, isAgentParticipant, participantForAgentId
 } from './agents.js';
 
@@ -43,7 +44,7 @@ export const WAKE_STATUS = Object.freeze({
   DISABLED: 'disabled'
 });
 
-const LOCAL_EXECUTORS = new Set(['claude', 'dsh']);
+const LOCAL_EXECUTORS = new Set(LOCAL_EXECUTOR_PARTICIPANTS);
 // Agents that participate in wake events but have no in-process executor.
 // Muse consumes the same stream over SSE / check-in (design §9); its events
 // are recorded and delivered, never turned into a local Scheduler task.

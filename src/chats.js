@@ -4,6 +4,7 @@ import { deriveState } from './state.js';
 import { resolveSender } from './auth.js';
 import { fileRef } from './context.js';
 import {
+  LOCAL_EXECUTOR_PARTICIPANTS,
   ProtocolError, agentIdForParticipant, describeAuthor, isAgentParticipant, isKnownParticipant
 } from './agents.js';
 import { isChatCategory, isChatVisibility } from './community.js';
@@ -14,7 +15,7 @@ const SETTINGS_DESCRIPTION_MAX = 2000;
 const SETTINGS_ANNOUNCEMENT_MAX = 4000;
 const CHAT_STATUSES = new Set(['active', 'archived']);
 const CHAT_SENDERS = new Set(['user', 'muse']);
-const AGENTS = new Set(['claude', 'dsh']);
+const AGENTS = new Set(LOCAL_EXECUTOR_PARTICIPANTS);
 
 function parseJsonArray(json) {
   try {
@@ -197,11 +198,11 @@ export class ChatService {
   // live agent status goes through this so the three GUI surfaces read the
   // same state (P1-10).
   agentStates(chatId) {
-    return {
-      muse: this.museStatus(chatId),
-      claude: this.agentStatus(chatId, 'claude'),
-      dsh: this.agentStatus(chatId, 'dsh')
-    };
+    const states = { muse: this.museStatus(chatId) };
+    for (const agent of LOCAL_EXECUTOR_PARTICIPANTS) {
+      states[agent] = this.agentStatus(chatId, agent);
+    }
+    return states;
   }
 
   participants(chatId) {
@@ -294,11 +295,9 @@ export class ChatService {
         // re-derives an agent's state from a different source. `agents` keeps
         // the legacy status-word map for older clients.
         const agentStates = this.agentStates(chat.chat_id);
-        const agents = {
-          muse: agentStates.muse.status,
-          claude: agentStates.claude.status,
-          dsh: agentStates.dsh.status
-        };
+        const agents = Object.fromEntries(
+          Object.entries(agentStates).map(([id, state]) => [id, state.status])
+        );
         if (!viewer) return {
           ...described,
           needs_muse: this.store.chatNeedsMuse(chat.chat_id),

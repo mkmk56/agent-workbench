@@ -32,12 +32,14 @@ const IDENTITIES: Record<
   muse: { name: 'Muse', mark: museMark },
   claude: { name: 'Claude', mark: claudeMark },
   dsh: { name: 'dsh', mark: dshMark },
+  agy: { name: 'Antigravity', mark: museMark },
 };
 
 const MENTION_NAMES: Record<string, string> = {
   muse: 'Muse',
   claude: 'Claude',
   dsh: 'dsh',
+  agy: 'Antigravity',
 };
 
 function identityFor(sender: ChatSender): {

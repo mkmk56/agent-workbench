@@ -22,11 +22,12 @@ import {
   mentionAgentFor,
 } from '../src/lib/mention-menu.ts';
 
-test('only the three built-in agents are @-able', () => {
-  assert.deepEqual([...MENTION_AGENT_IDS], ['muse', 'claude', 'dsh']);
+test('only the four built-in agents are @-able', () => {
+  assert.deepEqual([...MENTION_AGENT_IDS], ['muse', 'claude', 'dsh', 'agy']);
   assert.equal(mentionAgentFor('muse'), 'muse');
   assert.equal(mentionAgentFor('claude'), 'claude');
   assert.equal(mentionAgentFor('dsh'), 'dsh');
+  assert.equal(mentionAgentFor('agy'), 'agy');
   // You cannot @ yourself, and a stranger has no handle to insert.
   assert.equal(mentionAgentFor('user'), null);
   assert.equal(mentionAgentFor('unknown'), null);
