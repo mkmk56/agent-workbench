@@ -1,5 +1,6 @@
-import { describeResolution, resolveAgyCommand } from '../config.js';
-import { spawnProcess, appendPathOnce, terminateTree } from './process.js';
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import crossSpawn from 'cross-spawn';
 
 function truncate(value, max = 300) {
   const text = String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -8,10 +9,11 @@ function truncate(value, max = 300) {
 }
 
 // Build CLI arguments for `agy` (Antigravity CLI v1.5+).
-// Decisions (ADR-0001 / I2 / I3):
+// Locked decisions:
 //   - Print mode with structured JSON output (`-p`, `--output-format json`)
 //   - Full permissions (`--dangerously-skip-permissions`) paired with worktree
 //     isolation and per-agent concurrency cap (`WORKBENCH_AGY_MAX_PARALLEL_TASKS=1`)
+//   - `--print-timeout` omitted by default (0 = unlimited) unless explicitly set
 //   - Native session resume via `--resume <conversation_id>`
 export function buildAgyArgs(task, config = {}) {
   const args = [
@@ -19,10 +21,9 @@ export function buildAgyArgs(task, config = {}) {
     '--output-format', 'json',
     '--dangerously-skip-permissions'
   ];
-  const timeoutMs = Number(task.timeout_ms ?? config.taskTimeoutMs ?? 0);
-  if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
-    const secs = Math.max(30, Math.ceil(timeoutMs / 1000));
-    args.push('--print-timeout', `${secs}s`);
+  const explicitTimeoutS = Number(task.print_timeout_s ?? config.agyPrintTimeoutS ?? 0);
+  if (Number.isFinite(explicitTimeoutS) && explicitTimeoutS > 0) {
+    args.push('--print-timeout', `${Math.max(30, Math.ceil(explicitTimeoutS))}s`);
   }
   if (task.model) args.push('--model', task.model);
   if (task.resume && task.session_id) args.push('--resume', task.session_id);
@@ -30,7 +31,6 @@ export function buildAgyArgs(task, config = {}) {
 }
 
 // Parse `agy --output-format json` stdout into a normalized result object.
-// Handles clean single-object JSON as well as trailing/leading diagnostic lines.
 export function parseAgyJson(rawStdout) {
   const trimmed = String(rawStdout ?? '').trim();
   if (!trimmed) {
@@ -42,7 +42,6 @@ export function parseAgyJson(rawStdout) {
       return { ok: true, reason: null, payload: parsed };
     }
   } catch {
-    // Fallback: scan lines from the end for the final JSON object.
     const lines = trimmed.split(/\r?\n/);
     for (let i = lines.length - 1; i >= 0; i -= 1) {
       const candidate = lines[i].trim();
@@ -155,68 +154,140 @@ export function evaluateAgyOutput(rawStdout, { exitCode = 0, stderr = '', reques
   };
 }
 
+function triggerSession1Runner(taskName, ctx) {
+  try {
+    const child = crossSpawn('schtasks.exe', ['/Run', '/TN', taskName], {
+      stdio: 'ignore',
+      windowsHide: true
+    });
+    child.unref?.();
+    child.on('error', () => { /* scheduled 1-min safety poll will still pick up */ });
+  } catch (error) {
+    ctx.log('system', `agy runner on-demand trigger skipped: ${error.message}`);
+  }
+}
+
+// A2 Session 1 Runner Executor:
+// Never spawns agy.exe directly inside the engine's Windows session (which may
+// be Session 0 without desktop DPAPI access). Instead enqueues a job JSON into
+// `data/agy-queue/pending/<taskId>.json`, triggers the Session 1 Interactive
+// Scheduled Task `AgentWorkbenchAgyRunner`, and polls `results/<taskId>.json`.
 export const agyExecutor = {
   name: 'agy',
   resumeSupported: true,
   start(task, ctx) {
-    const resolved = resolveAgyCommand();
-    ctx.log('system', describeResolution(resolved));
-    if (!resolved.found) {
-      throw new Error('agy executable not found; install Antigravity CLI or set WORKBENCH_AGY_ENTRY');
-    }
+    const queueRoot = ctx.config.agyQueueDir
+      || join(ctx.config.dataDir || join(ctx.config.root, 'data'), 'agy-queue');
+    const pendingDir = join(queueRoot, 'pending');
+    const resultsDir = join(queueRoot, 'results');
+    const cancelDir = join(queueRoot, 'cancel');
+    mkdirSync(pendingDir, { recursive: true });
+    mkdirSync(resultsDir, { recursive: true });
+    mkdirSync(cancelDir, { recursive: true });
+
     const args = buildAgyArgs(task, ctx.config);
+    const runnerTaskName = ctx.config.agyRunnerTaskName || 'AgentWorkbenchAgyRunner';
+    const pollMs = Math.max(100, Number(ctx.config.agyPollMs ?? 400));
+
     ctx.log('system',
-      `per-agent model=${task.model ?? 'cli-default'} source=${task.model_source ?? 'unknown'}`);
+      `agy A2 Session 1 runner queue=${queueRoot} task=${runnerTaskName} `
+      + `model=${task.model ?? 'cli-default'} source=${task.model_source ?? 'unknown'}`);
 
-    const env = {};
-    env.PATH = appendPathOnce(process.env.PATH, 'C:\\Claude\\pwsh7');
-    // Pass LOCALAPPDATA (binary/cache directory) only; never pass APPDATA
-    // (where engine credentials live).
-    if (process.env.LOCALAPPDATA) env.LOCALAPPDATA = process.env.LOCALAPPDATA;
+    const pendingTmp = join(pendingDir, `${task.id}.json.tmp`);
+    const pendingPath = join(pendingDir, `${task.id}.json`);
+    const resultPath = join(resultsDir, `${task.id}.json`);
+    const cancelPath = join(cancelDir, `${task.id}.flag`);
 
-    const stdoutLines = [];
-    const stderrLines = [];
-
-    const child = spawnProcess({
-      command: resolved.command,
-      args,
-      env,
+    const jobPayload = {
+      task_id: task.id,
       cwd: task.cwd || ctx.config.root,
-      onLine: (stream, line) => {
-        ctx.log(stream, line);
-        if (stream === 'stdout') stdoutLines.push(line);
-        else if (stream === 'stderr') stderrLines.push(line);
-      },
-      onExit: (info) => {
-        const evaluated = evaluateAgyOutput(stdoutLines.join('\n'), {
-          exitCode: info?.code ?? 0,
-          stderr: stderrLines.join('\n'),
-          requestedModel: task.model ?? null
-        });
-        if (evaluated.conversationId) {
-          ctx.setSessionId(evaluated.conversationId);
-        }
-        if (evaluated.reason) {
-          ctx.log('system', `agy result classification: ${evaluated.reason}`);
-        }
-        ctx.setResult({
-          isError: evaluated.isError,
-          text: evaluated.text,
-          tokens: evaluated.tokens,
-          metrics: evaluated.metrics
-        });
-        ctx.exit(info);
-      }
-    });
+      args,
+      resume: Boolean(task.resume),
+      session_id: task.session_id || null,
+      model: task.model || null,
+      created_at: new Date().toISOString()
+    };
+    writeFileSync(pendingTmp, JSON.stringify(jobPayload, null, 2), 'utf8');
+    renameSync(pendingTmp, pendingPath);
 
-    const expectedImages = [resolved.command, resolved.entry, 'agy', 'agy.exe', 'cmd'].filter(Boolean);
+    if (ctx.config.agyDisableSchtasksTrigger !== true) {
+      triggerSession1Runner(runnerTaskName, ctx);
+    }
+
+    let settled = false;
+    const pollTimer = setInterval(() => {
+      if (settled) return;
+      if (!existsSync(resultPath)) return;
+      let raw;
+      try {
+        raw = readFileSync(resultPath, 'utf8').replace(/^\uFEFF/, '');
+      } catch {
+        return; // still finishing write/move
+      }
+      let runnerResult;
+      try {
+        runnerResult = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      settled = true;
+      clearInterval(pollTimer);
+      try { unlinkSync(resultPath); } catch { /* ignore */ }
+
+      const stdout = String(runnerResult.stdout ?? '');
+      const stderr = String(runnerResult.stderr ?? '');
+      const exitCode = Number.isFinite(Number(runnerResult.exit_code))
+        ? Number(runnerResult.exit_code)
+        : 1;
+
+      if (stdout) ctx.log('stdout', stdout.trim());
+      if (stderr) ctx.log('stderr', stderr.trim());
+      ctx.log('system',
+        `agy runner finished session=S${runnerResult.session_id_os ?? '?'} `
+        + `runner_pid=${runnerResult.runner_pid ?? '?'} exit=${exitCode} `
+        + `cancelled=${Boolean(runnerResult.cancelled)}`);
+
+      const evaluated = evaluateAgyOutput(stdout, {
+        exitCode,
+        stderr,
+        requestedModel: task.model ?? null
+      });
+      if (evaluated.conversationId) {
+        ctx.setSessionId(evaluated.conversationId);
+      }
+      if (evaluated.reason) {
+        ctx.log('system', `agy result classification: ${evaluated.reason}`);
+      }
+      ctx.setResult({
+        isError: evaluated.isError,
+        text: evaluated.text,
+        tokens: evaluated.tokens,
+        metrics: evaluated.metrics
+      });
+      ctx.exit({ code: exitCode, signal: runnerResult.cancelled ? 'SIGTERM' : null });
+    }, pollMs);
+    pollTimer.unref?.();
+
     return {
-      pid: child.pid,
-      images: expectedImages,
-      cancel: () => terminateTree(child.pid, {
-        expectedImages,
-        isAlive: () => child.exitCode === null && child.signalCode === null
-      })
+      pid: null,
+      images: ['agy', 'agy.exe'],
+      cancel: () => {
+        if (settled) return { confirmed: true };
+        // If the job is still pending and not claimed by runner yet, remove it directly.
+        if (existsSync(pendingPath)) {
+          try {
+            unlinkSync(pendingPath);
+            settled = true;
+            clearInterval(pollTimer);
+            ctx.exit({ code: 143, signal: 'SIGTERM' });
+            return { confirmed: true };
+          } catch { /* fall through to cancel flag */ }
+        }
+        try {
+          writeFileSync(cancelPath, new Date().toISOString(), 'utf8');
+        } catch { /* ignore */ }
+        return { confirmed: true };
+      }
     };
   }
 };

@@ -66,7 +66,8 @@ test('P.1 peerMode removes Muse exclusive dispatch privilege and enables Operato
 
   assert.equal(canDispatch(authHuman), true);
   assert.equal(canDispatch(authMaster), true);
-  assert.equal(canDispatch(authMuse), false);
+  // Additive compatibility: Muse retains dispatch capability until explicit sign-off
+  assert.equal(canDispatch(authMuse), true);
 
   // Per-task agy token issues and verifies cleanly
   const agyTaskToken = issueAgentToken(master, { agent: 'agy', taskId: 'task-agy-1', chatId: 'chat-1' });
@@ -81,21 +82,27 @@ test('P.1 peerMode removes Muse exclusive dispatch privilege and enables Operato
   assert.equal(canDispatch(identifyToken(human, legacyCfg)), false);
 });
 
-test('agy executor builds print-json + YOLO + timeout + model + native --resume args', () => {
+test('agy executor builds print-json + YOLO + default unlimited timeout + model + native --resume args', () => {
   const fresh = buildAgyArgs(
-    { prompt: 'fix bug', model: 'gemini-3-pro', timeout_ms: 120_000, resume: false, session_id: 'conv-1' },
+    { prompt: 'fix bug', model: 'gemini-3-pro', resume: false, session_id: 'conv-1' },
     {}
   );
   assert.deepEqual(fresh, [
     '-p', 'fix bug',
     '--output-format', 'json',
     '--dangerously-skip-permissions',
-    '--print-timeout', '120s',
     '--model', 'gemini-3-pro'
   ]);
 
+  const withTimeout = buildAgyArgs(
+    { prompt: 'bounded', print_timeout_s: 120, resume: false },
+    {}
+  );
+  assert.ok(withTimeout.includes('--print-timeout'));
+  assert.equal(withTimeout[withTimeout.indexOf('--print-timeout') + 1], '120s');
+
   const resumed = buildAgyArgs(
-    { prompt: 'follow up', timeout_ms: 60_000, resume: true, session_id: 'conv-abc-123' },
+    { prompt: 'follow up', resume: true, session_id: 'conv-abc-123' },
     {}
   );
   assert.ok(resumed.includes('--resume'));

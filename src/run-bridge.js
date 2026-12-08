@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import * as z from 'zod/v4';
 import { extractBearer } from './auth.js';
+import { isLocalExecutorParticipant } from './agents.js';
 
 // ---------------------------------------------------------------------------
 // Phase 3.5 (Q16=B): per-Run MCP bridge.
@@ -385,7 +386,7 @@ export class RunBridgeManager {
   async start({ runId, taskId, agent, chatId = null, expiresAt = Date.now() + 60 * 60 * 1000 } = {}) {
     if (!runId) throw new Error('runId is required for a run bridge');
     if (!taskId) throw new Error('taskId is required for a run bridge');
-    if (agent !== 'claude' && agent !== 'dsh') throw new Error(`unknown agent: ${agent}`);
+    if (!isLocalExecutorParticipant(agent)) throw new Error(`unknown agent: ${agent}`);
     if (this.entries.has(runId)) await this.stop(runId);
 
     const token = randomBytes(TOKEN_BYTES).toString('base64url');

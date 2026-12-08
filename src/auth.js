@@ -201,8 +201,9 @@ export function identifyToken(provided, config, store = null) {
 
   const museToken = configuredPrincipalToken(config, 'muse');
   if (museToken && safeEqual(provided, museToken)) {
-    // Phase P.1 (ADR-0001): in peerMode, Muse is an equal peer member
-    // (external_mcp) and loses exclusive orchestrator dispatch privilege.
+    // Additive compatibility: preserve Muse's existing dispatch capability
+    // until explicit operator sign-off, while peerMode also lets human
+    // operators trigger local members directly.
     return {
       role: 'muse',
       member_tier: 'member',
@@ -212,7 +213,7 @@ export function identifyToken(provided, config, store = null) {
       principal_id: 'muse',
       token_kind: 'muse',
       can_post_as: ['muse'],
-      can_dispatch: !peerMode,
+      can_dispatch: true,
       can_operate: false,
       deprecated: false
     };
