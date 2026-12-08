@@ -216,7 +216,7 @@ export async function handleMobileRoute({
     const stateMatch = /^\/mobile\/api\/chats\/([^/]+)\/state$/.exec(url.pathname);
     if (stateMatch && req.method === 'GET') {
       const chatId = decodeURIComponent(stateMatch[1]);
-      const list = messages.listChat({ chat_id: chatId, limit: 40 });
+      const list = chats.listMessages({ chat_id: chatId, limit: 40 });
       const chatPlans = plans ? plans.list({ chatId, limit: 10 }) : { plans: [] };
       sendJson(res, 200, {
         chat_id: chatId,
@@ -238,7 +238,7 @@ export async function handleMobileRoute({
         return true;
       }
       const mode = String(body.mode || 'chat').trim().toLowerCase();
-      const posted = messages.send({
+      const posted = chats.send({
         auth,
         chat_id: chatId,
         from: 'user',
